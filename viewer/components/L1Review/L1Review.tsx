@@ -1176,7 +1176,7 @@ export function ExternalTagSitesTable({
                     {isTedman ? "Tedman control" : "Literature"}
                   </td>
                   <td className={`${styles.mono} ${styles.cellNowrap}`}>{posLabel(s)}</td>
-                  <td className={styles.cellNowrap}>{s.tag_type || "—"}</td>
+                  <td className={styles.cellSoft}>{s.tag_type || "—"}</td>
                   <td className={styles.cellWrap}>
                     {s.rationale || s.functional_impact_measured || (isTedman ? "Tedman GPCR N-terminal HA surface-expression control" : "—")}
                     {s.validation_level ? <span className={styles.muted}> · {s.validation_level.replace(/_/g, " ")}</span> : null}
