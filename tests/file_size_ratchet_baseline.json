@@ -38,7 +38,6 @@
     "src/accessible_surfaceome/sources/deeptmhmm.py": 1604,
     "src/accessible_surfaceome/sources/ensembl_compara.py": 873,
     "src/accessible_surfaceome/tools/_shared/europepmc.py": 1003,
-    "src/accessible_surfaceome/tools/_shared/models.py": 4910,
     "src/accessible_surfaceome/tools/evidence_retrieval.py": 1458,
     "src/accessible_surfaceome/tools/gene_literature.py": 794,
     "src/accessible_surfaceome/tools/gene_lookup.py": 1422,
