@@ -26,7 +26,19 @@ import re
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
-_DDF = (_ROOT / "viewer" / "lib" / "deep-dive-fields.ts").read_text()
+
+
+def _read_deep_dive_fields_source() -> str:
+    """Read ``viewer/lib/deep-dive-fields.ts`` and any split modules under ``deep-dive-fields/``."""
+    parts = [(_ROOT / "viewer" / "lib" / "deep-dive-fields.ts").read_text()]
+    sub_dir = _ROOT / "viewer" / "lib" / "deep-dive-fields"
+    if sub_dir.is_dir():
+        for path in sorted(sub_dir.glob("*.ts")):
+            parts.append(path.read_text())
+    return "\n".join(parts)
+
+
+_DDF = _read_deep_dive_fields_source()
 _CATALOG = (
     _ROOT / "viewer" / "components" / "CatalogTable" / "CatalogTable.tsx"
 ).read_text()

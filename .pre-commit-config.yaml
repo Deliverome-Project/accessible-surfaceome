@@ -67,4 +67,4 @@ repos:
         entry: uv run --frozen python scripts/check_viewer_types_sync.py
         language: system
         pass_filenames: false
-        files: '^(src/accessible_surfaceome/tools/_shared/models/.*\.py|viewer/lib/surfaceome-types\.ts|scripts/check_viewer_types_sync\.py)$'
+        files: '^(src/accessible_surfaceome/tools/_shared/models/.*\.py|viewer/lib/surfaceome-types(?:\.ts|/.*\.ts)|scripts/check_viewer_types_sync\.py)$'
