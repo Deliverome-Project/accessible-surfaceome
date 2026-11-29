@@ -26,25 +26,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
-from accessible_surfaceome.paths import DATA_DIR
+from accessible_surfaceome.agents.surfaceome_v1._v1_filters import (
+    _attach_deterministic_families as _attach_deterministic_families,
+    _count_unique_papers as _count_unique_papers,
+    _derive_filters as _derive_filters,
+    _evidence_density as _evidence_density,
+    scrub_headline_risks as scrub_headline_risks,
+)
 from accessible_surfaceome.agents.surfaceome_v1.d1_deterministic import (
     STUB_TOPOLOGY_TOOL_VERSION,
 )
+from accessible_surfaceome.paths import DATA_DIR
 from accessible_surfaceome.tools._shared.models import (
-    AccessibilityRisks,
-    BiologicalContext,
     DeterministicFeatures,
-    Evidence,
-    EvidenceDensity,
-    ExecutiveSummary,
-    Filters,
-    IdentifierBundle,
-    InductionTrigger,
     IsoformTopology,
     Orthologs,
     StructureFeatures,
-    SurfaceEvidence,
-    SynthesizerLLMFilters,
     TriageRecord,
     TriageSignal,
 )
@@ -54,8 +51,6 @@ logger = logging.getLogger(__name__)
 AGENT_MODEL = "claude-sonnet-4-6"  # all three agents currently run on Sonnet 4.6
 SCHEMA_VERSION_LITERAL = "1.0.0"
 RUNS_DIR = Path(".runs")
-
-
 
 
 def _hgnc_id_for_symbol(symbol: str) -> str | None:
@@ -95,17 +90,9 @@ def _hgnc_id_for_symbol(symbol: str) -> str | None:
     return rows[0]["hgnc_id"]
 
 
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-
-
 
 
 _TRIAGE_VERDICT_TO_SIGNAL: dict[str, TriageSignal] = {
@@ -347,7 +334,7 @@ def _triage_record_from_d1_row(
         ncbi_raw = identifier_row.get("ncbi_gene_id")
         try:
             ncbi_gene_id = int(ncbi_raw) if ncbi_raw is not None else 0  # ty:ignore[invalid-argument-type]
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             ncbi_gene_id = 0
         ensembl_gene = str(identifier_row.get("ensembl_gene") or "")
 
@@ -370,7 +357,7 @@ def _triage_record_from_d1_row(
             else:
                 try:
                     replicate = int(replicate_raw)  # ty:ignore[invalid-argument-type]
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     replicate = None
             provenance = TriageProvenance(
                 model=str(model_id),
@@ -403,7 +390,11 @@ def _triage_record_from_d1_row(
         logger.warning(
             "triage D1 row for %s failed schema validation: %s; "
             "verdict=%r reason=%r conf=%r",
-            symbol, exc, verdict, reason, conf_raw,
+            symbol,
+            exc,
+            verdict,
+            reason,
+            conf_raw,
         )
         return None
 
@@ -452,427 +443,4 @@ def _stub_deterministic_features(uniprot_acc: str) -> DeterministicFeatures:
         orthologs=Orthologs(),
         paralogs=[],
         structure=structure,
-    )
-
-
-def _evidence_density(n: int) -> EvidenceDensity:
-    """Bucket evidence count into the ``Filters.evidence_density`` enum.
-
-    Doc spec: ``≥30 → high, ≥10 → moderate, else → low``.
-    """
-    if n >= 30:
-        return "high"
-    if n >= 10:
-        return "moderate"
-    return "low"
-
-
-def _count_unique_papers(evidence: list[Evidence] | None) -> int | None:
-    """Count distinct papers in an evidence list — one paper can back
-    multiple ``Evidence`` entries when it supports several claims, so
-    the row count overcounts. The viewer's "papers selected" filter
-    and its percentile bands key off the unique-paper count, not the
-    row count.
-
-    The paper ID lives on ``Evidence.spans[i].source.source_id`` (e.g.
-    ``"PMID:12345678"`` or ``"DOI:10.xx/yy"``). An evidence row with
-    no spans (``entailment_verified=False`` cases) contributes nothing
-    — by construction those rows have no provenance to anchor.
-
-    Returns ``None`` only when ``evidence is None`` — i.e. the caller
-    genuinely doesn't know. An empty-list or all-spanless input
-    returns ``0`` (a real measurement: "the agent surfaced 0 unique
-    papers for this gene"). Filters.n_papers_selected uses the same
-    None-vs-0 distinction.
-    """
-    if evidence is None:
-        return None
-    ids: set[str] = set()
-    for ev in evidence:
-        for span in getattr(ev, "spans", None) or []:
-            src = getattr(span, "source", None)
-            sid = getattr(src, "source_id", None) if src else None
-            if sid:
-                ids.add(sid)
-    return len(ids)
-
-
-def scrub_headline_risks(
-    executive_summary: "ExecutiveSummary",
-    accessibility_risks: "AccessibilityRisks",
-) -> "ExecutiveSummary":
-    """Drop ``headline_risks`` entries whose structured field disagrees.
-
-    The synthesizer occasionally writes a ``headline_risks`` list that
-    over-claims relative to the structured ``accessibility_risks`` block
-    it produced in the same call — e.g. listing ``co_receptor`` while
-    setting ``co_receptor_requirements.surface_expression_dependency =
-    "modulatory"`` (not ``"required"``), or listing ``epitope_masked``
-    while ``epitope_masking.severity = "none"``. Reviewers spotted this
-    on CD81. The structured fields are the canonical signal — the
-    headline_risks list is a free-text reading. We scrub the list to
-    match the structured fields, never the other way around.
-
-    Returns a new :class:`ExecutiveSummary` with the cleaned list.
-    Logs (info) when entries are dropped.
-    """
-
-    risks = list(executive_summary.headline_risks)
-    dropped: list[str] = []
-
-    em_sev = accessibility_risks.epitope_masking.severity
-    if "epitope_masked" in risks and em_sev in ("none", "low"):
-        dropped.append("epitope_masked")
-
-    if (
-        "shed_form" in risks
-        and not accessibility_risks.shed_form.present
-    ):
-        dropped.append("shed_form")
-
-    if (
-        "secreted_form" in risks
-        and not accessibility_risks.secreted_form.present
-    ):
-        dropped.append("secreted_form")
-
-    cr_dep = accessibility_risks.co_receptor_requirements.surface_expression_dependency
-    if "co_receptor" in risks and cr_dep != "required":
-        dropped.append("co_receptor")
-
-    # NOTE: ``restricted_subdomain`` is no longer in the ``HeadlineRisk``
-    # enum (post-design-review slim from 11 → 5 values). It was a direct
-    # copy of ``accessibility_risks.restricted_subdomain.present`` and
-    # the reader sees the structured field on the page. The scrub call
-    # for it has been removed; if the model ever emits the obsolete
-    # value, Pydantic validation rejects it before this scrub runs.
-
-    if not dropped:
-        return executive_summary
-    cleaned = [r for r in risks if r not in dropped]
-    logger.info(
-        "scrubbed headline_risks (no structured backing): dropped=%s; kept=%s",
-        dropped,
-        cleaned,
-    )
-    return executive_summary.model_copy(update={"headline_risks": cleaned})
-
-
-def _attach_deterministic_families(
-    executive_summary: "ExecutiveSummary",
-    bundle: "IdentifierBundle",
-) -> "ExecutiveSummary":
-    """Inject the deterministic, curator-assigned family tags onto the summary.
-
-    The synthesizer emits ``llm_family`` (its high-level functional call). The
-    deterministic family tags — HGNC gene groups and the UniProt SIMILARITY
-    family — are NOT model-emitted; the orchestrator overwrites them from the
-    resolved :class:`IdentifierBundle` so they stay ground-truth regardless of
-    what the model did or didn't say. Returns a new ExecutiveSummary; the input
-    is left untouched.
-    """
-    return executive_summary.model_copy(
-        update={
-            "hgnc_gene_groups": list(bundle.hgnc_gene_groups),
-            "uniprot_family": bundle.uniprot_family,
-        }
-    )
-
-
-def _derive_filters(
-    *,
-    executive_summary: ExecutiveSummary,
-    surface_evidence: SurfaceEvidence,
-    biological_context: BiologicalContext,
-    accessibility_risks: AccessibilityRisks,
-    filters_llm: SynthesizerLLMFilters,
-    deterministic_features: DeterministicFeatures,
-    n_evidence: int,
-    evidence: list[Evidence] | None = None,
-    n_papers_found: int | None = None,
-) -> Filters:
-    """Build the 17-field top-level ``Filters`` from B's blocks + the
-    deterministic side. 14 fields are derived deterministically; 3 come from
-    B's :class:`SynthesizerLLMFilters` (expression_level / breadth /
-    surface_specificity)."""
-    canon = deterministic_features.canonical_topology
-
-    # restricted_subdomain rollup: mirror the §Risks restricted-subdomain
-    # block EXACTLY. (Previously this also OR'd in any anatomical-
-    # accessibility row tagged "restricted", which made the §01
-    # ``has_restricted_subdomain`` chip read "restricted membrane subdomain
-    # · present" even when the dedicated subdomain block was absent —
-    # contradicting the §03 card for genes like SRC. The anatomical-
-    # restriction signal is already surfaced in the §03 anatomical-
-    # accessibility table, so the chip mirrors only the subdomain block.)
-    has_restricted = accessibility_risks.restricted_subdomain.present
-
-    # max-paralog identity is None when there are no paralogs (the stub case
-    # while fetchers are deferred) OR when every paralog has NULL identity
-    # (ECD-less proteins — SRC-family kinases / soluble proteins).
-    _paralog_ids = [
-        p.ecd_pct_identity
-        for p in deterministic_features.paralogs
-        if p.ecd_pct_identity is not None
-    ]
-    max_paralog = max(_paralog_ids) if _paralog_ids else None
-
-    # Stance-map counts (5b.8) — derived from
-    # ``surface_evidence.claim_stances`` so the catalog can distinguish
-    # "conflicting grade with 1 contradiction → likely artifact" from
-    # "conflicting grade with ≥3 contradictions → real disagreement"
-    # without re-parsing grade_rationale prose. Empty stance map →
-    # both counts are 0 (backward-compat for records emitted before
-    # the stance field existed).
-    n_supporting_hi = sum(
-        1 for s in surface_evidence.claim_stances
-        if s.stance == "supports_surface" and s.weight == "high"
-    )
-    n_contradicting_hi = sum(
-        1 for s in surface_evidence.claim_stances
-        if s.stance == "contradicts_surface" and s.weight == "high"
-    )
-
-    # OE-with-surface-localization derived bool. True iff any
-    # MethodObservation pairs an overexpression / mixed expression
-    # system with a direct or surface-localization accessibility
-    # tier. Signals "OE-based validation has been done for this
-    # target." Filter on it to find genes amenable to OE follow-up.
-    _SURFACE_TIERS = {
-        "direct_surface_accessibility",
-        "supports_surface_localization",
-    }
-    _OE_SYSTEMS = {"overexpression", "mixed"}
-    _oe_methods = [
-        m
-        for m in surface_evidence.methods
-        if m.expression_system in _OE_SYSTEMS
-        and m.accessibility_relevance in _SURFACE_TIERS
-    ]
-    oe_surface_observed = len(_oe_methods) > 0
-    # Composed rationale for the OE-surface derived boolean — names the
-    # triggering method observation(s) so the chip's "why" is auditable.
-    if oe_surface_observed:
-        # Prefer the OE-specific cites the methods builder isolated into the
-        # method's ``overexpression`` block (e.g. the transfected-line flow
-        # data) over the method's FULL cite list. A "mixed" method's full
-        # cites also carry its endogenous + methodology cites, which don't
-        # speak to the overexpression-surface point — citing all of them
-        # makes the OE rationale look mis-cited (the reader can't tell which
-        # id is the OE one). Fall back to the full list only when the
-        # overexpression block carried no cites of its own.
-        _oe_cites = sorted(
-            {
-                cid
-                for m in _oe_methods
-                for cid in (
-                    m.overexpression.cited_evidence_ids
-                    if (m.overexpression and m.overexpression.cited_evidence_ids)
-                    else m.cited_evidence_ids
-                )
-            }
-        )
-        oe_rationale = (
-            f"{len(_oe_methods)} method observation(s) pair an "
-            "overexpression/mixed expression system with a "
-            "surface-localization readout"
-            + (f" (cites {', '.join(_oe_cites)})" if _oe_cites else "")
-            + "."
-        )
-    else:
-        oe_rationale = (
-            "No method observation pairs an overexpression/mixed expression "
-            "system with a direct or supportive surface-accessibility readout."
-        )
-
-    # Derived boolean for the low-endogenous-exposure chip.
-    #
-    # Two cases trip the flag:
-    #   1. Outright low / absent baseline expression
-    #      (``expression_level ∈ {low, absent}``).
-    #   2. Moderate baseline that's concentrated in one or two tissues
-    #      (``expression_level=='moderate'`` AND
-    #      ``expression_breadth=='restricted'``). Catches the GPR75-class
-    #      gene where the synth call is "moderate" but the breadth is
-    #      narrow enough that endogenous burden in non-target tissues is
-    #      effectively low — relevant for ADC therapeutic-window
-    #      framing.
-    #
-    # Surface_specificity is intentionally NOT in this rule even when it's
-    # ``restricted`` / ``tumor_enriched``: that field has its own catalog
-    # chip, and folding it in here would have the same biology fire two
-    # correlated rationales for the reader.
-    _low_endog = filters_llm.expression_level in ("low", "absent") or (
-        filters_llm.expression_level == "moderate"
-        and filters_llm.expression_breadth == "restricted"
-    )
-    # The rationale text the reader sees is the synth's
-    # ``expression_level_rationale`` verbatim — natural-language reasoning
-    # anchored by cites. No pipeline-internal preamble (no enum names,
-    # no boolean arithmetic, no "Derived from" framing): those leaked
-    # schema state into user prose and added nothing the synth's
-    # rationale didn't already say. Empty rationale falls back to the
-    # field default ``""``, which the viewer renders as no expansion.
-    low_endog_rationale = filters_llm.expression_level_rationale
-
-    def _canonical_species_identity(entries: list) -> float | None:
-        for e in entries:
-            if e.is_canonical:
-                return e.ecd_pct_identity_to_human_canonical
-        return None
-
-    # ---- deep-block rollups -------------------------------------------
-    # tumor_associated — any tissue row in a tumor / tumor-adjacent disease
-    # context at a non-absent protein level. Oncology-target triage facet.
-    #
-    # ``present='unknown'`` IS counted as presence here. A paper that asserts
-    # functional engagement in a tumor context without quantifying the level
-    # (the CD63-on-tumor-macrophages shape: "anti-CD63 mAb engages tumor-
-    # infiltrating macrophages" — presence asserted, level not measured)
-    # still establishes tumor relevance for the catalog facet. The facet is
-    # a YES/NO question, not a magnitude question; biasing presence-asserted-
-    # but-level-unknown rows toward NO drops genes with rich qualitative /
-    # functional tumor literature (tetraspanins, EV markers, DAMPs) below the
-    # filter cutoff. Only the literal "not there" levels (``absent`` /
-    # ``undetected``) are excluded.
-    _TUMOR_CTX = {"tumor", "tumor_adjacent"}
-    _PRESENT_LEVELS = {"high", "moderate", "low", "mixed", "unknown"}
-    tumor_associated = any(
-        t.disease_context in _TUMOR_CTX and t.present in _PRESENT_LEVELS
-        for t in biological_context.expression
-    )
-
-    # induction_trigger — dominant stimulus bucket across the modulation
-    # rows' cell_state_trigger. surface_call_reason carries the *mechanism*;
-    # this is the *trigger*. Buckets, picked most-targeting-relevant first.
-    _TRIGGER_BUCKET = {
-        "oncogenic_transformation": "oncogenic",
-        "immune_activation": "immune",
-        "antigen_stimulation": "immune",
-        "cytokine_stimulation": "immune",
-        "ER_stress": "stress_hypoxia",
-        "heat_shock": "stress_hypoxia",
-        "oxidative_stress": "stress_hypoxia",
-        "DNA_damage_response": "stress_hypoxia",
-        "hypoxia": "stress_hypoxia",
-        "nutrient_deprivation": "stress_hypoxia",
-        "hyperthermia": "stress_hypoxia",
-        "mechanical_stress": "stress_hypoxia",
-        "apoptosis": "cell_death",
-        "necroptosis": "cell_death",
-        "infection_viral": "infection",
-        "infection_bacterial": "infection",
-        "other": "other",
-        "unknown": "other",
-    }
-    _buckets = {
-        _TRIGGER_BUCKET.get(m.cell_state_trigger, "other")
-        for m in biological_context.accessibility_modulation
-        if m.cell_state_trigger is not None
-    }
-    if "oncogenic" in _buckets:
-        induction_trigger: InductionTrigger = "oncogenic"
-    elif "immune" in _buckets:
-        induction_trigger = "immune"
-    elif "stress_hypoxia" in _buckets:
-        induction_trigger = "stress_hypoxia"
-    elif "cell_death" in _buckets:
-        induction_trigger = "cell_death"
-    elif "infection" in _buckets:
-        induction_trigger = "infection"
-    elif "other" in _buckets:
-        induction_trigger = "other"
-    else:
-        induction_trigger = "none"
-
-    # has_live_cell_surface_evidence — a DIRECT surface readout on
-    # live/intact cells in an endogenous context (flow cytometry, surface
-    # biotinylation, or proximity labeling; NOT permeabilizable IF/IHC).
-    _LIVE_CELL_FAMILIES = {"flow_cytometry", "biotinylation", "proximity_labeling"}
-    _ENDOG_SYSTEMS = {"endogenous", "mixed"}
-    has_live_cell_surface_evidence = any(
-        m.method_family in _LIVE_CELL_FAMILIES
-        and m.accessibility_relevance == "direct_surface_accessibility"
-        and m.expression_system in _ENDOG_SYSTEMS
-        for m in surface_evidence.methods
-    )
-
-    return Filters(
-        # D — from executive_summary (B)
-        surface_accessibility=executive_summary.surface_accessibility,
-        confidence=executive_summary.confidence,
-        subcategory=executive_summary.subcategory,
-        # D — state_dependence rolled up from executive_summary so the
-        # catalog can D1-filter "show me state-conditional candidates"
-        # without joining through executive_summary.
-        state_dependence=executive_summary.state_dependence,
-        # D — surface_call_reason rolled up from the synthesizer's
-        # re-derived call (NOT inherited from the triage record).
-        surface_call_reason=executive_summary.surface_call_reason,
-        # D — llm_family rolled up from executive_summary so the
-        # catalog filter mirrors the headline value (single source of
-        # truth: the synthesizer's call).
-        llm_family=executive_summary.llm_family,
-        # D — from surface_evidence (A1)
-        evidence_grade=surface_evidence.evidence_grade,
-        # D — from accessibility_risks (B)
-        ecd_accessibility_class=accessibility_risks.ecd_size_assessment.ecd_accessibility_class,
-        # D — bucketed (legacy: counts evidence ROWS, not papers)
-        evidence_density=_evidence_density(n_evidence),
-        # D — unique papers in the evidence list. Computable from the
-        # existing evidence rows; the orchestrator passes them in to
-        # avoid round-tripping through the SurfaceomeRecord.
-        n_papers_selected=_count_unique_papers(evidence),
-        # D — total candidate corpus size from discovery; defaults to 0
-        # for records annotated before this field existed (backfill via
-        # a discover-only rerun).
-        n_papers_found=n_papers_found,
-        # L — from B's SynthesizerLLMFilters
-        expression_level=filters_llm.expression_level,
-        expression_breadth=filters_llm.expression_breadth,
-        surface_specificity=filters_llm.surface_specificity,
-        # D — accessibility-risks booleans
-        has_shed_form=accessibility_risks.shed_form.present,
-        has_secreted_form=accessibility_risks.secreted_form.present,
-        requires_coreceptor_for_expression=(
-            accessibility_risks.co_receptor_requirements.surface_expression_dependency == "required"
-        ),
-        # D — full 4-value enum so 'modulatory' isn't flattened away.
-        co_receptor_dependency=(
-            accessibility_risks.co_receptor_requirements.surface_expression_dependency
-        ),
-        has_epitope_masking=accessibility_risks.epitope_masking.severity in ("high", "moderate"),
-        has_restricted_subdomain=has_restricted,
-        # D — deterministic rollups (None until fetchers land)
-        max_paralog_ecd_pct_identity=max_paralog,
-        mouse_ortholog_ecd_pct_identity=_canonical_species_identity(deterministic_features.orthologs.mouse),
-        cyno_ortholog_ecd_pct_identity=_canonical_species_identity(deterministic_features.orthologs.cynomolgus),
-        # D — canonical topology terminal orientations
-        n_term_extracellular=canon.n_terminal_orientation == "extracellular",
-        c_term_extracellular=canon.c_terminal_orientation == "extracellular",
-        # D — derived from filters_llm.expression_level so the headline
-        # signal can't drift from this catalog filter. Replaces the
-        # now-dropped HeadlineRisk.low_endogenous_expression value.
-        low_endogenous_expression=_low_endog,
-        # L — orphan-receptor flag from SynthesizerLLMFilters. Replaces
-        # the now-dropped HeadlineRisk.ligand_unknown value.
-        has_known_ligand=filters_llm.has_known_ligand,
-        # D — stance-map counts derived above
-        n_supporting_claims_high_weight=n_supporting_hi,
-        n_contradicting_claims_high_weight=n_contradicting_hi,
-        # D — OE+surface-localization derived above
-        overexpression_surface_localization_observed=oe_surface_observed,
-        # D — deep-block rollups derived above
-        tumor_associated=tumor_associated,
-        induction_trigger=induction_trigger,
-        has_live_cell_surface_evidence=has_live_cell_surface_evidence,
-        # ---- per-chip rationales ----------------------------------------
-        # L — the four LLM-emitted rollup rationales, passed through verbatim.
-        expression_level_rationale=filters_llm.expression_level_rationale,
-        expression_breadth_rationale=filters_llm.expression_breadth_rationale,
-        surface_specificity_rationale=filters_llm.surface_specificity_rationale,
-        has_known_ligand_rationale=filters_llm.has_known_ligand_rationale,
-        # D — the two composed rationales for the derived booleans.
-        low_endogenous_expression_rationale=low_endog_rationale,
-        overexpression_surface_localization_observed_rationale=oe_rationale,
     )

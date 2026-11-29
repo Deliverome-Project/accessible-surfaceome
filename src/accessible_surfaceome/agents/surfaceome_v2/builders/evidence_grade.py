@@ -53,9 +53,7 @@ class EvidenceGradeBlock(BaseModel):
     # inclusion criterion as ligand-engagement-as-soluble-partner evidence.
     # Empty by default for back-compat with rollouts that emit the older
     # 4-key shape; the grade builder prompt asks for this key explicitly.
-    excluded_as_ligand_engagement: list[ExcludedClaim] = Field(
-        default_factory=list
-    )
+    excluded_as_ligand_engagement: list[ExcludedClaim] = Field(default_factory=list)
 
 
 _DEFAULT_BLOCK = EvidenceGradeBlock(
@@ -67,30 +65,10 @@ _DEFAULT_BLOCK = EvidenceGradeBlock(
 )
 
 
-def build_evidence_grade(
-    claims: list[EvidenceClaim],
-    *,
-    client: Anthropic,
-    usage_sink: list[UsageRecord],
-    context: dict[str, Any] | None = None,
-    meta_sink: dict[str, Any] | None = None,
-) -> EvidenceGradeBlock:
-    """Grade the A1 ledger + emit non-surface expression rows.
-
-    Always returns a valid :class:`EvidenceGradeBlock` — the orchestrator
-    can't assemble a SurfaceEvidence block without a grade. Falls back to
-    ``"weak"`` / empty when no claims or repair failure.
-    """
-    context = context or {}
-    if not claims:
-        return _DEFAULT_BLOCK
-    gene = context.get("gene", "<unknown>")
-    # Calibration context — triage prior + curator-assigned family tags.
-    # Other builders are intentionally narrow (gene-symbol-only) because
-    # extraction does best on focused input; evidence_grade is the
-    # exception because its grade verdict is the deep-dive's confidence
-    # anchor and benefits from these priors (see the orchestrator's
-    # ``evidence_grade_ctx`` comment).
+def _format_evidence_grade_user_prompt(
+    gene: str, claims: list[EvidenceClaim], context: dict[str, Any]
+) -> str:
+    """Assemble the user prompt for the evidence-grade builder."""
     triage_summary_json = context.get("triage_summary_json")
     hgnc_gene_groups = context.get("hgnc_gene_groups") or []
     uniprot_family = context.get("uniprot_family")
@@ -146,21 +124,13 @@ def build_evidence_grade(
             "for the human protein on its own.\n\n"
             f"```\n{methods_summary}\n```\n\n"
         )
-    # Retry-with-feedback path: when the orchestrator catches a
-    # cardinality mismatch (direct_* grade with 0 direct_surface_
-    # accessibility methods) and re-calls this builder, it injects an
-    # explicit constraint into the context. Surface it at the top of the
-    # user prompt so the second-attempt response sees the rejection
-    # before the rest of the ledger.
     cardinality_feedback = context.get("cardinality_feedback", "")
     cardinality_block = ""
     if cardinality_feedback:
         cardinality_block = (
-            "# CARDINALITY FEEDBACK (read first)\n\n"
-            f"{cardinality_feedback}\n\n"
+            f"# CARDINALITY FEEDBACK (read first)\n\n{cardinality_feedback}\n\n"
         )
-    system_prompt = load_prompt("evidence_grade_builder_system")
-    user_prompt = (
+    return (
         f"# Gene: {gene}\n\n"
         f"{cardinality_block}"
         f"{triage_block}"
@@ -175,6 +145,69 @@ def build_evidence_grade(
         "judgments commit first; the rationale then summarizes the "
         "stances rather than the reverse. No prose around it.\n"
     )
+
+
+def _scrub_evidence_grade_citations(
+    parsed: EvidenceGradeBlock, known: set[str]
+) -> EvidenceGradeBlock:
+    """Drop unresolved claim/evidence IDs emitted by the LLM."""
+    cleaned_rows = [
+        row.model_copy(
+            update={
+                "cited_evidence_ids": [i for i in row.cited_evidence_ids if i in known]
+            }
+        )
+        for row in parsed.non_surface_expression
+    ]
+    cleaned_stances = [s for s in parsed.claim_stances if s.claim_id in known]
+    n_dropped = len(parsed.claim_stances) - len(cleaned_stances)
+    if n_dropped > 0:
+        logger.warning(
+            "evidence_grade_builder: dropped %d claim_stances rows with "
+            "unresolved claim_id (LLM cited evidence_ids absent from the input ledger)",
+            n_dropped,
+        )
+    cleaned_excluded = [
+        ex for ex in parsed.excluded_as_ligand_engagement if ex.evidence_id in known
+    ]
+    n_excluded_dropped = len(parsed.excluded_as_ligand_engagement) - len(
+        cleaned_excluded
+    )
+    if n_excluded_dropped > 0:
+        logger.warning(
+            "evidence_grade_builder: dropped %d excluded_as_ligand_engagement "
+            "rows with unresolved evidence_id (LLM cited ids absent from input)",
+            n_excluded_dropped,
+        )
+    return parsed.model_copy(
+        update={
+            "non_surface_expression": cleaned_rows,
+            "claim_stances": cleaned_stances,
+            "excluded_as_ligand_engagement": cleaned_excluded,
+        }
+    )
+
+
+def build_evidence_grade(
+    claims: list[EvidenceClaim],
+    *,
+    client: Anthropic,
+    usage_sink: list[UsageRecord],
+    context: dict[str, Any] | None = None,
+    meta_sink: dict[str, Any] | None = None,
+) -> EvidenceGradeBlock:
+    """Grade the A1 ledger + emit non-surface expression rows.
+
+    Always returns a valid :class:`EvidenceGradeBlock` — the orchestrator
+    can't assemble a SurfaceEvidence block without a grade. Falls back to
+    ``"weak"`` / empty when no claims or repair failure.
+    """
+    context = context or {}
+    if not claims:
+        return _DEFAULT_BLOCK
+    gene = context.get("gene", "<unknown>")
+    system_prompt = load_prompt("evidence_grade_builder_system")
+    user_prompt = _format_evidence_grade_user_prompt(gene, claims, context)
     parsed = call_builder(
         client,
         system_prompt=system_prompt,
@@ -192,44 +225,7 @@ def build_evidence_grade(
         logger.warning("evidence_grade_builder failed → falling back to weak/empty")
         return _DEFAULT_BLOCK
     known = {c.evidence_id for c in claims}
-    cleaned_rows = [
-        row.model_copy(
-            update={
-                "cited_evidence_ids": [i for i in row.cited_evidence_ids if i in known]
-            }
-        )
-        for row in parsed.non_surface_expression
-    ]
-    # Same scrubbing pattern for claim_stances — drop any stance row
-    # whose claim_id the LLM fabricated. Logged so a high drop rate
-    # surfaces as a builder-quality signal.
-    cleaned_stances = [s for s in parsed.claim_stances if s.claim_id in known]
-    n_dropped = len(parsed.claim_stances) - len(cleaned_stances)
-    if n_dropped > 0:
-        logger.warning(
-            "evidence_grade_builder: dropped %d claim_stances rows with "
-            "unresolved claim_id (LLM cited evidence_ids absent from the input ledger)",
-            n_dropped,
-        )
-    cleaned_excluded = [
-        ex for ex in parsed.excluded_as_ligand_engagement if ex.evidence_id in known
-    ]
-    n_excluded_dropped = (
-        len(parsed.excluded_as_ligand_engagement) - len(cleaned_excluded)
-    )
-    if n_excluded_dropped > 0:
-        logger.warning(
-            "evidence_grade_builder: dropped %d excluded_as_ligand_engagement "
-            "rows with unresolved evidence_id (LLM cited ids absent from input)",
-            n_excluded_dropped,
-        )
-    return parsed.model_copy(
-        update={
-            "non_surface_expression": cleaned_rows,
-            "claim_stances": cleaned_stances,
-            "excluded_as_ligand_engagement": cleaned_excluded,
-        }
-    )
+    return _scrub_evidence_grade_citations(parsed, known)
 
 
 __all__ = ["EvidenceGradeBlock", "build_evidence_grade"]
