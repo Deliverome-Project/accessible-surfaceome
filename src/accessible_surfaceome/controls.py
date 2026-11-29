@@ -20,26 +20,26 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any
 
 import mygene
 import pandas as pd
 
+from accessible_surfaceome._controls_panel import (
+    _build_record as _build_record,
+    _csv_symbols as _csv_symbols,
+    _extract_adc_rows as _extract_adc_rows,
+    _extract_lytac_rows as _extract_lytac_rows,
+    _extract_patent_handle_rows as _extract_patent_handle_rows,
+    _row_aliases as _row_aliases,
+    build_control_panel as build_control_panel,
+)
 from accessible_surfaceome.paths import REPO_ROOT as ROOT
 
 DEFAULT_OUTPUT_TSV = (
-    ROOT
-    / "data"
-    / "processed"
-    / "controls"
-    / "surfaceome_control_panel.tsv"
+    ROOT / "data" / "processed" / "controls" / "surfaceome_control_panel.tsv"
 )
 DEFAULT_OUTPUT_SUMMARY = (
-    ROOT
-    / "data"
-    / "processed"
-    / "controls"
-    / "surfaceome_control_panel_summary.json"
+    ROOT / "data" / "processed" / "controls" / "surfaceome_control_panel_summary.json"
 )
 DEFAULT_CANDIDATE_UNIVERSE_TSV = (
     ROOT / "data" / "processed" / "candidate_universe" / "candidate_universe.tsv"
@@ -119,38 +119,6 @@ def _build_parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _csv_symbols(raw: str) -> list[str]:
-    """Parse comma-separated symbols into uppercase tokens."""
-    return [token.strip().upper() for token in raw.split(",") if token.strip()]
-
-
-def _extract_adc_rows(positive_controls: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return ADC benchmark rows."""
-    return list(positive_controls["tumor_adc_targets"])
-
-
-def _extract_lytac_rows(positive_controls: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return Lycia/LYTAC handle rows plus IGF2R (CI-M6PR handle)."""
-    patent_rows = list(positive_controls["patent_delivery_handles"])
-    lycia_rows = [
-        row
-        for row in patent_rows
-        if "lycia handle list" in str(row.get("notes", "")).lower()
-    ]
-
-    igf2r_rows = [
-        row
-        for row in positive_controls["bbb_rmt_targets"]
-        if str(row.get("gene_symbol", "")).upper() == "IGF2R"
-    ]
-    return lycia_rows + igf2r_rows
-
-
-def _extract_patent_handle_rows(positive_controls: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return the full broader patent delivery-handle list."""
-    return list(positive_controls["patent_delivery_handles"])
-
-
 def _load_gene_symbols(table_path: Path) -> list[str]:
     """Load uppercase gene symbols from a CSV/TSV table."""
     if table_path.suffix.lower() == ".tsv":
@@ -196,7 +164,9 @@ def _load_opencell_negative_genes(table_path: Path) -> list[str]:
     )
 
 
-def _build_mygene_alias_index(symbols: list[str]) -> tuple[dict[str, str], dict[str, int]]:
+def _build_mygene_alias_index(
+    symbols: list[str],
+) -> tuple[dict[str, str], dict[str, int]]:
     """Resolve aliases with one MyGene query pass over the symbol universe."""
     mg = mygene.MyGeneInfo()
     symbol_set = set(symbols)
@@ -258,335 +228,6 @@ def _build_mygene_alias_index(symbols: list[str]) -> tuple[dict[str, str], dict[
     return alias_to_symbol, stats
 
 
-def _row_aliases(row: dict[str, Any]) -> list[str]:
-    """Return normalized alias symbols from a control row."""
-    raw_aliases = row.get("aliases", [])
-    if isinstance(raw_aliases, str):
-        return _csv_symbols(raw_aliases)
-    if isinstance(raw_aliases, list):
-        return [
-            str(alias).strip().upper()
-            for alias in raw_aliases
-            if str(alias).strip()
-        ]
-    return []
-
-
-def _build_record(
-    *,
-    gene_symbol: str,
-    target_name: str,
-    control_class: str,
-    control_group: str,
-    provenance: str,
-    source_note: str,
-    aliases: list[str] | None = None,
-) -> dict[str, str]:
-    """Create one control row."""
-    alias_values = aliases or []
-    alias_symbols = sorted(
-        {
-            alias.strip().upper()
-            for alias in alias_values
-            if alias and alias.strip()
-        }
-    )
-    return {
-        "gene_symbol": gene_symbol.upper(),
-        "gene_symbol_aliases": ";".join(alias_symbols),
-        "target_name": target_name,
-        "control_class": control_class,
-        "control_group": control_group,
-        "provenance": provenance,
-        "source_note": source_note,
-    }
-
-
-def build_control_panel(
-    *,
-    controls_json: Path,
-    surfaceome_csv: Path,
-    additional_negative_genes: list[str],
-    opencell_negative_genes: list[str],
-    specified_negative_genes: list[str],
-    mygene_symbol_universe: list[str],
-    mygene_alias_to_symbol: dict[str, str],
-) -> pd.DataFrame:
-    """Build the consolidated panel and annotate against the parent list."""
-    controls_obj = json.loads(controls_json.read_text())
-    positive_controls = controls_obj["positive_controls"]
-
-    records: list[dict[str, str]] = []
-
-    for row in _extract_adc_rows(positive_controls):
-        records.append(
-            _build_record(
-                gene_symbol=str(row.get("gene_symbol", "")),
-                target_name=str(row.get("target_name", "")),
-                control_class="positive_surfaceome",
-                control_group="adc_benchmark",
-                provenance=(
-                    "canonical_delivery_positive_controls.controls.json:"
-                    "positive_controls.tumor_adc_targets"
-                ),
-                source_note=str(row.get("notes", "")),
-                aliases=_row_aliases(row),
-            )
-        )
-
-    for row in _extract_lytac_rows(positive_controls):
-        records.append(
-            _build_record(
-                gene_symbol=str(row.get("gene_symbol", "")),
-                target_name=str(row.get("target_name", "")),
-                control_class="positive_surfaceome",
-                control_group="lytac_benchmark",
-                provenance=(
-                    "canonical_delivery_positive_controls.controls.json "
-                    "(Lycia WO2024155750A1 handles + IGF2R/CI-M6PR handle)"
-                ),
-                source_note=str(row.get("notes", "")),
-                aliases=_row_aliases(row),
-            )
-        )
-
-    for row in _extract_patent_handle_rows(positive_controls):
-        records.append(
-            _build_record(
-                gene_symbol=str(row.get("gene_symbol", "")),
-                target_name=str(row.get("target_name", "")),
-                control_class="positive_surfaceome",
-                control_group="patent_delivery_handles",
-                provenance=(
-                    "canonical_delivery_positive_controls.controls.json:"
-                    "positive_controls.patent_delivery_handles"
-                ),
-                source_note=str(row.get("notes", "")),
-                aliases=_row_aliases(row),
-            )
-        )
-
-    for gene in additional_negative_genes:
-        records.append(
-            _build_record(
-                gene_symbol=gene,
-                target_name=gene,
-                control_class="negative_non_surfaceome",
-                control_group="additional_negative_from_2379",
-                provenance=(
-                    "surfaceome_expressed.csv (parent repo) candidates with "
-                    "nonsurface label and non-cell-membrane UniProt localization"
-                ),
-                source_note=(
-                    "Added as likely non-surface negative control from "
-                    "2,379-list request"
-                ),
-                aliases=[],
-            )
-        )
-
-    for gene in opencell_negative_genes:
-        records.append(
-            _build_record(
-                gene_symbol=gene,
-                target_name=gene,
-                control_class="negative_non_surfaceome",
-                control_group="opencell_grade3_vesicles_non_membrane_in_m1",
-                provenance=(
-                    "OpenCell localization annotations: "
-                    "data/processed/controls/opencell_grade3_vesicles_non_membrane_in_m1.tsv"
-                ),
-                source_note=(
-                    "OpenCell annotations_grade_3 contains 'vesicles' and does not "
-                    "contain 'membrane'; gene is in M1 candidate universe."
-                ),
-                aliases=[],
-            )
-        )
-
-    for gene in specified_negative_genes:
-        records.append(
-            _build_record(
-                gene_symbol=gene,
-                target_name=gene,
-                control_class="negative_non_surfaceome",
-                control_group="specified_negative",
-                provenance="User-specified negatives",
-                source_note=(
-                    "Explicitly requested as pinned non-surface control "
-                    "(kept even if present in candidate universe)"
-                ),
-                aliases=[],
-            )
-        )
-
-    raw = pd.DataFrame.from_records(records)
-
-    # Aggregate in case any gene appears in multiple groups.
-    agg = raw.groupby("gene_symbol", as_index=False).agg(
-        {
-            "gene_symbol_aliases": lambda x: ";".join(
-                sorted(
-                    {
-                        token
-                        for value in x
-                        for token in str(value).split(";")
-                        if token
-                    }
-                )
-            ),
-            "target_name": lambda x: "; ".join(sorted(set(v for v in x if v))),
-            "control_class": lambda x: ";".join(sorted(set(x))),
-            "control_group": lambda x: ";".join(sorted(set(x))),
-            "provenance": lambda x: " | ".join(sorted(set(x))),
-            "source_note": lambda x: " | ".join(sorted(set(v for v in x if v))),
-        }
-    )
-    mygene_symbol_set = set(mygene_symbol_universe)
-
-    surfaceome = pd.read_csv(surfaceome_csv)
-    surfaceome["gene_symbol"] = surfaceome["gene_symbol"].astype(str).str.upper()
-
-    lookup_cols = [
-        "gene_symbol",
-        "surfaceome_label",
-        "label_source",
-        "uniprot_id",
-        "uniprot_subcellular",
-        "has_cell_membrane_uniprot",
-        "passes_topology_gate",
-    ]
-    lookup = (
-        surfaceome[lookup_cols]
-        .sort_values("gene_symbol")
-        .drop_duplicates("gene_symbol", keep="first")
-    )
-
-    lookup_gene_set = set(lookup["gene_symbol"])
-
-    def resolve_lookup_match(row: pd.Series) -> pd.Series:
-        candidates = [str(row["gene_symbol"]).upper()]
-        aliases = [
-            token
-            for token in str(row.get("gene_symbol_aliases", "")).split(";")
-            if token
-        ]
-        for symbol in candidates:
-            if symbol in lookup_gene_set:
-                return pd.Series(
-                    {
-                        "matched_surfaceome_gene_symbol": symbol,
-                        "lookup_match_source": "direct_symbol",
-                        "lookup_match_input_symbol": symbol,
-                    }
-                )
-        for symbol in candidates + aliases:
-            mapped_symbol = mygene_alias_to_symbol.get(symbol)
-            if mapped_symbol and mapped_symbol in lookup_gene_set:
-                return pd.Series(
-                    {
-                        "matched_surfaceome_gene_symbol": mapped_symbol,
-                        "lookup_match_source": "mygene_alias",
-                        "lookup_match_input_symbol": symbol,
-                    }
-                )
-        return pd.Series(
-            {
-                "matched_surfaceome_gene_symbol": pd.NA,
-                "lookup_match_source": "unmatched",
-                "lookup_match_input_symbol": pd.NA,
-            }
-        )
-
-    match_cols = agg.apply(resolve_lookup_match, axis=1)
-    agg = pd.concat([agg, match_cols], axis=1)
-
-    def resolve_m1_membership(row: pd.Series) -> pd.Series:
-        candidates = [str(row["gene_symbol"]).upper()]
-        aliases = [
-            token
-            for token in str(row.get("gene_symbol_aliases", "")).split(";")
-            if token
-        ]
-        for symbol in candidates:
-            if symbol in mygene_symbol_set:
-                return pd.Series(
-                    {
-                        "matched_m1_gene_symbol": symbol,
-                        "m1_match_source": "direct_symbol",
-                    }
-                )
-        for symbol in candidates + aliases:
-            mapped_symbol = mygene_alias_to_symbol.get(symbol)
-            if mapped_symbol and mapped_symbol in mygene_symbol_set:
-                return pd.Series(
-                    {
-                        "matched_m1_gene_symbol": mapped_symbol,
-                        "m1_match_source": "mygene_alias",
-                    }
-                )
-        return pd.Series(
-            {
-                "matched_m1_gene_symbol": pd.NA,
-                "m1_match_source": "unmatched",
-            }
-        )
-
-    m1_match_cols = agg.apply(resolve_m1_membership, axis=1)
-    agg = pd.concat([agg, m1_match_cols], axis=1)
-
-    final = agg.merge(
-        lookup.rename(columns={"gene_symbol": "matched_surfaceome_gene_symbol"}),
-        on="matched_surfaceome_gene_symbol",
-        how="left",
-    )
-    final["in_parent_surfaceome_2379"] = final["surfaceome_label"].notna().map(
-        {True: "yes", False: "no"}
-    )
-    final["in_m1_candidate_universe"] = final["matched_m1_gene_symbol"].notna().map(
-        {True: "yes", False: "no"}
-    )
-    final["is_pinned_specified_negative"] = final["control_group"].str.contains(
-        "specified_negative",
-        regex=False,
-    ).map({True: "yes", False: "no"})
-
-    final["sort_order"] = final["control_class"].map(
-        {
-            "positive_surfaceome": 0,
-            "negative_non_surfaceome": 1,
-        }
-    ).fillna(9)
-    final = final.sort_values(["sort_order", "control_group", "gene_symbol"]).drop(
-        columns=["sort_order"]
-    )
-
-    ordered_cols = [
-        "gene_symbol",
-        "gene_symbol_aliases",
-        "matched_surfaceome_gene_symbol",
-        "lookup_match_source",
-        "lookup_match_input_symbol",
-        "target_name",
-        "control_class",
-        "control_group",
-        "is_pinned_specified_negative",
-        "in_m1_candidate_universe",
-        "matched_m1_gene_symbol",
-        "m1_match_source",
-        "in_parent_surfaceome_2379",
-        "surfaceome_label",
-        "label_source",
-        "uniprot_id",
-        "has_cell_membrane_uniprot",
-        "passes_topology_gate",
-        "uniprot_subcellular",
-        "provenance",
-        "source_note",
-    ]
-    return final[ordered_cols]
-
-
 def build_main(argv: list[str] | None = None) -> None:
     """CLI entrypoint for the controls panel builder."""
     args = _build_parse_args(argv)
@@ -641,7 +282,9 @@ def build_main(argv: list[str] | None = None) -> None:
         "opencell_negative_tsv": str(opencell_negative_tsv),
         "mygene_symbol_universe_tsv": str(mygene_symbol_universe_tsv),
         "mygene_stats": mygene_stats,
-        "n_mygene_alias_matches": int((panel["lookup_match_source"] == "mygene_alias").sum()),
+        "n_mygene_alias_matches": int(
+            (panel["lookup_match_source"] == "mygene_alias").sum()
+        ),
     }
     output_summary.write_text(json.dumps(summary, indent=2) + "\n")
 

@@ -121,6 +121,120 @@ def _coerce_float(value: object, default: float = 0.0) -> float:
     return default
 
 
+def _build_structure_features(
+    *,
+    afdb_id: str,
+    afdb_version: AFDBVersion,
+    ecd_mean_plddt: float,
+    ecd_disordered_fraction: float,
+    source: str,
+) -> StructureFeatures:
+    """Build a :class:`StructureFeatures` record with standard AFDB attribution."""
+    return StructureFeatures(
+        afdb_id=afdb_id,
+        afdb_version=afdb_version,
+        ecd_mean_plddt=ecd_mean_plddt,
+        ecd_disordered_fraction=ecd_disordered_fraction,
+        source=source,
+        license="CC BY 4.0",
+        attribution="© DeepMind / EMBL-EBI",
+        citations=list(_AFDB_CITATIONS),
+    )
+
+
+def _compute_ecd_metrics(
+    plddt_per_residue: list[float],
+    per_residue_topology: str,
+) -> tuple[float, float, int]:
+    """Return ``(mean_plddt, disordered_fraction, n_ecd)`` over ``'O'`` residues."""
+    ecd_plddts = [
+        p
+        for p, ch in zip(plddt_per_residue, per_residue_topology, strict=True)
+        if ch == "O"
+    ]
+    n_ecd = len(ecd_plddts)
+    ecd_mean = sum(ecd_plddts) / n_ecd
+    disordered = sum(1 for p in ecd_plddts if p < PLDDT_DISORDERED_THRESHOLD)
+    return ecd_mean, disordered / n_ecd, n_ecd
+
+
+def _resolve_ecd_structure_features(
+    *,
+    uniprot_acc: str,
+    metadata: dict[str, object],
+    cif_path: Path,
+    per_residue_topology: str,
+    afdb_id: str,
+    afdb_version: AFDBVersion,
+    global_metric: float,
+    whole_disordered: float,
+) -> StructureFeatures:
+    """Compute ECD-restricted pLDDT features from the CIF, with whole-protein fallbacks."""
+    cif_url_raw = metadata.get("cifUrl")
+    cif_url: str | None = cif_url_raw if isinstance(cif_url_raw, str) else None
+    if not cif_url:
+        logger.warning(
+            "AFDB metadata for %s lacks cifUrl; falling back to globalMetric",
+            uniprot_acc,
+        )
+        return _build_structure_features(
+            afdb_id=afdb_id,
+            afdb_version=afdb_version,
+            ecd_mean_plddt=global_metric,
+            ecd_disordered_fraction=whole_disordered,
+            source="AlphaFold DB (whole-protein pLDDT — no cifUrl in metadata)",
+        )
+
+    try:
+        plddt_per_residue = _load_or_fetch_cif(cif_url, cif_path)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "AFDB CIF fetch / parse failed for %s (%s); using globalMetric",
+            uniprot_acc,
+            exc,
+        )
+        return _build_structure_features(
+            afdb_id=afdb_id,
+            afdb_version=afdb_version,
+            ecd_mean_plddt=global_metric,
+            ecd_disordered_fraction=whole_disordered,
+            source=f"AlphaFold DB (whole-protein pLDDT — CIF unavailable: {exc})",
+        )
+
+    # Length mismatch can happen when DeepTMHMM is run on one isoform
+    # but AFDB only has the canonical. Be defensive and fall back to
+    # whole-protein rather than mis-aligning residues.
+    if len(plddt_per_residue) != len(per_residue_topology):
+        logger.warning(
+            "AFDB CIF length (%d) != topology length (%d) for %s; using globalMetric",
+            len(plddt_per_residue),
+            len(per_residue_topology),
+            uniprot_acc,
+        )
+        return _build_structure_features(
+            afdb_id=afdb_id,
+            afdb_version=afdb_version,
+            ecd_mean_plddt=global_metric,
+            ecd_disordered_fraction=whole_disordered,
+            source=(
+                f"AlphaFold DB (whole-protein pLDDT — "
+                f"len mismatch: CIF={len(plddt_per_residue)} "
+                f"vs topology={len(per_residue_topology)})"
+            ),
+        )
+
+    ecd_mean, ecd_disordered, n_ecd = _compute_ecd_metrics(
+        plddt_per_residue, per_residue_topology
+    )
+    return _build_structure_features(
+        afdb_id=afdb_id,
+        afdb_version=afdb_version,
+        ecd_mean_plddt=ecd_mean,
+        ecd_disordered_fraction=ecd_disordered,
+        source=f"AlphaFold DB (ECD-restricted pLDDT, n={n_ecd})",
+    )
+
+
 def fetch_afdb_plddt(
     uniprot_acc: str,
     per_residue_topology: str | None = None,
@@ -154,7 +268,8 @@ def fetch_afdb_plddt(
 
     afdb_id_raw = metadata.get("entryId")
     afdb_id: str = (
-        afdb_id_raw if isinstance(afdb_id_raw, str) and afdb_id_raw
+        afdb_id_raw
+        if isinstance(afdb_id_raw, str) and afdb_id_raw
         else f"AF-{uniprot_acc}-F1"
     )
     # AFDB has been bumping model versions over time (SRC = v6 as of
@@ -164,7 +279,7 @@ def fetch_afdb_plddt(
     # The fallback is "v4" only because that's what every
     # placeholder path historically emitted — once the API responds
     # this code path is always taken.
-    afdb_version: str = _afdb_version_string(metadata.get("latestVersion"))
+    afdb_version: AFDBVersion = _afdb_version_string(metadata.get("latestVersion"))
 
     # Whole-protein values from the API metadata. These are always
     # available even when the CIF isn't reachable.
@@ -173,105 +288,24 @@ def fetch_afdb_plddt(
     frac_very_low = _coerce_float(metadata.get("fractionPlddtVeryLow"))
     whole_disordered = frac_low + frac_very_low
 
-    has_ecd = bool(per_residue_topology and "O" in per_residue_topology)
-
-    if not has_ecd:
-        return StructureFeatures(
+    if not (per_residue_topology and "O" in per_residue_topology):
+        return _build_structure_features(
             afdb_id=afdb_id,
             afdb_version=afdb_version,
             ecd_mean_plddt=global_metric,
             ecd_disordered_fraction=whole_disordered,
-            source=(
-                "AlphaFold DB (whole-protein pLDDT — no ECD residues in topology)"
-            ),
-            license="CC BY 4.0",
-            attribution="© DeepMind / EMBL-EBI",
-            citations=list(_AFDB_CITATIONS),
+            source=("AlphaFold DB (whole-protein pLDDT — no ECD residues in topology)"),
         )
 
-    # ECD path — needs the CIF for per-residue pLDDT.
-    cif_url_raw = metadata.get("cifUrl")
-    cif_url: str | None = cif_url_raw if isinstance(cif_url_raw, str) else None
-    if not cif_url:
-        logger.warning(
-            "AFDB metadata for %s lacks cifUrl; falling back to globalMetric",
-            uniprot_acc,
-        )
-        return StructureFeatures(
-            afdb_id=afdb_id,
-            afdb_version=afdb_version,
-            ecd_mean_plddt=global_metric,
-            ecd_disordered_fraction=whole_disordered,
-            source="AlphaFold DB (whole-protein pLDDT — no cifUrl in metadata)",
-            license="CC BY 4.0",
-            attribution="© DeepMind / EMBL-EBI",
-            citations=list(_AFDB_CITATIONS),
-        )
-
-    try:
-        plddt_per_residue = _load_or_fetch_cif(cif_url, cif_path)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "AFDB CIF fetch / parse failed for %s (%s); using globalMetric",
-            uniprot_acc,
-            exc,
-        )
-        return StructureFeatures(
-            afdb_id=afdb_id,
-            afdb_version=afdb_version,
-            ecd_mean_plddt=global_metric,
-            ecd_disordered_fraction=whole_disordered,
-            source=f"AlphaFold DB (whole-protein pLDDT — CIF unavailable: {exc})",
-            license="CC BY 4.0",
-            attribution="© DeepMind / EMBL-EBI",
-            citations=list(_AFDB_CITATIONS),
-        )
-
-    # Length mismatch can happen when DeepTMHMM is run on one isoform
-    # but AFDB only has the canonical. Be defensive and fall back to
-    # whole-protein rather than mis-aligning residues.
-    if len(plddt_per_residue) != len(per_residue_topology):
-        logger.warning(
-            "AFDB CIF length (%d) != topology length (%d) for %s; "
-            "using globalMetric",
-            len(plddt_per_residue),
-            len(per_residue_topology),
-            uniprot_acc,
-        )
-        return StructureFeatures(
-            afdb_id=afdb_id,
-            afdb_version=afdb_version,
-            ecd_mean_plddt=global_metric,
-            ecd_disordered_fraction=whole_disordered,
-            source=(
-                f"AlphaFold DB (whole-protein pLDDT — "
-                f"len mismatch: CIF={len(plddt_per_residue)} "
-                f"vs topology={len(per_residue_topology)})"
-            ),
-            license="CC BY 4.0",
-            attribution="© DeepMind / EMBL-EBI",
-            citations=list(_AFDB_CITATIONS),
-        )
-
-    ecd_plddts = [
-        p
-        for p, ch in zip(plddt_per_residue, per_residue_topology, strict=True)
-        if ch == "O"
-    ]
-    n_ecd = len(ecd_plddts)
-    ecd_mean = sum(ecd_plddts) / n_ecd
-    disordered = sum(1 for p in ecd_plddts if p < PLDDT_DISORDERED_THRESHOLD)
-    ecd_disordered = disordered / n_ecd
-
-    return StructureFeatures(
+    return _resolve_ecd_structure_features(
+        uniprot_acc=uniprot_acc,
+        metadata=metadata,
+        cif_path=cif_path,
+        per_residue_topology=per_residue_topology,
         afdb_id=afdb_id,
         afdb_version=afdb_version,
-        ecd_mean_plddt=ecd_mean,
-        ecd_disordered_fraction=ecd_disordered,
-        source=f"AlphaFold DB (ECD-restricted pLDDT, n={n_ecd})",
-        license="CC BY 4.0",
-        attribution="© DeepMind / EMBL-EBI",
-        citations=list(_AFDB_CITATIONS),
+        global_metric=global_metric,
+        whole_disordered=whole_disordered,
     )
 
 
@@ -299,9 +333,7 @@ def read_afdb_model_links(uniprot_acc: str) -> dict[str, str | None]:
     try:
         metadata = _load_or_fetch_metadata(uniprot_acc, meta_path)
     except Exception as exc:  # noqa: BLE001 — links are best-effort
-        logger.warning(
-            "AFDB model-link read failed for %s (%s)", uniprot_acc, exc
-        )
+        logger.warning("AFDB model-link read failed for %s (%s)", uniprot_acc, exc)
         return out
     for key, field in (
         ("cifUrl", "model_cif_url"),
@@ -314,9 +346,7 @@ def read_afdb_model_links(uniprot_acc: str) -> dict[str, str | None]:
     return out
 
 
-def _load_or_fetch_metadata(
-    uniprot_acc: str, meta_path: Path
-) -> dict[str, object]:
+def _load_or_fetch_metadata(uniprot_acc: str, meta_path: Path) -> dict[str, object]:
     """Return the canonical AFDB metadata entry for ``uniprot_acc``.
 
     Reads ``meta_path`` (a JSON list as returned by AFDB's API) if it
