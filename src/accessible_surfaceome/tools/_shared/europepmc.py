@@ -23,14 +23,97 @@ from __future__ import annotations
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from collections.abc import Sequence
 from typing import Any, Literal
 
 import httpx
 
+from ._europepmc_jats import (
+    FULLTEXT_CHAR_CAP as FULLTEXT_CHAR_CAP,
+)
+from ._europepmc_jats import (
+    FULLTEXT_TOKEN_CAP as FULLTEXT_TOKEN_CAP,
+)
+from ._europepmc_jats import (
+    SectionName as SectionName,
+)
+from ._europepmc_jats import (
+    _apply_char_cap as _apply_char_cap,
+)
+from ._europepmc_jats import (
+    _classify_section as _classify_section,
+)
+from ._europepmc_jats import (
+    _extract_node_text as _extract_node_text,
+)
+from ._europepmc_jats import (
+    _extract_section_text as _extract_section_text,
+)
+from ._europepmc_jats import (
+    _is_empty_pmc_articleset as _is_empty_pmc_articleset,
+)
+from ._europepmc_jats import (
+    _SEC_TYPE_MAP as _SEC_TYPE_MAP,
+)
+from ._europepmc_jats import (
+    _TITLE_KEYWORD_MAP as _TITLE_KEYWORD_MAP,
+)
+from ._europepmc_jats import (
+    parse_jats_sections as parse_jats_sections,
+)
+from ._europepmc_papers import (
+    TopicTagger as TopicTagger,
+)
+from ._europepmc_papers import (
+    _abstract_from_jats_meta as _abstract_from_jats_meta,
+)
+from ._europepmc_papers import (
+    _abstract_from_pubmed_article as _abstract_from_pubmed_article,
+)
+from ._europepmc_papers import (
+    _authors_from_jats_meta as _authors_from_jats_meta,
+)
+from ._europepmc_papers import (
+    _authors_from_pubmed_article as _authors_from_pubmed_article,
+)
+from ._europepmc_papers import (
+    _extract_authors as _extract_authors,
+)
+from ._europepmc_papers import (
+    _first_text as _first_text,
+)
+from ._europepmc_papers import (
+    _node_text as _node_text,
+)
+from ._europepmc_papers import (
+    _safe_int as _safe_int,
+)
+from ._europepmc_papers import (
+    _year_from_jats_meta as _year_from_jats_meta,
+)
+from ._europepmc_papers import (
+    _year_from_pubmed_article as _year_from_pubmed_article,
+)
+from ._europepmc_papers import (
+    check_retraction as check_retraction,
+)
+from ._europepmc_papers import (
+    classify_publication_type as classify_publication_type,
+)
+from ._europepmc_papers import (
+    paper_from_europepmc as paper_from_europepmc,
+)
+from ._europepmc_papers import (
+    paper_from_ncbi_pmc_xml as paper_from_ncbi_pmc_xml,
+)
+from ._europepmc_papers import (
+    paper_from_ncbi_pubmed_article as paper_from_ncbi_pubmed_article,
+)
+from ._europepmc_papers import (
+    papers_from_europepmc_records as papers_from_europepmc_records,
+)
 from .http import CachedHTTP
-from .models import Paper, PaperSection, PublicationType, TopicAnchor
+from .models import Paper, PaperSection
 from .ncbi import add_ncbi_api_key_param
 from .retraction_watch import RetractionIndex
 
@@ -46,11 +129,11 @@ EUROPEPMC_TTL = 30
 FULLTEXT_TTL = 365  # PMC OA articles don't change after deposition
 
 DEFAULT_PAGE_SIZE = 25
-FULLTEXT_TOKEN_CAP = 10_000  # ~40k chars at 4 chars/token
-FULLTEXT_CHAR_CAP = FULLTEXT_TOKEN_CAP * 4
 
 EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
-EUROPEPMC_FULLTEXT = "https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+EUROPEPMC_FULLTEXT = (
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+)
 NCBI_PMC_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 NCBI_PUBMED_ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 NCBI_PUBMED_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
@@ -85,7 +168,7 @@ def europepmc_bulk_by_pmid(
     http: CachedHTTP,
     pmids: Sequence[int | str],
     retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
+    topic_tagger: TopicTagger | None = None,
 ) -> list[Paper]:
     """Resolve a PMID batch to :class:`Paper` records.
 
@@ -138,7 +221,7 @@ def ncbi_pubmed_search(
     query: str,
     page_size: int = DEFAULT_PAGE_SIZE,
     retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
+    topic_tagger: TopicTagger | None = None,
 ) -> list[Paper]:
     """Search PubMed via NCBI ESearch, then hydrate PMIDs via efetch.
 
@@ -184,7 +267,7 @@ def fetch_fulltext(
     http: CachedHTTP,
     pmcid: str,
     retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
+    topic_tagger: TopicTagger | None = None,
 ) -> Paper:
     """Fetch metadata + JATS XML full text for one PMC accession.
 
@@ -286,9 +369,13 @@ def fetch_fulltext(
 
     # Layer 3: abstract-only — sections stays [], fulltext_source records degrade.
     if base is None:
-        raise LookupError(f"{cleaned} not found in Europe PMC search or NCBI PMC efetch")
+        raise LookupError(
+            f"{cleaned} not found in Europe PMC search or NCBI PMC efetch"
+        )
     if topic_tagger is not None:
-        full_text_for_tags = (base.abstract or "") + "\n" + "\n".join(s.text for s in sections)
+        full_text_for_tags = (
+            (base.abstract or "") + "\n" + "\n".join(s.text for s in sections)
+        )
         base.topic_tags = topic_tagger(full_text_for_tags, base.title)
     base.sections = sections
     base.truncated_sections = truncated_section_names
@@ -389,7 +476,7 @@ def _dedupe_pmids(pmids: Sequence[int | str]) -> list[int]:
     for raw in pmids:
         try:
             pmid = int(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         if pmid in seen:
             continue
@@ -412,7 +499,7 @@ def _ncbi_pubmed_fetch_by_pmids(
     http: CachedHTTP,
     pmids: Sequence[int],
     retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
+    topic_tagger: TopicTagger | None = None,
 ) -> list[Paper]:
     """Resolve PMIDs via NCBI PubMed efetch XML."""
 
@@ -433,7 +520,9 @@ def _ncbi_pubmed_fetch_by_pmids(
             params=params,
         )
     except Exception as exc:  # noqa: BLE001
-        logger.warning("NCBI PubMed efetch failed for %d PMIDs: %s", len(clean_pmids), exc)
+        logger.warning(
+            "NCBI PubMed efetch failed for %d PMIDs: %s", len(clean_pmids), exc
+        )
         return []
 
     try:
@@ -456,524 +545,6 @@ def _ncbi_pubmed_fetch_by_pmids(
             logger.info("Skipping malformed NCBI PubMed article record: %s", exc)
     by_pmid = {p.pmid: p for p in papers}
     return [by_pmid[p] for p in clean_pmids if p in by_pmid]
-
-
-def _is_empty_pmc_articleset(xml_text: str) -> bool:
-    """True when NCBI returned a placeholder ``<pmc-articleset/>`` body.
-
-    NCBI occasionally returns HTTP 200 with an empty
-    ``<pmc-articleset/>`` (or a wrapper containing only error nodes
-    and no ``<article>``) when the article isn't accessible via efetch.
-    Treated as 404-equivalent by the fallback chain so we move on to
-    abstract-only.
-    """
-    if not isinstance(xml_text, str) or not xml_text.strip():
-        return True
-    try:
-        root = ET.fromstring(xml_text)
-    except (ET.ParseError, TypeError):
-        return True
-    if root.tag != "pmc-articleset":
-        # Some response — let parse_jats_sections handle it.
-        return False
-    return root.find("article") is None
-
-
-# ---------------------------------------------------------------------------
-# Paper construction from Europe PMC's per-record JSON
-# ---------------------------------------------------------------------------
-
-
-def paper_from_europepmc(
-    record: dict[str, Any],
-    *,
-    retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
-) -> Paper:
-    pmid_raw = record.get("pmid") or record.get("id")
-    if pmid_raw is None:
-        raise LookupError("Europe PMC record missing pmid/id")
-    try:
-        pmid = int(pmid_raw)
-    except (TypeError, ValueError) as exc:
-        raise LookupError(f"non-integer PMID in Europe PMC record: {pmid_raw!r}") from exc
-
-    pmcid = record.get("pmcid") or None
-    doi = record.get("doi") or None
-    year = _safe_int(record.get("pubYear"))
-    title = (record.get("title") or "").rstrip(".")
-    abstract = record.get("abstractText") or None
-    journal = record.get("journalTitle") or None
-    pub_type_list = (record.get("pubTypeList") or {}).get("pubType") or []
-    if isinstance(pub_type_list, str):
-        pub_type_list = [pub_type_list]
-
-    publication_type = classify_publication_type(pub_type_list)
-    is_review = any("review" in p.lower() for p in pub_type_list) or publication_type == "review"
-    is_retracted, retraction_checked_at = check_retraction(
-        pub_type_list, pmid=pmid, doi=doi, index=retraction_index
-    )
-    is_pmc_oa = (record.get("isOpenAccess") or "N") == "Y" and bool(pmcid)
-    authors = _extract_authors(record)
-
-    topic_tags: list[TopicAnchor] = []
-    if topic_tagger is not None:
-        topic_tags = topic_tagger(abstract or "", title)
-
-    return Paper(
-        pmid=pmid,
-        pmc_id=pmcid,
-        doi=doi,
-        year=year,
-        journal=journal,
-        title=title,
-        abstract=abstract,
-        authors=authors,
-        publication_type=publication_type,
-        is_review=is_review,
-        is_retracted=is_retracted,
-        retraction_checked_at=retraction_checked_at,
-        is_pmc_oa=is_pmc_oa,
-        topic_tags=topic_tags,
-    )
-
-
-def papers_from_europepmc_records(
-    records: Sequence[dict[str, Any]],
-    *,
-    retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
-    context: str,
-) -> list[Paper]:
-    """Convert a Europe PMC result page, skipping records without PMIDs.
-
-    Discovery searches intentionally include ``SRC:PPR`` for recall, but PPR
-    records use Europe PMC preprint IDs such as ``PPR123`` rather than numeric
-    PMIDs. The current downstream ``Paper`` contract is PMID-keyed, so one PPR
-    hit must not poison the whole result page and force NCBI fallback.
-    """
-    papers: list[Paper] = []
-    skipped = 0
-    for record in records:
-        try:
-            papers.append(
-                paper_from_europepmc(
-                    record,
-                    retraction_index=retraction_index,
-                    topic_tagger=topic_tagger,
-                )
-            )
-        except LookupError as exc:
-            skipped += 1
-            logger.debug("Skipping Europe PMC record in %s: %s", context, exc)
-    if skipped:
-        logger.info(
-            "Skipped %d Europe PMC records without numeric PMIDs in %s",
-            skipped,
-            context,
-        )
-    return papers
-
-
-def paper_from_ncbi_pubmed_article(
-    article: ET.Element,
-    *,
-    retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
-) -> Paper:
-    """Build :class:`Paper` from one NCBI PubMed efetch ``PubmedArticle``."""
-
-    pmid_text = _first_text(article, ".//MedlineCitation/PMID") or _first_text(
-        article, ".//PMID"
-    )
-    pmid = _safe_int(pmid_text)
-    if pmid is None:
-        raise LookupError("NCBI PubMed record missing integer PMID")
-
-    article_ids = {
-        (el.attrib.get("IdType") or "").lower(): _node_text(el)
-        for el in article.findall(".//PubmedData/ArticleIdList/ArticleId")
-    }
-    pmcid = article_ids.get("pmc") or None
-    doi = article_ids.get("doi") or None
-    title = _node_text(article.find(".//ArticleTitle")).rstrip(".")
-    abstract = _abstract_from_pubmed_article(article)
-    journal = _first_text(article, ".//Journal/Title")
-    year = _year_from_pubmed_article(article)
-    pub_types = [
-        _node_text(el)
-        for el in article.findall(".//PublicationTypeList/PublicationType")
-        if _node_text(el)
-    ]
-    publication_type = classify_publication_type(pub_types)
-    is_review = any("review" in p.lower() for p in pub_types) or publication_type == "review"
-    is_retracted, retraction_checked_at = check_retraction(
-        pub_types, pmid=pmid, doi=doi, index=retraction_index
-    )
-    authors = _authors_from_pubmed_article(article)
-    topic_tags: list[TopicAnchor] = []
-    if topic_tagger is not None:
-        topic_tags = topic_tagger(abstract or "", title)
-
-    return Paper(
-        pmid=pmid,
-        pmc_id=pmcid,
-        doi=doi,
-        year=year,
-        journal=journal,
-        title=title,
-        abstract=abstract,
-        authors=authors,
-        publication_type=publication_type,
-        is_review=is_review,
-        is_retracted=is_retracted,
-        retraction_checked_at=retraction_checked_at,
-        is_pmc_oa=bool(pmcid),
-        topic_tags=topic_tags,
-    )
-
-
-def paper_from_ncbi_pmc_xml(
-    xml_text: str,
-    *,
-    pmcid: str,
-    retraction_index: RetractionIndex,
-    topic_tagger: "TopicTagger | None" = None,
-) -> Paper:
-    """Build :class:`Paper` from NCBI PMC JATS XML."""
-
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as exc:
-        raise LookupError(f"NCBI PMC XML parse failed for {pmcid}: {exc}") from exc
-    article = root.find(".//article") if root.tag == "pmc-articleset" else root
-    if article is None:
-        raise LookupError(f"NCBI PMC XML for {pmcid} did not contain an article")
-
-    meta = article.find(".//article-meta")
-    if meta is None:
-        raise LookupError(f"NCBI PMC XML for {pmcid} missing article-meta")
-
-    article_ids = {
-        (el.attrib.get("pub-id-type") or "").lower(): _node_text(el)
-        for el in meta.findall(".//article-id")
-    }
-    pmid = _safe_int(article_ids.get("pmid"))
-    if pmid is None:
-        raise LookupError(f"NCBI PMC XML for {pmcid} missing integer PMID")
-    resolved_pmcid = article_ids.get("pmc") or pmcid
-    if resolved_pmcid and not resolved_pmcid.upper().startswith("PMC"):
-        resolved_pmcid = f"PMC{resolved_pmcid}"
-    doi = article_ids.get("doi") or None
-    title = _node_text(meta.find(".//title-group/article-title")).rstrip(".")
-    abstract = _abstract_from_jats_meta(meta)
-    journal = _node_text(article.find(".//journal-title-group/journal-title")) or None
-    year = _year_from_jats_meta(meta)
-    article_type = article.attrib.get("article-type") or ""
-    pub_types = [article_type] if article_type else []
-    publication_type = classify_publication_type(pub_types)
-    is_review = publication_type == "review"
-    is_retracted, retraction_checked_at = check_retraction(
-        pub_types, pmid=pmid, doi=doi, index=retraction_index
-    )
-    authors = _authors_from_jats_meta(meta)
-    topic_tags: list[TopicAnchor] = []
-    if topic_tagger is not None:
-        topic_tags = topic_tagger(abstract or "", title)
-
-    return Paper(
-        pmid=pmid,
-        pmc_id=resolved_pmcid,
-        doi=doi,
-        year=year,
-        journal=journal,
-        title=title,
-        abstract=abstract,
-        authors=authors,
-        publication_type=publication_type,
-        is_review=is_review,
-        is_retracted=is_retracted,
-        retraction_checked_at=retraction_checked_at,
-        is_pmc_oa=True,
-        topic_tags=topic_tags,
-    )
-
-
-def _extract_authors(record: dict[str, Any]) -> list[str]:
-    structured = ((record.get("authorList") or {}).get("author") or [])
-    if structured:
-        out: list[str] = []
-        for a in structured:
-            name = (a.get("fullName") or "").strip()
-            if name:
-                out.append(name)
-        if out:
-            return out
-    raw = record.get("authorString") or ""
-    return [a.strip().rstrip(".") for a in raw.split(",") if a.strip()]
-
-
-def _first_text(root: ET.Element, path: str) -> str | None:
-    return _node_text(root.find(path)) or None
-
-
-def _node_text(node: ET.Element | None) -> str:
-    if node is None:
-        return ""
-    return " ".join(" ".join(node.itertext()).split())
-
-
-def _abstract_from_pubmed_article(article: ET.Element) -> str | None:
-    chunks = [
-        _node_text(el)
-        for el in article.findall(".//Abstract/AbstractText")
-        if _node_text(el)
-    ]
-    return " ".join(chunks).strip() or None
-
-
-def _abstract_from_jats_meta(meta: ET.Element) -> str | None:
-    chunks = [_node_text(p) for p in meta.findall(".//abstract//p") if _node_text(p)]
-    if not chunks:
-        abstract = meta.find(".//abstract")
-        text = _node_text(abstract)
-        return text or None
-    return " ".join(chunks).strip() or None
-
-
-def _year_from_pubmed_article(article: ET.Element) -> int | None:
-    for path in (
-        ".//Article/Journal/JournalIssue/PubDate/Year",
-        ".//PubMedPubDate[@PubStatus='pubmed']/Year",
-        ".//PubMedPubDate/Year",
-    ):
-        year = _safe_int(_first_text(article, path))
-        if year is not None:
-            return year
-    medline_date = _first_text(article, ".//Article/Journal/JournalIssue/PubDate/MedlineDate")
-    if medline_date:
-        match = re.search(r"\b(19|20)\d{2}\b", medline_date)
-        if match:
-            return int(match.group(0))
-    return None
-
-
-def _year_from_jats_meta(meta: ET.Element) -> int | None:
-    for pub_date in meta.findall(".//pub-date"):
-        year = _safe_int(_first_text(pub_date, "year"))
-        if year is not None:
-            return year
-    return None
-
-
-def _authors_from_pubmed_article(article: ET.Element) -> list[str]:
-    out: list[str] = []
-    for author in article.findall(".//AuthorList/Author"):
-        collective = _first_text(author, "CollectiveName")
-        if collective:
-            out.append(collective)
-            continue
-        last = _first_text(author, "LastName")
-        fore = _first_text(author, "ForeName") or _first_text(author, "Initials")
-        if last and fore:
-            out.append(f"{fore} {last}")
-        elif last:
-            out.append(last)
-    return out
-
-
-def _authors_from_jats_meta(meta: ET.Element) -> list[str]:
-    out: list[str] = []
-    for contrib in meta.findall(".//contrib-group/contrib"):
-        if contrib.attrib.get("contrib-type") not in (None, "", "author"):
-            continue
-        collab = _first_text(contrib, "collab")
-        if collab:
-            out.append(collab)
-            continue
-        surname = _first_text(contrib, ".//surname")
-        given = _first_text(contrib, ".//given-names")
-        if surname and given:
-            out.append(f"{given} {surname}")
-        elif surname:
-            out.append(surname)
-    return out
-
-
-def classify_publication_type(pub_types: list[str]) -> PublicationType:
-    lower = [p.lower() for p in pub_types]
-    if any("preprint" in p for p in lower):
-        return "preprint"
-    if any("meta-analysis" in p for p in lower):
-        return "meta_analysis"
-    if any("review-article" == p or "systematic review" in p or "review" == p for p in lower):
-        return "review"
-    if any("research-article" == p for p in lower):
-        return "primary_research"
-    if any("case-report" in p or "letter" in p or "editorial" in p for p in lower):
-        return "other"
-    return "other"
-
-
-def check_retraction(
-    pub_types: list[str],
-    *,
-    pmid: int | None = None,
-    doi: str | None = None,
-    index: RetractionIndex | None = None,
-) -> tuple[bool, datetime]:
-    now = datetime.now(UTC)
-    for p in pub_types:
-        lower = p.lower()
-        if "retracted publication" in lower or "retraction of publication" in lower:
-            return True, now
-    if index is not None and index.is_retracted(pmid=pmid, doi=doi):
-        return True, now
-    return False, now
-
-
-def _safe_int(value: Any) -> int | None:
-    try:
-        return int(value) if value is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-# ---------------------------------------------------------------------------
-# JATS XML section parser
-# ---------------------------------------------------------------------------
-
-
-SectionName = Literal["intro", "methods", "results", "discussion", "figure_legends"]
-
-
-_SEC_TYPE_MAP: dict[str, SectionName] = {
-    "intro": "intro",
-    "introduction": "intro",
-    "background": "intro",
-    "materials|methods": "methods",
-    "methods": "methods",
-    "experimental-procedures": "methods",
-    "results": "results",
-    "discussion": "discussion",
-    "conclusions": "discussion",
-}
-
-_TITLE_KEYWORD_MAP: list[tuple[re.Pattern[str], SectionName]] = [
-    (re.compile(r"\bintroduct", re.IGNORECASE), "intro"),
-    (re.compile(r"\bbackground", re.IGNORECASE), "intro"),
-    (re.compile(r"\bmaterials? and methods\b", re.IGNORECASE), "methods"),
-    (re.compile(r"\bmethods\b", re.IGNORECASE), "methods"),
-    (re.compile(r"\bexperimental procedures\b", re.IGNORECASE), "methods"),
-    (re.compile(r"\bresults\b", re.IGNORECASE), "results"),
-    (re.compile(r"\bdiscussion\b", re.IGNORECASE), "discussion"),
-    (re.compile(r"\bconclusions?\b", re.IGNORECASE), "discussion"),
-]
-
-
-def parse_jats_sections(xml_text: str) -> tuple[list[PaperSection], list[str]]:
-    """Parse JATS XML into ``PaperSection`` list + names of truncated sections.
-
-    Bibliography (``<ref-list>``), tables, and quotation-style figures are
-    excluded; figure captions are concatenated into the ``figure_legends``
-    section so reviewers can find caption-anchored quotes by section name.
-    """
-
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as exc:
-        logger.warning("JATS parse failed: %s", exc)
-        return [], []
-
-    body = root.find(".//body")
-    sections_by_name: dict[SectionName, list[str]] = {}
-    figure_legends: list[str] = []
-
-    if body is not None:
-        for sec in body.findall(".//sec"):
-            name = _classify_section(sec)
-            if name is None:
-                continue
-            text = _extract_section_text(sec)
-            if text:
-                sections_by_name.setdefault(name, []).append(text)
-        for fig in root.findall(".//fig"):
-            caption = fig.find(".//caption")
-            if caption is None:
-                continue
-            text = _extract_node_text(caption)
-            if text:
-                figure_legends.append(text)
-    if figure_legends:
-        sections_by_name["figure_legends"] = figure_legends
-
-    ordered_names: list[SectionName] = [
-        "intro", "methods", "results", "discussion", "figure_legends"
-    ]
-    raw: list[tuple[SectionName, str]] = []
-    for n in ordered_names:
-        chunks = sections_by_name.get(n) or []
-        if chunks:
-            raw.append((n, "\n\n".join(chunks)))
-
-    sections, truncated = _apply_char_cap(raw, FULLTEXT_CHAR_CAP)
-    return sections, truncated
-
-
-def _classify_section(sec: ET.Element) -> SectionName | None:
-    sec_type = (sec.attrib.get("sec-type") or "").lower()
-    if sec_type in _SEC_TYPE_MAP:
-        return _SEC_TYPE_MAP[sec_type]
-    title_el = sec.find("title")
-    title = (title_el.text or "") if title_el is not None else ""
-    for pattern, name in _TITLE_KEYWORD_MAP:
-        if pattern.search(title):
-            return name
-    return None
-
-
-def _extract_section_text(sec: ET.Element) -> str:
-    parts: list[str] = []
-    for p in sec.findall(".//p"):
-        text = _extract_node_text(p)
-        if text:
-            parts.append(text)
-    return "\n".join(parts)
-
-
-def _extract_node_text(node: ET.Element) -> str:
-    return " ".join(" ".join(node.itertext()).split())
-
-
-def _apply_char_cap(
-    raw: list[tuple[SectionName, str]], cap: int
-) -> tuple[list[PaperSection], list[str]]:
-    total = sum(len(t) for _, t in raw)
-    if total <= cap:
-        return [PaperSection(name=n, text=t, truncated=False) for n, t in raw], []
-
-    sections: list[PaperSection] = []
-    truncated: list[str] = []
-    for n, t in raw:
-        share = max(int(cap * (len(t) / total)), 200)
-        if len(t) > share:
-            t = t[: share - 1].rstrip() + "…"
-            truncated.append(n)
-            sections.append(PaperSection(name=n, text=t, truncated=True))
-        else:
-            sections.append(PaperSection(name=n, text=t, truncated=False))
-    return sections, truncated
-
-
-# ---------------------------------------------------------------------------
-# Optional topic tagger (caller-supplied)
-# ---------------------------------------------------------------------------
-
-
-# Callable signature: ``(*texts) -> list[TopicAnchor]``. ``gene_literature``
-# passes its own ``_detect_topic_tags`` to keep the anchor vocabulary in
-# that module; other callers can pass ``None`` to skip tagging.
-TopicTagger = Callable[..., list[TopicAnchor]]
 
 
 __all__ = [
