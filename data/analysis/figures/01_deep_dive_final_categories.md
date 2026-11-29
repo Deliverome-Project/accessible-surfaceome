@@ -72,7 +72,7 @@ header, installs matplotlib / seaborn / pandas in a one-shot env, and emits
   The standalone script in this gist reads the bundled TSV and renders without
   depending on the project's plotting module.
 - Bucket boundaries are pinned by the closed enums in
-  [`src/accessible_surfaceome/tools/_shared/models.py`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/src/accessible_surfaceome/tools/_shared/models.py)
+  [`src/accessible_surfaceome/tools/_shared/models/`](https://github.com/Deliverome-Project/accessible-surfaceome/tree/main/src/accessible_surfaceome/tools/_shared/models)
   (`TriageReason`, `InductionTrigger`).
 
 The mirror's `_fetch_tsv` is sibling-first: it reads the bundled TSV next to the

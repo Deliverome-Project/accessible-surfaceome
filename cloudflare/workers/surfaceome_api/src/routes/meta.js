@@ -129,7 +129,7 @@ export async function handleV1Index(env) {
       record_markdown_template: "https://api.deliverome.org/surfaceome/v1/genes/{symbol}.md",
       schema: {
         name: "SurfaceomeRecord",
-        source: "src/accessible_surfaceome/tools/_shared/models.py",
+        source: "src/accessible_surfaceome/tools/_shared/models/",
         validates: "/v1/genes/{symbol}",
       },
       conventions: {

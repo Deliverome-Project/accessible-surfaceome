@@ -697,7 +697,7 @@ export default async function ApiPage() {
             <code className={styles.code}>SurfaceomeRecord</code>{" "}
             Pydantic schema at{" "}
             <code className={styles.code}>
-              src/accessible_surfaceome/tools/_shared/models.py
+              src/accessible_surfaceome/tools/_shared/models/
             </code>{" "}
             in the source repo. Fields not present in older records are
             absent on the wire — use optional-chaining when reading.

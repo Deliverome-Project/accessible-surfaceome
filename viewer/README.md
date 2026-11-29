@@ -33,7 +33,7 @@ records, and the viewer reads them only through the read-only Worker at
 [`api.deliverome.org/surfaceome/v1/genes/{SYMBOL}`](https://api.deliverome.org/surfaceome/v1/genes)
 (Worker source: `cloudflare/workers/surfaceome_api/`, bound to the public
 D1 mirror `surfaceome_public`). Records validate against the
-[`SurfaceomeRecord`](../src/accessible_surfaceome/tools/_shared/models.py)
+[`SurfaceomeRecord`](../src/accessible_surfaceome/tools/_shared/models/)
 Pydantic schema. There is **no on-disk fallback**: the gene page is a
 single client-rendered shell (`app/gene/`) that fetches
 `/v1/genes/{SYMBOL}` and `/v1/genes/{SYMBOL}/evidence` in the browser, and

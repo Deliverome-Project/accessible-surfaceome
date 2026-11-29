@@ -108,4 +108,4 @@ header, installs matplotlib / seaborn / pandas in a one-shot env, and emits
 - **Canonical generator** — [`scripts/figures/surface_evidence_assay_types.py`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/scripts/figures/surface_evidence_assay_types.py)
 - **Method vocabulary** — the closed `MethodFamily`, `MethodSubclass` and
   `AccessibilityRelevance` enums in
-  [`src/accessible_surfaceome/tools/_shared/models.py`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/src/accessible_surfaceome/tools/_shared/models.py)
+  [`src/accessible_surfaceome/tools/_shared/models/`](https://github.com/Deliverome-Project/accessible-surfaceome/tree/main/src/accessible_surfaceome/tools/_shared/models)

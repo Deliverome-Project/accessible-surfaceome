@@ -52,7 +52,7 @@ Not published records. 50 deep-dive genes drawn at random were re-analysed for t
 
 ## Reference
 
-- [SurfaceomeRecord schema](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/src/accessible_surfaceome/tools/_shared/models.py): the Pydantic source of truth every per-gene record validates against.
+- [SurfaceomeRecord schema](https://github.com/Deliverome-Project/accessible-surfaceome/tree/main/src/accessible_surfaceome/tools/_shared/models): the Pydantic source of truth every per-gene record validates against.
 - [Endpoint response sizes (JSON)](https://api.deliverome.org/surfaceome/v1/meta/sizes): approximate per-endpoint payload sizes, computed live from D1, so you can budget a fetch before making it.
 - [Source repository](https://github.com/Deliverome-Project/accessible-surfaceome): builders, the Worker (`cloudflare/workers/surfaceome_api/src/index.js`), and the public D1 schema (`cloudflare/d1_public_schema.sql`).
 
