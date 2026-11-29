@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+
+# Run pre-push stage hooks (e.g., org-wide trust-store-check in .pre-commit-config.yaml).
+if command -v pre-commit >/dev/null 2>&1; then
+  (cd "$repo_root" && pre-commit run --hook-stage pre-push --config .pre-commit-config.yaml)
+elif command -v uv >/dev/null 2>&1; then
+  (cd "$repo_root" && uv run --project "$repo_root" pre-commit run --hook-stage pre-push --config .pre-commit-config.yaml)
+else
+  echo "[hooks] pre-commit is not available; run 'uv sync'." >&2
+  exit 1
+fi
+
+if command -v git-lfs >/dev/null 2>&1; then
+  git lfs pre-push "$@"
+fi
