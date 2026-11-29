@@ -125,6 +125,110 @@ def _extract_json(text: str, *, expect_array: bool) -> Any | None:
         return None
 
 
+def _invoke_builder_api(
+    client: Anthropic,
+    *,
+    cached_sys: Any,
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    extra_kwargs: dict[str, Any],
+    label: str,
+) -> tuple[Any, dict[str, Any]]:
+    """Call Messages API with best-effort fallback when server tools fail."""
+    try:
+        resp = messages_create_with_backoff(
+            client,
+            model=SONNET_MODEL,
+            max_tokens=max_tokens,
+            system=cached_sys,
+            messages=cast("Any", messages),
+            **cast("Any", extra_kwargs),
+        )
+        return resp, extra_kwargs
+    except Exception as exc:  # noqa: BLE001 - degrade, never crash the run
+        if not extra_kwargs:
+            raise
+        # The server tool (web_search) errored or isn't enabled on the
+        # account. The antibody-metadata enrichment is best-effort, so
+        # degrade to the cite-only call rather than hard-failing every
+        # deep-dive run.
+        logger.warning(
+            "%s: web-search-enabled call failed (%s); retrying cite-only",
+            label,
+            exc,
+        )
+        resp = messages_create_with_backoff(
+            client,
+            model=SONNET_MODEL,
+            max_tokens=max_tokens,
+            system=cached_sys,
+            messages=cast("Any", messages),
+        )
+        return resp, {}
+
+
+def _validate_builder_response(
+    resp: Any,
+    final_text: str,
+    *,
+    schema: type[T],
+    expect_array: bool,
+    array_item_model: type[BaseModel] | None,
+    max_tokens: int,
+    label: str,
+) -> tuple[T | list[BaseModel] | None, str | None]:
+    """Extract and validate one builder response; returns ``(parsed, error)``."""
+    # Detect ``max_tokens`` cutoff *before* JSON extraction so the
+    # repair-loop log says "output truncated, bump max_tokens" rather
+    # than the generic "no fenced JSON block" — the symptom is the
+    # same (unclosed fenced block) but the fix is different.
+    if getattr(resp, "stop_reason", None) == "max_tokens":
+        logger.warning(
+            "%s hit max_tokens cutoff at %d (output_tokens=%d). "
+            "Bump max_tokens for this builder.",
+            label,
+            max_tokens,
+            resp.usage.output_tokens,
+        )
+    raw_json = _extract_json(final_text, expect_array=expect_array)
+    if raw_json is None:
+        if getattr(resp, "stop_reason", None) == "max_tokens":
+            return None, (
+                f"output truncated at max_tokens={max_tokens} "
+                f"(wrote {resp.usage.output_tokens} tokens, "
+                "fenced JSON block was not closed). Retry will "
+                "re-emit from scratch; persistent failures indicate "
+                "max_tokens needs to be raised for this builder."
+            )
+        return None, "no fenced JSON block in model output"
+    try:
+        if expect_array:
+            if not isinstance(raw_json, list):
+                err = (
+                    f"expected a JSON array at top level, got {type(raw_json).__name__}"
+                )
+                raise _ArrayShapeError(err)
+            assert array_item_model is not None  # for ty
+            return [array_item_model.model_validate(it) for it in raw_json], None
+        return schema.model_validate(raw_json), None
+    except ValidationError as exc:
+        return None, str(exc)
+    except _ArrayShapeError as exc:
+        return None, str(exc)
+
+
+def _repair_prompt(validation_error: str | None, *, expect_array: bool) -> str:
+    return (
+        "Your JSON failed schema validation:\n\n"
+        f"{(validation_error or '')[:2000]}\n\n"
+        "Emit a corrected JSON "
+        + ("array" if expect_array else "object")
+        + " as ONE fenced ```json block — no prose around it. "
+        "Respect the schema exactly: every enum value verbatim, no extra "
+        "fields, all required fields present."
+    )
+
+
 def call_builder(
     client: Anthropic,
     *,
@@ -148,139 +252,48 @@ def call_builder(
       * ``None`` after ``MAX_REPAIRS`` consecutive failures.
 
     All four token-bucket counts go into ``usage_sink`` via
-    :func:`record_from_response`.
-
-    When ``meta_sink`` is supplied (a caller-owned dict — same pattern
-    the existing ``usage_sink`` follows), the helper writes:
-
-      * ``n_repair_attempts`` — count of repair-loop iterations actually
-        used (0 when the first emission validated; up to ``MAX_REPAIRS``
-        on validation-loop exhaustion).
-      * ``validation_error`` — the last validation error message when
-        the loop didn't succeed; ``None`` on success.
-
-    Per-call Anthropic identifiers (``api_response_id`` / ``api_model``
-    / ``api_stop_reason``) are stamped directly onto each ``UsageRecord``
-    via the SDK ``response`` object, so the per-call provenance is on
-    ``usage_sink`` already — ``meta_sink`` carries the per-INVOCATION
-    repair-loop summary only.
+    :func:`record_from_response`. When ``meta_sink`` is supplied, records
+    ``n_repair_attempts`` and ``validation_error`` for the invocation.
     """
     if expect_array and array_item_model is None:
         raise ValueError("expect_array=True requires array_item_model")
 
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
     validation_error: str | None = None
-    parsed: Any = None
-    raw_json: Any = None
     n_repair_attempts: int = 0
 
     # Cache the (static, per-builder) system prompt — mirrors the synthesizer's
-    # cached_system pattern. Cuts cost on repair-loop retries and across genes
-    # in a sweep; byte-identical output (cache_control is a transport/billing
-    # directive, not a generation change).
+    # cached_system pattern.
     cached_sys = cached_system(system_prompt)
-
-    # When ``tools`` is supplied (today: Anthropic's server-side
-    # ``web_search`` for the methods builder's antibody-metadata
-    # enrichment), pass it through. The server tool resolves within a
-    # single ``create`` call — its extra ``server_tool_use`` /
-    # ``web_search_tool_result`` content blocks are non-``TextBlock`` and
-    # are ignored by the JSON extraction below, so no tool-loop is needed.
-    extra_kwargs: dict[str, Any] = {}
-    if tools:
-        extra_kwargs["tools"] = tools
+    extra_kwargs: dict[str, Any] = {"tools": tools} if tools else {}
 
     for attempt in range(MAX_REPAIRS + 1):
-        try:
-            resp = messages_create_with_backoff(
-                client,
-                model=SONNET_MODEL,
-                max_tokens=max_tokens,
-                system=cast("Any", cached_sys),
-                messages=cast("Any", messages),
-                **cast("Any", extra_kwargs),
-            )
-        except Exception as exc:  # noqa: BLE001 - degrade, never crash the run
-            if not extra_kwargs:
-                raise
-            # The server tool (web_search) errored or isn't enabled on the
-            # account. The antibody-metadata enrichment is best-effort, so
-            # degrade to the cite-only call rather than hard-failing every
-            # deep-dive run.
-            logger.warning(
-                "%s: web-search-enabled call failed (%s); retrying cite-only",
-                label,
-                exc,
-            )
-            extra_kwargs = {}
-            resp = messages_create_with_backoff(
-                client,
-                model=SONNET_MODEL,
-                max_tokens=max_tokens,
-                system=cast("Any", cached_sys),
-                messages=cast("Any", messages),
-            )
-        usage_sink.append(
-            record_from_response(resp.usage, SONNET_MODEL, response=resp)
+        resp, extra_kwargs = _invoke_builder_api(
+            client,
+            cached_sys=cached_sys,
+            messages=messages,
+            max_tokens=max_tokens,
+            extra_kwargs=extra_kwargs,
+            label=label,
         )
+        usage_sink.append(record_from_response(resp.usage, SONNET_MODEL, response=resp))
         final_text = "\n".join(
             b.text for b in resp.content if isinstance(b, TextBlock)
         ).strip()
-        # Detect ``max_tokens`` cutoff *before* JSON extraction so the
-        # repair-loop log says "output truncated, bump max_tokens" rather
-        # than the generic "no fenced JSON block" — the symptom is the
-        # same (unclosed fenced block) but the fix is different. Sonnet's
-        # ``stop_reason`` is one of: ``end_turn``, ``max_tokens``,
-        # ``stop_sequence``, ``tool_use``.
-        if getattr(resp, "stop_reason", None) == "max_tokens":
-            logger.warning(
-                "%s hit max_tokens cutoff at %d (output_tokens=%d). "
-                "Bump max_tokens for this builder.",
-                label,
-                max_tokens,
-                resp.usage.output_tokens,
-            )
-        raw_json = _extract_json(final_text, expect_array=expect_array)
-        if raw_json is None:
-            if getattr(resp, "stop_reason", None) == "max_tokens":
-                validation_error = (
-                    f"output truncated at max_tokens={max_tokens} "
-                    f"(wrote {resp.usage.output_tokens} tokens, "
-                    "fenced JSON block was not closed). Retry will "
-                    "re-emit from scratch; persistent failures indicate "
-                    "max_tokens needs to be raised for this builder."
-                )
-            else:
-                validation_error = "no fenced JSON block in model output"
-        else:
-            try:
-                if expect_array:
-                    if not isinstance(raw_json, list):
-                        validation_error = (
-                            "expected a JSON array at top level, "
-                            f"got {type(raw_json).__name__}"
-                        )
-                        raise _ArrayShapeError(validation_error)
-                    assert array_item_model is not None  # for ty
-                    parsed = [array_item_model.model_validate(it) for it in raw_json]
-                    if meta_sink is not None:
-                        meta_sink["n_repair_attempts"] = n_repair_attempts
-                        meta_sink["validation_error"] = None
-                    return parsed
-                else:
-                    parsed = schema.model_validate(raw_json)
-                    if meta_sink is not None:
-                        meta_sink["n_repair_attempts"] = n_repair_attempts
-                        meta_sink["validation_error"] = None
-                    return parsed
-            except ValidationError as exc:
-                validation_error = str(exc)
-            except _ArrayShapeError:
-                # validation_error already set above
-                pass
-        # The current attempt failed (no fenced JSON or schema-invalid);
-        # bump the repair counter before logging so the printed
-        # "repair N/MAX" matches the next call's iteration count.
+        parsed, validation_error = _validate_builder_response(
+            resp,
+            final_text,
+            schema=schema,
+            expect_array=expect_array,
+            array_item_model=array_item_model,
+            max_tokens=max_tokens,
+            label=label,
+        )
+        if parsed is not None:
+            if meta_sink is not None:
+                meta_sink["n_repair_attempts"] = n_repair_attempts
+                meta_sink["validation_error"] = None
+            return parsed
         n_repair_attempts += 1
         logger.info(
             "%s repair %d/%d — %s",
@@ -293,15 +306,7 @@ def call_builder(
         messages.append(
             {
                 "role": "user",
-                "content": (
-                    "Your JSON failed schema validation:\n\n"
-                    f"{(validation_error or '')[:2000]}\n\n"
-                    "Emit a corrected JSON "
-                    + ("array" if expect_array else "object")
-                    + " as ONE fenced ```json block — no prose around it. "
-                    "Respect the schema exactly: every enum value verbatim, no extra "
-                    "fields, all required fields present."
-                ),
+                "content": _repair_prompt(validation_error, expect_array=expect_array),
             }
         )
     logger.warning("%s validation failed after %d repairs", label, MAX_REPAIRS)
