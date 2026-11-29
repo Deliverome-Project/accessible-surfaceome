@@ -20,15 +20,10 @@ helpers from this module.
 
 from __future__ import annotations
 
-import argparse
-import csv
-import json
 import logging
-import statistics
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 from pathlib import Path
 
 from accessible_surfaceome.agents.surfaceome_v2 import annotate
@@ -40,100 +35,32 @@ from accessible_surfaceome.cloud.deep_dive_upload import D1DeepDiveSink
 from accessible_surfaceome.cloud.intermediates import publish_intermediates
 from accessible_surfaceome.cloud.surface_annotation import publish_record
 from accessible_surfaceome.env import load_env
-from accessible_surfaceome.paths import DATA_DIR
 from accessible_surfaceome.tools._shared.http import open_default_client
 from accessible_surfaceome.tools._shared.models import SurfaceomeRecord
 from accessible_surfaceome.tools.gene_lookup import resolve_by_hgnc_id
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from _deep_dive_sweep_helpers import (  # noqa: E402  # ty: ignore[import-not-found]
+    GeneResult,
+    GeneRow,
+    build_arg_parser,
+    check_search_log_populated,
+    filter_rows_for_d1,
+    load_gene_list,
+    print_canary_report,
+    select_canary,
+    summarize_canary,
+)
 
 logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# gene list loading + canary selection
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class GeneRow:
-    hgnc_id: str
-    hgnc_symbol: str
-    sonnet_verdict: str  # "yes" | "borderline" | "no" | "unresolved" | "" (unlabeled)
-
-
-def load_gene_list(tsv: Path) -> list[GeneRow]:
-    with tsv.open() as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        out: list[GeneRow] = []
-        for r in reader:
-            hgnc_id = (r.get("hgnc_id") or "").strip()
-            symbol = (r.get("hgnc_symbol") or r.get("gene_symbol") or "").strip()
-            if not hgnc_id or not symbol:
-                continue
-            out.append(GeneRow(
-                hgnc_id=hgnc_id,
-                hgnc_symbol=symbol,
-                sonnet_verdict=(r.get("sonnet_verdict") or "").strip(),
-            ))
-    return out
-
-
-def select_canary(rows: list[GeneRow], n: int, seed: int = 0) -> list[GeneRow]:
-    """Stratified sample by sonnet_verdict so we exercise the cost
-    distribution, not just the easy genes.
-    """
-    import random
-    rng = random.Random(seed)
-    buckets: dict[str, list[GeneRow]] = {}
-    for r in rows:
-        buckets.setdefault(r.sonnet_verdict or "unlabeled", []).append(r)
-    # Take proportional slice per bucket, then top up from the largest
-    # bucket if rounding leaves us short.
-    per_bucket: dict[str, int] = {}
-    total = len(rows)
-    for k, v in buckets.items():
-        per_bucket[k] = max(1, round(n * len(v) / total)) if v else 0
-    while sum(per_bucket.values()) > n:
-        k = max(per_bucket, key=lambda x: per_bucket[x])
-        per_bucket[k] -= 1
-    while sum(per_bucket.values()) < n:
-        k = max(buckets, key=lambda x: len(buckets[x]))
-        per_bucket[k] += 1
-    out: list[GeneRow] = []
-    for k, take in per_bucket.items():
-        pool = buckets.get(k, [])
-        rng.shuffle(pool)
-        out.extend(pool[:take])
-    return out
-
-
-# ---------------------------------------------------------------------------
 # one-gene worker (used by local executor; mirrored by Modal Function)
 # ---------------------------------------------------------------------------
-
-
-@dataclass
-class GeneResult:
-    hgnc_id: str
-    hgnc_symbol: str
-    cost_usd: float
-    latency_s: float
-    blocks_used: dict[str, int]
-    error: str | None
-    record_valid: bool
-    # True iff the D1 sink reported a successful insert (or was skipped
-    # because --no-d1). False only when sink.insert() returned False —
-    # i.e. JSON wrote but the D1 mirror failed. Default True so worker
-    # exceptions don't double-count as D1 failures.
-    d1_mirror_ok: bool = True
-    # Number of SearchEntry rows on the record's search_log. Used by the
-    # canary gate to fail fast on a regression where every record ships
-    # with an empty search_log.
-    search_log_count: int = 0
-    # True iff the gene's total cost exceeded --max-cost-per-gene-usd.
-    # Even when set, the record + JSON + D1 row are still produced — we
-    # paid for the work, we keep the work. The operator can decide later
-    # whether to retain or rerun.
-    cost_capped: bool = False
 
 
 def _make_pts_checkpoint_publisher(cohort_id: str):
@@ -210,9 +137,13 @@ def annotate_one(
             bundle = resolve_by_hgnc_id(row.hgnc_id, http=http)
         except Exception as exc:  # noqa: BLE001
             return GeneResult(
-                hgnc_id=row.hgnc_id, hgnc_symbol=row.hgnc_symbol,
-                cost_usd=0.0, latency_s=time.monotonic() - t0,
-                blocks_used={}, error=f"resolve failed: {exc}", record_valid=False,
+                hgnc_id=row.hgnc_id,
+                hgnc_symbol=row.hgnc_symbol,
+                cost_usd=0.0,
+                latency_s=time.monotonic() - t0,
+                blocks_used={},
+                error=f"resolve failed: {exc}",
+                record_valid=False,
             )
 
         # Resume (gap-2): reuse a prior attempt's plan-trim-select dual from
@@ -248,15 +179,19 @@ def annotate_one(
             except Exception as exc:  # noqa: BLE001 — never break the sweep
                 logger.warning(
                     "intermediates publish for %s failed: %s; sweep continues",
-                    bundle.hgnc_symbol, exc,
+                    bundle.hgnc_symbol,
+                    exc,
                 )
 
         if result.record is None:
             # Pipeline didn't produce a valid record — nothing to save.
             return GeneResult(
-                hgnc_id=row.hgnc_id, hgnc_symbol=row.hgnc_symbol,
-                cost_usd=cost, latency_s=latency,
-                blocks_used=result.blocks_used, error=result.error,
+                hgnc_id=row.hgnc_id,
+                hgnc_symbol=row.hgnc_symbol,
+                cost_usd=cost,
+                latency_s=latency,
+                blocks_used=result.blocks_used,
+                error=result.error,
                 record_valid=False,
             )
 
@@ -299,18 +234,19 @@ def annotate_one(
         # or missing CLOUDFLARE_* env) does NOT fail the gene — the record
         # is already on disk + (likely) in the private deep_dive sink.
         try:
-            publish_record(
-                result.record, push_to_d1=True, cohort_run_id=cohort_id
-            )
+            publish_record(result.record, push_to_d1=True, cohort_run_id=cohort_id)
         except Exception as exc:  # noqa: BLE001 — never break the sweep
             logger.warning(
                 "publish_record for %s failed: %s; sweep continues",
-                bundle.hgnc_symbol, exc,
+                bundle.hgnc_symbol,
+                exc,
             )
 
         return GeneResult(
-            hgnc_id=row.hgnc_id, hgnc_symbol=row.hgnc_symbol,
-            cost_usd=cost, latency_s=latency,
+            hgnc_id=row.hgnc_id,
+            hgnc_symbol=row.hgnc_symbol,
+            cost_usd=cost,
+            latency_s=latency,
             blocks_used=result.blocks_used,
             error=cap_message,  # informational; record is still valid
             record_valid=True,
@@ -332,14 +268,17 @@ def annotate_one(
         # non-fatal: the driver counts it in ``failed`` and the gene
         # re-runs on the next launch via schema-aware dedup.
         logger.exception(
-            "annotate_one crashed for %s (%s); failing this gene only, "
-            "sweep continues",
-            row.hgnc_symbol, row.hgnc_id,
+            "annotate_one crashed for %s (%s); failing this gene only, sweep continues",
+            row.hgnc_symbol,
+            row.hgnc_id,
         )
         return GeneResult(
-            hgnc_id=row.hgnc_id, hgnc_symbol=row.hgnc_symbol,
-            cost_usd=0.0, latency_s=time.monotonic() - t0,
-            blocks_used={}, error=f"annotate_one crashed: {exc}",
+            hgnc_id=row.hgnc_id,
+            hgnc_symbol=row.hgnc_symbol,
+            cost_usd=0.0,
+            latency_s=time.monotonic() - t0,
+            blocks_used={},
+            error=f"annotate_one crashed: {exc}",
             record_valid=False,
         )
     finally:
@@ -385,9 +324,13 @@ def run_local(
                 res = fut.result()
             except Exception as exc:  # noqa: BLE001
                 res = GeneResult(
-                    hgnc_id=r.hgnc_id, hgnc_symbol=r.hgnc_symbol,
-                    cost_usd=0.0, latency_s=0.0, blocks_used={},
-                    error=f"worker raised: {exc}", record_valid=False,
+                    hgnc_id=r.hgnc_id,
+                    hgnc_symbol=r.hgnc_symbol,
+                    cost_usd=0.0,
+                    latency_s=0.0,
+                    blocks_used={},
+                    error=f"worker raised: {exc}",
+                    record_valid=False,
                 )
             results.append(res)
             total_cost += res.cost_usd
@@ -417,158 +360,23 @@ def run_local(
 
 
 # ---------------------------------------------------------------------------
-# canary summary + full-sweep gate
-# ---------------------------------------------------------------------------
-
-
-def summarize_canary(results: list[GeneResult], total_genes: int) -> dict:
-    costs = [r.cost_usd for r in results if r.record_valid]
-    latencies = [r.latency_s for r in results if r.record_valid]
-    if not costs:
-        return {"valid": 0, "failed": len(results), "projection": None}
-
-    def pct(xs: list[float], q: float) -> float:
-        xs = sorted(xs)
-        i = max(0, min(len(xs) - 1, int(round(q * (len(xs) - 1)))))
-        return xs[i]
-
-    median = statistics.median(costs)
-    p95 = pct(costs, 0.95)
-    mx = max(costs)
-    summary = {
-        "valid": len(costs),
-        "failed": len(results) - len(costs),
-        "cost_median_usd": median,
-        "cost_p95_usd": p95,
-        "cost_max_usd": mx,
-        "latency_median_s": statistics.median(latencies),
-        "latency_p95_s": pct(latencies, 0.95),
-        "projection": {
-            "total_genes": total_genes,
-            "projected_total_usd_median_extrap": median * total_genes,
-            "projected_total_usd_p95_extrap": p95 * total_genes,
-        },
-    }
-    return summary
-
-
-def check_search_log_populated(results: list[GeneResult]) -> str | None:
-    """Return an error message if every valid record in the canary has an
-    empty ``search_log``, else None.
-
-    The v2 orchestrator builds ``record.search_log`` from
-    ``DualPlanTrimSelectResult.{a1,a2}.search_log``. A regression that
-    leaves the field empty silently loses per-gene provenance — a class
-    of bug expensive to detect after the full sweep finishes. Fail the
-    canary loudly instead.
-    """
-    valid = [r for r in results if r.record_valid]
-    if not valid:
-        return None
-    if max(r.search_log_count for r in valid) == 0:
-        return (
-            f"canary aborted: {len(valid)} valid records but every one has "
-            "search_log=[]. The v2 orchestrator's search-log translation is "
-            "broken — re-running the full sweep would silently lose "
-            "per-gene provenance for every gene. Fix the regression in "
-            "src/accessible_surfaceome/agents/surfaceome_v2/orchestrator.py "
-            "before launching."
-        )
-    return None
-
-
-def print_canary_report(summary: dict) -> None:
-    print()
-    print("=== canary report ===")
-    print(json.dumps(summary, indent=2))
-    print()
-    proj = summary.get("projection")
-    if proj:
-        print(
-            "Projected full-sweep cost (extrapolated from canary):\n"
-            f"  median × {proj['total_genes']} = ${proj['projected_total_usd_median_extrap']:.2f}\n"
-            f"  p95    × {proj['total_genes']} = ${proj['projected_total_usd_p95_extrap']:.2f}",
-            flush=True,
-        )
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
     load_env()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s"
+    )
 
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--gene-list", required=True, type=Path,
-                   help="TSV with hgnc_id + hgnc_symbol columns (e.g. candidate_universe.tsv)")
-    p.add_argument("--run-id", required=True, help="Sweep tag (used as deep_dive_run.run_id)")
-    p.add_argument("--canary", type=int, default=0,
-                   help="If >0, run a stratified N-gene canary and exit without launching full sweep")
-    p.add_argument("--confirm-full-sweep", action="store_true",
-                   help="Required to launch the full sweep after canary review")
-    p.add_argument("--concurrency", type=int, default=4,
-                   help="Local ThreadPoolExecutor size (Modal app uses its own concurrency knobs)")
-    p.add_argument("--max-cost-per-gene-usd", type=float, default=10.0,
-                   help="Per-gene cost cap; aborts the gene if exceeded")
-    p.add_argument("--max-total-cost-usd", type=float, default=18000.0,
-                   help="Sweep-wide cost cap; aborts the sweep when running cost crosses this")
-    p.add_argument("--annotations-dir", type=Path,
-                   default=DATA_DIR / "annotations",
-                   help="Where per-gene JSON lands (canonical artifact)")
-    p.add_argument("--no-d1", action="store_true",
-                   help="Skip the D1 sink (JSON only); useful for offline smoke tests")
-    p.add_argument("--limit", type=int, default=None,
-                   help="Process at most N rows after resume filtering — the "
-                        "batch-size knob for an incremental rollout (re-run to continue)")
-    p.add_argument(
-        "--force",
-        action="store_true",
-        help=(
-            "Bypass the schema-aware global dedup: re-run genes even if they "
-            "already have a completed record at the current schema_version "
-            "(re-spends). Off by default — successful current-schema genes are "
-            "skipped across ALL run_ids so an incremental rollout never repeats."
-        ),
-    )
-    p.add_argument(
-        "--cohort-run-id",
-        default=None,
-        help=(
-            "UUID-like tag stamped on every published intermediates / "
-            "surface_annotation row produced by this sweep — lets a "
-            "post-sweep query say 'all rows from THIS run' without a "
-            "fragile timestamp window. Defaults to --run-id (matching "
-            "deep_dive_run.run_id) so the tables join trivially."
-        ),
-    )
-    p.add_argument(
-        "--no-publish-intermediates",
-        action="store_true",
-        help=(
-            "Skip publishing intermediates (PTS ledgers, builder outputs, "
-            "synth raw JSON) to private D1. On by default — the sweep's "
-            "diagnostic blob is high-value and the publish never fails the "
-            "gene. Useful only for offline smoke tests where private D1 "
-            "isn't reachable."
-        ),
-    )
-    p.add_argument(
-        "--include-quarantined",
-        action="store_true",
-        help=(
-            "Re-run genes quarantined on a prior attempt for exceeding the "
-            "per-gene cost cap. Off by default — over-cap genes are skipped and "
-            "surfaced for manual review. Pass this only after deliberately "
-            "deciding to retry them (e.g. with a raised ceiling)."
-        ),
-    )
-    args = p.parse_args(argv)
+    args = build_arg_parser(__doc__).parse_args(argv)
 
     if args.canary and args.confirm_full_sweep:
-        print("error: pass either --canary OR --confirm-full-sweep, not both", file=sys.stderr)
+        print(
+            "error: pass either --canary OR --confirm-full-sweep, not both",
+            file=sys.stderr,
+        )
         return 2
     if not args.canary and not args.confirm_full_sweep:
         print(
@@ -583,57 +391,13 @@ def main(argv: list[str] | None = None) -> int:
 
     sink: D1DeepDiveSink | None = None
     if not args.no_d1:
-        if getattr(args, "force", False):
-            print(
-                "--force: skipping schema-aware dedup — already-complete genes "
-                "WILL be re-run (and re-spend).",
-                flush=True,
-            )
-        else:
-            # Global, schema-aware resume: skip genes already complete at the
-            # current schema in ANY run_id (a schema bump re-opens stale genes).
-            from accessible_surfaceome.cloud.d1_client import D1Client
-            from accessible_surfaceome.cloud.deep_dive_upload import (
-                genes_done_at_schema,
-            )
-            from accessible_surfaceome.tools._shared.models import SurfaceomeRecord
-
-            schema = SurfaceomeRecord.model_fields["schema_version"].default
-            before = len(all_rows)
-            with D1Client() as d1:
-                done = genes_done_at_schema(d1, schema)
-            all_rows = [r for r in all_rows if r.hgnc_symbol not in done]
-            print(
-                f"resume: {before - len(all_rows)} gene(s) already complete at "
-                f"schema {schema} (any run_id) — skipping; {len(all_rows)} remaining",
-                flush=True,
-            )
-        if not args.include_quarantined:
-            from accessible_surfaceome.cloud.d1_client import D1Client
-            from accessible_surfaceome.cloud.intermediates import (
-                fetch_quarantined_genes,
-            )
-            cohort = args.cohort_run_id or args.run_id
-            try:
-                with D1Client() as d1:
-                    quarantined = fetch_quarantined_genes(d1, cohort_run_id=cohort)
-            except Exception as exc:  # noqa: BLE001 — never block the sweep
-                print(
-                    f"warning: quarantine lookup failed ({exc}); proceeding "
-                    "without quarantine filter",
-                    flush=True,
-                )
-                quarantined = set()
-            if quarantined:
-                before_q = len(all_rows)
-                all_rows = [r for r in all_rows if r.hgnc_symbol not in quarantined]
-                preview = ", ".join(sorted(quarantined)[:20])
-                more = " …" if len(quarantined) > 20 else ""
-                print(
-                    f"quarantine: skipping {before_q - len(all_rows)} over-cap "
-                    f"gene(s) flagged for MANUAL REVIEW: {preview}{more}",
-                    flush=True,
-                )
+        all_rows = filter_rows_for_d1(
+            all_rows,
+            run_id=args.run_id,
+            cohort_run_id=args.cohort_run_id,
+            force=bool(getattr(args, "force", False)),
+            include_quarantined=bool(args.include_quarantined),
+        )
         # Construct the sink LAST — after dedup + quarantine filtering — so a
         # fail-closed dedup query (genes_done_at_schema raising on a D1 outage)
         # aborts dispatch WITHOUT leaking the sink's D1Client. The sink is only
@@ -642,7 +406,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.canary:
         canary_rows = select_canary(all_rows, args.canary)
-        print(f"canary: {len(canary_rows)} genes stratified by sonnet_verdict", flush=True)
+        print(
+            f"canary: {len(canary_rows)} genes stratified by sonnet_verdict", flush=True
+        )
         results = run_local(
             canary_rows,
             run_id=args.run_id,
@@ -668,7 +434,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # full sweep
     rows = all_rows[: args.limit] if args.limit else all_rows
-    print(f"full sweep: launching {len(rows)} genes with concurrency={args.concurrency}", flush=True)
+    print(
+        f"full sweep: launching {len(rows)} genes with concurrency={args.concurrency}",
+        flush=True,
+    )
     results = run_local(
         rows,
         run_id=args.run_id,
@@ -685,7 +454,10 @@ def main(argv: list[str] | None = None) -> int:
     failed = [r for r in results if not r.record_valid]
     d1_failed = [r for r in results if r.record_valid and not r.d1_mirror_ok]
     cost_capped = [r for r in results if r.record_valid and r.cost_capped]
-    print(f"\ntotals: valid={len(results) - len(failed)}  failed={len(failed)}", flush=True)
+    print(
+        f"\ntotals: valid={len(results) - len(failed)}  failed={len(failed)}",
+        flush=True,
+    )
     if d1_failed:
         print(
             f"!! d1 mirror failures: {len(d1_failed)}/{len(results) - len(failed)} "
