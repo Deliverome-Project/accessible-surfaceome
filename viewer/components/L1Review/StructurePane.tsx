@@ -1,0 +1,350 @@
+"use client";
+
+import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
+import {
+  l1ModelMap,
+  l1ResidueSegments,
+  modelToMember,
+  visibleContacts,
+  type CuratedContacts as CuratedContactsData,
+  type L1Member,
+  type L1Site,
+  type L1Structure,
+} from "../../lib/l1-design";
+import { InfoTip } from "../InfoTip/InfoTip";
+import { L1Structure3D, type L1Mark } from "./L1Structure3D";
+import type { insertFlags } from "./L1TopologyStrip";
+import { RefoldFlagBanner } from "./SiteCards";
+import { COLORS, formatModelNote, structureTabLabel } from "./helpers";
+import styles from "./L1Review.module.css";
+
+interface RenderableExternal {
+  isTedman: boolean;
+  residue: number;
+  tagType: string;
+}
+
+export function StructurePane({
+  member,
+  sites,
+  models,
+  model,
+  setModelId,
+  tabRefs,
+  onTabKey,
+  url,
+  span,
+  marks,
+  cassette,
+  segments,
+  pick,
+  toModel,
+  focusSite,
+  setFocusSite,
+  resetSeq,
+  topology,
+  modelMap,
+  pickLeader,
+  canOverlay,
+  showOverlay,
+  setShowOverlay,
+  nativeUrl,
+  overlayPairs,
+  showAlts,
+  setShowAlts,
+  showExternalTags,
+  setShowExternalTags,
+  renderableExternal,
+  showContacts,
+  setShowContacts,
+  showHidden,
+  setShowHidden,
+  flags,
+  curatedAligned,
+  curatedGene,
+  suggested,
+  clearSuggested,
+}: {
+  member: L1Member;
+  sites: L1Site[];
+  models: L1Structure[];
+  model: L1Structure | undefined;
+  setModelId: (id: string) => void;
+  tabRefs: MutableRefObject<(HTMLButtonElement | null)[]>;
+  onTabKey: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+  url: string | null;
+  span: [number, number] | null;
+  marks: L1Mark[];
+  cassette: [number, number] | null;
+  segments: ReturnType<typeof l1ResidueSegments>;
+  pick: (resi: number) => void;
+  toModel: (r: number) => number | null;
+  focusSite: string | null;
+  setFocusSite: (id: string | null) => void;
+  resetSeq: number;
+  topology: string;
+  modelMap: ReturnType<typeof l1ModelMap>;
+  pickLeader: string | null;
+  canOverlay: boolean;
+  showOverlay: boolean;
+  setShowOverlay: (v: boolean) => void;
+  nativeUrl: string | null;
+  overlayPairs: [number, number][] | null;
+  showAlts: boolean;
+  setShowAlts: (v: boolean) => void;
+  showExternalTags: boolean;
+  setShowExternalTags: (v: boolean) => void;
+  renderableExternal: readonly RenderableExternal[];
+  showContacts: boolean;
+  setShowContacts: (v: boolean) => void;
+  showHidden: boolean;
+  setShowHidden: (v: boolean) => void;
+  flags: ReturnType<typeof insertFlags>;
+  curatedAligned: boolean;
+  curatedGene: CuratedContactsData | null;
+  suggested: number | null;
+  clearSuggested: () => void;
+}) {
+  const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
+  const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
+  const hasAgentAlt = sites.some((s) => s.is_primary === false && s.site_source === "agent_proposer");
+  const curatedPos = new Set<number>();
+  if (curatedAligned && curatedGene) {
+    for (const c of curatedGene.sites) for (const p of c.positions ?? []) curatedPos.add(p);
+  }
+  const visContacts = visibleContacts(member.contacts ?? [], showHidden);
+  const litHighN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier === "high").length;
+  const litLowerN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier !== "high").length;
+  const uniprotN = visContacts.filter((c) => c.source === "uniprot_binding").length;
+  const anyContacts = curatedPos.size + litHighN + litLowerN + uniprotN > 0;
+  const modelSite = model?.site_id ? sites.find((s) => s.site_id === model.site_id) : undefined;
+  const formattedNote = formatModelNote(model?.note, modelSite);
+
+  return (
+    <section className={styles.structurePane} aria-label="Structure">
+      <div className={styles.structureHeader}>
+        <div
+          className={styles.modelRow}
+          role="tablist"
+          aria-label="Structure view (keys 1–9; up / down when focused)"
+          onKeyDown={onTabKey}
+        >
+          <h3 className={styles.h3inline}>Structure</h3>
+          {models.map((m, i) => {
+            const on = m.structure_id === model?.structure_id;
+            return (
+              <button
+                key={m.structure_id}
+                ref={(el) => {
+                  tabRefs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                className={on ? styles.tabOn : styles.tab}
+                onClick={() => setModelId(m.structure_id)}
+                title={`${m.kind === "tagged" ? "The ordered tagged protein, folded whole" : "The member's protein without the tag"} · ${m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold"} · key ${i + 1}`}
+              >
+                {i < 9 ? <kbd className={styles.tabKey}>{i + 1}</kbd> : null}
+                {structureTabLabel(m, sites, multiFold)}
+              </button>
+            );
+          })}
+          {!models.some((m) => m.kind === "tagged") ? <span className={styles.muted}>No tagged refold yet.</span> : null}
+        </div>
+        <div className={styles.structureControls} aria-label="Structure overlays">
+          {canOverlay ? (
+            <span className={styles.ctrlGroup}>
+              <label className={showOverlay ? styles.ctrlOn : styles.ctrl}>
+                <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} />
+                Native overlay
+              </label>
+              <InfoTip align="end" label="About native overlay">
+                Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by Kabsch Cα alignment over shared native residues.
+              </InfoTip>
+            </span>
+          ) : null}
+          <span className={styles.ctrlGroup}>
+            <label className={showAlts ? styles.ctrlOn : styles.ctrl}>
+              <input type="checkbox" checked={showAlts} onChange={(e) => setShowAlts(e.target.checked)} />
+              Alternatives
+            </label>
+            <InfoTip align="end" label="About alternative sites">
+              Candidate tag sites proposed by the ranker (gold) and agent proposer (burnt orange) that were not chosen as the primary pick.
+            </InfoTip>
+          </span>
+          {renderableExternal.length > 0 ? (
+            <span className={styles.ctrlGroup}>
+              <label className={showExternalTags ? styles.ctrlOn : styles.ctrl}>
+                <input
+                  type="checkbox"
+                  checked={showExternalTags}
+                  onChange={(e) => setShowExternalTags(e.target.checked)}
+                />
+                Lit &amp; Tedman tags
+              </label>
+              <InfoTip align="end" label="About literature and Tedman tag sites">
+                Published extracellular tag insertion sites from literature (emerald) and Tedman GPCR N-terminal HA controls (red) aligned to the human canonical sequence.
+              </InfoTip>
+            </span>
+          ) : null}
+          {segments ? (
+            <>
+              <span className={styles.ctrlGroup}>
+                <label className={showContacts ? styles.ctrlOn : styles.ctrl}>
+                  <input type="checkbox" checked={showContacts} onChange={(e) => setShowContacts(e.target.checked)} />
+                  Contacts
+                </label>
+                <InfoTip align="end" label="About contact sites">
+                  Extracellular ligand/partner contact residues from curated PDB/PDBe structures (violet), UniProt binding sites (indigo), and agent-extracted literature (teal/cyan).
+                </InfoTip>
+              </span>
+              {showContacts ? (
+                <span className={styles.ctrlGroup}>
+                  <label className={showHidden ? styles.ctrlOn : styles.ctrl}>
+                    <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+                    Ions &amp; additives
+                  </label>
+                  <InfoTip align="end" label="About ions and crystallization additives">
+                    Include metal/ion coordination sites (e.g. Ca²⁺, Zn²⁺) and crystallization buffer additives (e.g. PEG, glycerol, lipids). Hidden by default so real ligand/protein interfaces stay clear.
+                  </InfoTip>
+                </span>
+              ) : null}
+            </>
+          ) : (
+            (() => {
+              const nativeIdx = models.findIndex((m) => m.kind === "native");
+              const keyHint = nativeIdx >= 0 && nativeIdx < 9 ? ` (key ${nativeIdx + 1})` : "";
+              return <span className={styles.muted}>contacts: native{keyHint}</span>;
+            })()
+          )}
+        </div>
+      </div>
+      {url ? (
+        <L1Structure3D
+          pdbUrl={url}
+          span={span}
+          marks={marks}
+          cassette={cassette}
+          onPick={segments ? pick : undefined}
+          modelToMemberResi={segments ? (resi) => modelToMember(resi, segments) : undefined}
+          focusResi={(() => {
+            const f = sites.find((x) => x.site_id === focusSite);
+            return f?.insert_after_residue != null ? toModel(f.insert_after_residue) : null;
+          })()}
+          onReset={() => setFocusSite(null)}
+          resetSeq={resetSeq}
+          topology={topology || null}
+          map={modelMap}
+          modelLength={model?.model_length_aa ?? null}
+          nonNativeLabel={
+            pickLeader?.toLowerCase().startsWith("igk")
+              ? "Igκ leader construct residues (not this protein's own)"
+              : "added residues (not this protein's own)"
+          }
+          overlayPdbUrl={showOverlay && canOverlay ? nativeUrl : null}
+          overlayPairs={overlayPairs}
+        />
+      ) : (
+        <p className={styles.muted}>No model for this member.</p>
+      )}
+      {/* Two fixed single-line keys (Tag sites vs. Contacts) so toggling Contacts
+          never jumps between 1 and 2 lines, and only present sources are listed. */}
+      <div className={styles.legend}>
+        <div className={styles.legendRow}>
+          <span className={styles.legendLabel}>Tag sites:</span>
+          {flags.length > 1 ? (
+            flags.map((f) => (
+              <span key={f.siteId}>
+                <i style={{ background: f.color ?? COLORS.pick }} /> {f.label}
+              </span>
+            ))
+          ) : (
+            <span>
+              <i style={{ background: COLORS.pick }} /> chosen pick
+            </span>
+          )}
+          {showAlts && hasRankerAlt ? (
+            <span title="Runner-up candidate tag site scored by the tag-site ranker (not ordered)">
+              <i style={{ background: COLORS.ranker }} /> runner-up (ranker)
+            </span>
+          ) : null}
+          {showAlts && hasAgentAlt ? (
+            <span title="Alternative candidate tag site proposed by an LLM (not ordered)">
+              <i style={{ background: COLORS.agent }} /> runner-up (LLM)
+            </span>
+          ) : null}
+          {showExternalTags && renderableExternal.some((x) => x.isTedman) ? (
+            <span title="Tedman screen-validated N-terminal HA surface-expression control">
+              <i style={{ background: COLORS.tedman }} /> Tedman ({renderableExternal.filter((x) => x.isTedman).length})
+            </span>
+          ) : null}
+          {showExternalTags && renderableExternal.some((x) => !x.isTedman) ? (
+            <span title="Published extracellular tag insertion site from the literature">
+              <i style={{ background: COLORS.litTag }} /> literature tag (
+              {renderableExternal.filter((x) => !x.isTedman).length})
+            </span>
+          ) : null}
+          <span>
+            <i style={{ background: COLORS.suggestion }} /> your suggestion
+            {suggested != null ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className={styles.clearInline}
+                  onClick={clearSuggested}
+                  aria-label="Clear suggested site"
+                >
+                  clear ×
+                </button>
+              </>
+            ) : null}
+          </span>
+        </div>
+        {segments ? (
+          <div className={styles.legendRow}>
+            <span className={styles.legendLabel}>Contacts (sticks):</span>
+            {!showContacts ? (
+              <span className={styles.muted}>hidden</span>
+            ) : !anyContacts ? (
+              <span className={styles.muted}>none annotated on this protein</span>
+            ) : (
+              <>
+                {curatedPos.size > 0 ? (
+                  <span title="Curated ligand/partner contact residues from PDB/PDBe structures and databases">
+                    <i style={{ background: COLORS.curated }} /> PDB / DB ({curatedPos.size})
+                  </span>
+                ) : null}
+                {litHighN > 0 ? (
+                  <span title="Paper-extracted ligand/partner contacts backed by direct structural or mutagenesis evidence">
+                    <i style={{ background: COLORS.litHigh }} /> literature, direct ({litHighN})
+                  </span>
+                ) : null}
+                {litLowerN > 0 ? (
+                  <span title="Paper-extracted contact residues inferred from homology or modeling">
+                    <i style={{ background: COLORS.litLower }} /> literature, inferred ({litLowerN})
+                  </span>
+                ) : null}
+                {uniprotN > 0 ? (
+                  <span title="UniProt-annotated ligand binding-site residues">
+                    <i style={{ background: COLORS.uniprot }} /> UniProt binding ({uniprotN})
+                  </span>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+      <RefoldFlagBanner model={model} site={modelSite} />
+      {formattedNote || model?.proteoform_match ? (
+        <p className={styles.modelNote}>
+          Model: {model?.proteoform_match}
+          {model?.residue_offset ? `, member residue i = model residue i + ${model.residue_offset}` : ""}
+          {formattedNote ? ` · ${formattedNote}` : ""}
+        </p>
+      ) : null}
+    </section>
+  );
+}

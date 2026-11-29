@@ -29,6 +29,15 @@ from _worker_test_util import read_all_worker_source, stage_worker_for_node
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "cloudflare/workers/surfaceome_api/src/index.js"
 VIEWER = ROOT / "viewer/lib/deep-dive-fields.ts"
+VIEWER_DIR = ROOT / "viewer/lib/deep-dive-fields"
+
+
+def _read_viewer_deep_dive_fields() -> str:
+    parts = [VIEWER.read_text()]
+    if VIEWER_DIR.is_dir():
+        for path in sorted(VIEWER_DIR.glob("*.ts")):
+            parts.append(path.read_text())
+    return "\n".join(parts)
 
 _spec = importlib.util.spec_from_file_location("_bft", ROOT / "scripts/build_figure_tsvs.py")
 assert _spec and _spec.loader
@@ -49,12 +58,12 @@ def _js_rules(text: str) -> list[tuple[str, str, str]]:
 def test_rule_tables_identical() -> None:
     py = [tuple(r) for r in SURFACE_METHOD_RULES]
     assert _js_rules(read_all_worker_source()) == py, "Worker rules drifted from the figure"
-    assert _js_rules(VIEWER.read_text()) == py, "viewer rules drifted from the figure"
+    assert _js_rules(_read_viewer_deep_dive_fields()) == py, "viewer rules drifted from the figure"
 
 
 def test_viewer_facet_values_cover_every_category() -> None:
     """Every category a rule can emit (plus "other") is a selectable chip."""
-    text = VIEWER.read_text()
+    text = _read_viewer_deep_dive_fields()
     m = re.search(r"const SURFACE_METHOD_VALUES = \[(.*?)\]", text, re.S)
     assert m, "SURFACE_METHOD_VALUES not found"
     values = set(re.findall(r'"([^"]+)"', m.group(1)))

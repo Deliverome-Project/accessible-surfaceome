@@ -1,0 +1,267 @@
+import {
+  armLabel,
+  l1MemberRoleLabel,
+  l1OrderedProteinLabel,
+  type L1Contact,
+  type L1IndexFetch,
+  type L1Member,
+  type L1Site,
+  type L1Structure,
+} from "../../lib/l1-design";
+import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
+import { armColor } from "./L1TopologyStrip";
+
+// Same Worker base the other client-fetched pages use; NEXT_PUBLIC_L1_DESIGN_API_BASE
+// points only the L1 surfaces at another Worker (a local `wrangler dev`) for previews.
+export const API_BASE =
+  process.env.NEXT_PUBLIC_L1_DESIGN_API_BASE ??
+  process.env.NEXT_PUBLIC_SURFACEOME_API_BASE ??
+  "https://api.deliverome.org/surfaceome";
+
+export const COLORS = {
+  pick: "#B3243B",
+  ranker: "#E0A100",
+  agent: "#C2410C",
+  tedman: "#E5342E",
+  litTag: "#059669",
+  litHigh: "#0F766E",
+  litLower: "#0369A1",
+  uniprot: "#1E1B4B",
+  suggestion: "#FF1F8F",
+  curated: "#5B21B6",
+};
+
+export const store = {
+  get(k: string): string {
+    try {
+      return window.localStorage.getItem(k) ?? "";
+    } catch {
+      return "";
+    }
+  },
+  set(k: string, v: string) {
+    try {
+      window.localStorage.setItem(k, v);
+    } catch {
+      /* private window: keep it in memory only */
+    }
+  },
+};
+
+export interface UrlFilters {
+  m: string;
+  rung: string;
+  cls: string;
+  status: string;
+  q: string;
+  sp: string;
+  spConcern: string;
+  diff: string;
+  snorkel: string;
+  rev: string;
+}
+
+export function readUrl(): UrlFilters {
+  if (typeof window === "undefined") {
+    return { m: "", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" };
+  }
+  const p = new URLSearchParams(window.location.search);
+  return {
+    m: p.get("m") ?? "",
+    rung: p.get("rung") ?? "",
+    cls: p.get("class") ?? "",
+    status: p.get("status") ?? "",
+    q: p.get("q") ?? "",
+    sp: p.get("sp") ?? "",
+    spConcern: p.get("sp_concern") ?? "",
+    diff: p.get("diff") ?? "",
+    snorkel: p.get("snorkel") ?? "",
+    rev: p.get("reviewed") ?? "",
+  };
+}
+
+export function writeUrl(s: UrlFilters) {
+  const p = new URLSearchParams();
+  if (s.m) p.set("m", s.m);
+  if (s.rung) p.set("rung", s.rung);
+  if (s.cls) p.set("class", s.cls);
+  if (s.status) p.set("status", s.status);
+  if (s.sp) p.set("sp", s.sp);
+  if (s.spConcern) p.set("sp_concern", s.spConcern);
+  if (s.diff) p.set("diff", s.diff);
+  if (s.snorkel) p.set("snorkel", s.snorkel);
+  if (s.rev) p.set("reviewed", s.rev);
+  if (s.q) p.set("q", s.q);
+  const qs = p.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+}
+
+export type L1IndexState = { kind: "loading" } | L1IndexFetch;
+
+/** What a reviewer has chosen for one member and not yet saved. */
+export type ReviewMode = "" | "good" | "no" | "alt";
+
+export interface Draft {
+  mode: ReviewMode;
+  /** The tag site a verdict is about: undefined = not chosen yet (defaults to the current
+   *  pick), "" = the member as a whole (a null `site_id`). */
+  siteId?: string;
+  /** One comment for every mode: the reason for a concern, or why the other site. */
+  reason: string;
+  alt: { residue: string; cassette: string };
+}
+
+export const EMPTY_DRAFT: Draft = {
+  mode: "",
+  reason: "",
+  alt: { residue: "", cassette: "" },
+};
+
+export const MODES: { value: Exclude<ReviewMode, "">; label: string; key: string }[] = [
+  { value: "good", label: "Site looks right", key: "=" },
+  { value: "no", label: "Concern", key: "-" },
+  { value: "alt", label: "Suggest another site", key: "." },
+];
+
+export function siteColor(s: L1Site): string {
+  if (s.is_primary !== false) return armColor(s.site_id);
+  return s.site_source === "agent_proposer" ? COLORS.agent : COLORS.ranker;
+}
+
+export function contactColor(c: L1Contact): string {
+  if (c.source === "uniprot_binding") return COLORS.uniprot;
+  return c.confidence_tier === "high" ? COLORS.litHigh : COLORS.litLower;
+}
+
+export function fmt(v: unknown): string {
+  if (v == null) return "—";
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(3);
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}
+
+export function isRedacted(v: string | null | undefined): boolean {
+  return !v || /^withheld\b/i.test(v.trim());
+}
+
+const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best)$/i;
+
+/**
+ * Split semicolon-delimited status_detail outside parentheses so internal parentheticals
+ * like `(built; flag, never hold, Becca 2026-11-22)` are never torn across two chips,
+ * strip trailing internal date-stamped policy notes, and drop purely internal tokens
+ * like `order rule order_1` or `GPCR=1`.
+ */
+export function formatStatusDetailChips(raw: string): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  let depth = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    if (ch === ";" && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts
+    .map((p) => p.replace(/\s*\([^)]*\b20\d{2}-\d{2}-\d{2}\b[^)]*\)\s*/g, " ").trim())
+    .filter((p) => p && !INTERNAL_NOISE_CHIPS.test(p));
+}
+
+/**
+ * Rewrite mature-chain `insert after 0` in Igκ-swap refold notes so it matches the
+ * member's own residue numbering shown in the header, strip, and Tag sites cards.
+ */
+export function formatModelNote(
+  note: string | null | undefined,
+  site: Pick<L1Site, "leader" | "insert_after_residue"> | undefined,
+): string | null {
+  if (!note) return null;
+  if (
+    site?.leader?.toLowerCase().startsWith("igk") &&
+    site.insert_after_residue != null &&
+    site.insert_after_residue > 0
+  ) {
+    return note.replace(
+      /\binsert after 0\b/i,
+      `insert after ${site.insert_after_residue} (mature N-terminus after Igκ)`,
+    );
+  }
+  return note;
+}
+
+/** Strip a parenthetical `(<why>)` from `sp.source` when `sp.why` is rendered separately below. */
+export function formatSpSource(source: string, why: string | null): string {
+  if (!why) return source;
+  const suffix = ` (${why})`;
+  return source.endsWith(suffix) ? source.slice(0, -suffix.length) : source;
+}
+
+/** "Reference CDS · UniProt canonical": which library CDS, and the protein it orders. */
+export function memberChipText(
+  m: Pick<L1Member, "candidate_set" | "species">,
+  topo: LibraryTopologyRow | null,
+): string {
+  const protein = l1OrderedProteinLabel(topo);
+  return protein ? `${l1MemberRoleLabel(m)} · ${protein}` : l1MemberRoleLabel(m);
+}
+
+/** Label for a structure view tab. When a member carries multiple tagged refolds,
+ *  name the arm/insertion residue so tabs are distinguishable before clicking. */
+export function structureTabLabel(
+  m: Pick<L1Structure, "kind" | "site_id" | "mean_plddt" | "refold_verdict" | "note">,
+  sites: readonly (Pick<L1Site, "site_id" | "insert_after_residue"> & { status?: L1Site["status"] })[],
+  multiFold: boolean,
+): string {
+  const site = m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
+  let base = m.kind === "tagged" ? "Fold" : "Native";
+  if (m.kind === "tagged" && multiFold) {
+    const arm = m.site_id ? armLabel(m.site_id) : null;
+    const noteRes = m.note ? /insert after (\d+)/i.exec(m.note)?.[1] : null;
+    const res = site?.insert_after_residue ?? (noteRes != null ? Number(noteRes) : null);
+    const tag =
+      arm && res != null ? `${arm} · ${res}`
+        : arm ? arm
+          : res != null ? `after ${res}`
+            : null;
+    if (tag) base = `Fold (${tag})`;
+  }
+  const verdict =
+    m.refold_verdict === "fail" && site?.status === "built"
+      ? "refold flag (kept)"
+      : m.refold_verdict ?? null;
+  return [
+    base,
+    m.mean_plddt != null ? `pLDDT ${m.mean_plddt.toFixed(0)}` : null,
+    verdict,
+  ].filter(Boolean).join(" · ");
+}
+
+const CONTACT_SIDE_LABEL: Record<string, string> = {
+  O: "outside",
+  I: "inside",
+  M: "TM helix",
+  S: "signal peptide",
+  B: "β-strand",
+};
+
+export function fmtContactTokens(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  return raw
+    .split(/\s*[;,]\s*/)
+    .filter(Boolean)
+    .map((t) => t.replace(/_/g, " "))
+    .join(", ");
+}
+
+export function fmtContactSide(c: Pick<L1Contact, "in_extracellular" | "topology_state">): string {
+  if (c.in_extracellular) return "outside";
+  if (!c.topology_state) return "—";
+  return CONTACT_SIDE_LABEL[c.topology_state] ?? c.topology_state;
+}

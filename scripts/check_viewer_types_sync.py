@@ -40,6 +40,32 @@ from accessible_surfaceome.tools._shared.models import SurfaceomeRecord
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TS_TYPES_PATH = REPO_ROOT / "viewer" / "lib" / "surfaceome-types.ts"
+TS_TYPES_DIR = REPO_ROOT / "viewer" / "lib" / "surfaceome-types"
+
+
+def _iter_ts_type_paths() -> list[Path]:
+    """Return the barrel ``surfaceome-types.ts`` plus any split domain modules."""
+    paths: list[Path] = []
+    if TS_TYPES_PATH.is_file():
+        paths.append(TS_TYPES_PATH)
+    if TS_TYPES_DIR.is_dir():
+        paths.extend(sorted(TS_TYPES_DIR.glob("*.ts")))
+    return paths
+
+
+def _load_ts_interfaces() -> dict[str, set[str]]:
+    """Parse TS interfaces across ``surfaceome-types.ts`` and ``surfaceome-types/*.ts``."""
+    merged: dict[str, set[str]] = {}
+    for path in _iter_ts_type_paths():
+        parsed = _parse_ts_interfaces(path.read_text(encoding="utf-8"))
+        for name, fields in parsed.items():
+            if name in merged:
+                raise ValueError(
+                    f"Duplicate TS interface {name!r} found while scanning "
+                    f"{path.relative_to(REPO_ROOT)}"
+                )
+            merged[name] = fields
+    return merged
 
 # Pydantic class name → TS interface name when they differ. Keep small;
 # the checker should mostly rely on name equality. Each entry is an
@@ -266,8 +292,7 @@ def main() -> int:
     args = ap.parse_args()
 
     pyd = _walk_pydantic_tree(SurfaceomeRecord)
-    ts_text = TS_TYPES_PATH.read_text()
-    ts = _parse_ts_interfaces(ts_text)
+    ts = _load_ts_interfaces()
 
     errors, warnings = _compare(pyd, ts, verbose=args.verbose)
 

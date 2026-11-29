@@ -1,0 +1,282 @@
+"use client";
+
+import {
+  SOURCE_LABEL,
+  STATUS_HELP,
+  STATUS_LABEL,
+  explainDecision,
+  l1SiteLabel,
+  type L1Site,
+  type L1SpMetrics,
+  type L1Structure,
+} from "../../lib/l1-design";
+import { InfoTip } from "../InfoTip/InfoTip";
+import {
+  fmt,
+  formatStatusDetailChips,
+  isRedacted,
+  siteColor,
+  type L1IndexState,
+} from "./helpers";
+import styles from "./L1Review.module.css";
+
+export function StatusPill({ status }: { status: L1Site["status"] }) {
+  return (
+    <span className={`${styles.pill} ${styles[`s_${status}`]}`} title={STATUS_HELP[status]}>
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+function Rationale({ value }: { value: Record<string, unknown> }) {
+  return (
+    <dl className={styles.kv}>
+      {Object.entries(value).map(([k, v]) =>
+        v && typeof v === "object" && !Array.isArray(v) ? (
+          <div key={k} className={styles.kvNested}>
+            <dt>{k.replace(/_/g, " ")}</dt>
+            <dd>
+              <Rationale value={v as Record<string, unknown>} />
+            </dd>
+          </div>
+        ) : (
+          <div key={k}>
+            <dt>{k.replace(/_/g, " ")}</dt>
+            <dd>{fmt(v)}</dd>
+          </div>
+        ),
+      )}
+    </dl>
+  );
+}
+
+export function WelcomeCard({
+  totalMembers,
+  onStart,
+}: {
+  totalMembers: number;
+  onStart?: () => void;
+}) {
+  return (
+    <section className={styles.welcome} aria-label="How to review">
+      <h2 className={styles.welcomeTitle}>Welcome to the v1 library review</h2>
+      <p className={styles.welcomeLede}>
+        Each of the {totalMembers.toLocaleString()} members in the Deliverome surfaceome v1 library carries a proposed
+        extracellular <strong>SpyTag003 + ALFA</strong> tag site, a folded 3D model, a topology strip, and known
+        binding/contact sites.
+      </p>
+      <ol className={styles.welcomeSteps}>
+        <li>
+          <strong>Pick a protein</strong> on the left — search by gene symbol, alias (e.g. <code>CD20</code>,{" "}
+          <code>Nav1.7</code>), class, or rung, or expand <strong>Filters</strong> above.
+        </li>
+        <li>
+          <strong>Check the tag site</strong> on the 3D structure and topology bar: confirm the tag stays exposed and
+          clear of ligand/partner contacts or signal-peptide cleavage.
+        </li>
+        <li>
+          <strong>Record a verdict</strong> (<code>Site looks right</code>, <code>Concern</code>, or{" "}
+          <code>Suggest another site</code> by clicking any residue on the 3D structure or topology bar).
+        </li>
+      </ol>
+      {onStart ? (
+        <div className={styles.welcomeActions}>
+          <button type="button" className={styles.primary} onClick={onStart}>
+            Start reviewing
+          </button>
+          <span className={styles.help}>or press → to open the first member</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function SiteCard({
+  site,
+  length,
+  focused,
+  onShow,
+}: {
+  site: L1Site;
+  length: number | null;
+  focused?: boolean;
+  /** Focus this site on the structure and the topology strip. */
+  onShow?: () => void;
+}) {
+  const primary = site.is_primary !== false;
+  const hasDecidedBy = !isRedacted(site.decided_by);
+  const hasImplementedBy = !isRedacted(site.implemented_by);
+  const hasSource = !isRedacted(site.source.path) && !isRedacted(site.source.commit);
+  const redactedProvenance = !hasDecidedBy && !site.rationale;
+  return (
+    <div
+      className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
+      style={primary ? { borderLeftColor: siteColor(site) } : undefined}
+    >
+      <div className={styles.siteHead}>
+        <span className={styles.swatch} style={{ background: siteColor(site) }} />
+        <strong>{primary ? "Current pick" : "Alternative"}</strong>
+        <span>{l1SiteLabel(site, length)}</span>
+        {site.leader === "igk" ? <span className={styles.badge}>Igκ leader</span> : null}
+        <StatusPill status={site.status} />
+        {onShow && site.insert_after_residue != null ? (
+          <button
+            type="button"
+            className={focused ? `${styles.siteShow} ${styles.siteShowOn}` : styles.siteShow}
+            aria-pressed={!!focused}
+            onClick={onShow}
+          >
+            {focused ? "shown on structure" : "show on structure"}
+          </button>
+        ) : null}
+        <span className={styles.muted}>
+          {SOURCE_LABEL[site.site_source ?? "rung_builder"]}
+          {site.rank != null ? ` · rank ${site.rank}` : ""}
+          {site.confidence ? ` · ${site.confidence} confidence` : ""}
+        </span>
+      </div>
+      <dl className={styles.why}>
+        {hasDecidedBy ? (<><dt>decided by</dt><dd>{site.decided_by}</dd></>) : null}
+        {site.reason ? (<><dt>reason</dt><dd>{site.reason}</dd></>) : null}
+        {site.rejected_alternative ? (<><dt>rejected alternative</dt><dd>{site.rejected_alternative}</dd></>) : null}
+        {site.decision ? (<><dt>decision</dt><dd>{explainDecision(site.decision)}</dd></>) : null}
+        {site.status_detail ? (() => {
+          const parts = formatStatusDetailChips(site.status_detail);
+          if (!parts.length) return null;
+          return (
+            <>
+              <dt>detail</dt>
+              <dd>
+                {parts.length > 1 ? (
+                  <ul className={styles.detailChips}>
+                    {parts.map((part, idx) => <li key={idx}>{part}</li>)}
+                  </ul>
+                ) : parts[0]}
+              </dd>
+            </>
+          );
+        })() : null}
+      </dl>
+      <details className={styles.more}>
+        <summary>{site.rationale || hasSource ? "rationale, scores and source" : "construct & site details"}</summary>
+        {site.rationale ? (
+          <Rationale value={site.rationale} />
+        ) : redactedProvenance ? (
+          <p className={styles.muted}>Internal design scores and provenance are withheld on this public API load.</p>
+        ) : (
+          <p className={styles.muted}>No scores recorded for this pick.</p>
+        )}
+        <dl className={styles.why}>
+          {hasImplementedBy ? (<><dt>implemented by</dt><dd>{site.implemented_by}</dd></>) : null}
+          <dt>cassette</dt>
+          <dd>{site.cassette ?? "—"}{site.cassette_aa != null ? ` (${site.cassette_aa} aa inserted)` : ""}</dd>
+          {hasSource ? (
+            <>
+              <dt>source</dt>
+              <dd className={styles.mono}>
+                {site.source.pr != null ? `design PR ${site.source.pr} (${site.source.pr_state ?? "?"}) · ` : ""}
+                {site.source.commit.slice(0, 8)} · {site.source.path}
+              </dd>
+            </>
+          ) : null}
+          <dt>site id</dt>
+          <dd className={styles.mono}>{site.site_id}</dd>
+        </dl>
+      </details>
+    </div>
+  );
+}
+
+/** Structured SignalP 6 vs DeepTMHMM v1 pre-/post-tag SP metrics for N-after-SP constructs. */
+export function SpMetricsBox({ metrics }: { metrics: L1SpMetrics }) {
+  const pct = (v: number | null | undefined) => (v == null ? "—" : v.toFixed(2));
+  const isConcerning = metrics.concern === "concerning";
+  const postLabel = metrics.post_leader === "igk" ? "Post-tag (Igκ)" : "Post-tag (native SP)";
+  const preCut =
+    metrics.signalp_pre_cut != null
+      ? `@${metrics.signalp_pre_cut}`
+      : metrics.signalp_pre_pred && metrics.signalp_pre_pred !== "SP"
+        ? `none (${metrics.signalp_pre_pred})`
+        : "—";
+  const spread = metrics.cut_spread_aa;
+  const delta = metrics.cleavage_prob_delta;
+  const reasons = (metrics.concern_reasons ?? []).filter(Boolean);
+  return (
+    <div className={styles.spMetrics}>
+      <div className={styles.spMetricsHead}>
+        <span className={isConcerning ? styles.spConcernWarn : styles.spConcernClean}>
+          {isConcerning ? "SP concerning" : "SP clean"}
+        </span>
+        <span className={styles.spMetricsCut}>
+          DeepTMHMM v1 {metrics.deeptmhmm_v1_cut != null ? `@${metrics.deeptmhmm_v1_cut}` : "—"} · SignalP 6 pre {preCut}
+          {spread != null && spread > 0 ? ` (Δ ${spread} aa)` : spread === 0 ? " (exact match)" : ""}
+        </span>
+        <InfoTip label="About signal peptide checks">
+          Compares DeepTMHMM v1 and SignalP 6 predicted cleavage sites before and after inserting the N-terminal tag.
+          SP p = signal peptide probability; cut p = cleavage-site probability; Δ = distance between the two predictors&apos; cut sites.
+        </InfoTip>
+      </div>
+      <div className={styles.spMetricsRows}>
+        <span>
+          <strong>Pre-tag SignalP 6:</strong> SP p={pct(metrics.signalp_pre_sp_prob)} · cut p={pct(metrics.signalp_pre_cs_prob)}
+        </span>
+        <span>
+          <strong>{postLabel}:</strong> cut {metrics.signalp_post_cut != null ? `@${metrics.signalp_post_cut}` : "—"} · SP p={pct(metrics.signalp_post_sp_prob)} · cut p={pct(metrics.signalp_post_cs_prob)}
+          {delta != null ? ` (${delta >= 0 ? "+" : ""}${delta.toFixed(2)})` : ""}
+        </span>
+      </div>
+      {isConcerning && reasons.length ? (
+        <div className={styles.spConcernReasons}>
+          <strong>Flagged:</strong> {reasons.join(" · ")}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Clarifies when an automated refold screen flagged a built construct that was reviewed and kept. */
+export function RefoldFlagBanner({
+  model,
+  site,
+}: {
+  model: Pick<L1Structure, "kind" | "refold_verdict" | "note"> | undefined;
+  site: Pick<L1Site, "status"> | undefined;
+}) {
+  if (!model || model.kind !== "tagged" || model.refold_verdict !== "fail" || site?.status !== "built") return null;
+  return (
+    <p className={styles.refoldFlagBanner} role="note">
+      <strong>Automated refold screen flagged (kept as built):</strong>{" "}
+      {model.note ? `${model.note}. ` : ""}
+      This construct was reviewed and retained in library v1 (flagged for experimental follow-up — e.g., low-confidence AF2 tag compaction while the native fold and/or ALFA control remain exposed).
+    </p>
+  );
+}
+
+export function L1IndexStatus({
+  state,
+  onRetry,
+}: {
+  state: L1IndexState;
+  onRetry: () => void;
+}) {
+  if (state.kind === "loading") {
+    return <p className={styles.muted}>Loading the library…</p>;
+  }
+  if (state.kind === "error") {
+    return (
+      <div className={styles.indexError} role="alert">
+        <p className={styles.error}>
+          Could not load the v1 library design from the API (temporary error or network issue
+          {state.status != null ? `; HTTP ${state.status}` : ""}).
+        </p>
+        <button type="button" className={styles.primary} onClick={onRetry}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (!state.data.load) {
+    return <p className={styles.muted}>No v1 library design is published on this API yet.</p>;
+  }
+  return null;
+}

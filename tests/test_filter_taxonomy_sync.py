@@ -21,7 +21,18 @@ from _worker_test_util import read_all_worker_source
 from accessible_surfaceome.tools._shared.models import Filters
 
 _ROOT = Path(__file__).resolve().parents[1]
-_DDF = (_ROOT / "viewer" / "lib" / "deep-dive-fields.ts").read_text()
+
+
+def _read_deep_dive_fields_source() -> str:
+    parts = [(_ROOT / "viewer" / "lib" / "deep-dive-fields.ts").read_text()]
+    sub_dir = _ROOT / "viewer" / "lib" / "deep-dive-fields"
+    if sub_dir.is_dir():
+        for path in sorted(sub_dir.glob("*.ts")):
+            parts.append(path.read_text())
+    return "\n".join(parts)
+
+
+_DDF = _read_deep_dive_fields_source()
 _SURF = (_ROOT / "viewer" / "lib" / "surfaceome.ts").read_text()
 _WORKER = read_all_worker_source()
 
