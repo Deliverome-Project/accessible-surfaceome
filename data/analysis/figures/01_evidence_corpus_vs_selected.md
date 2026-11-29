@@ -123,7 +123,7 @@ in the project repo.
   the deep-dive export `data/processed/deep_dive/deep_dive_records.tsv`
   (exported from public D1 by `scripts/figures/export_deep_dive_figure_source.py`).
 - Schema source (closed enum for `evidence_grade`):
-  [`src/accessible_surfaceome/tools/_shared/models.py`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/src/accessible_surfaceome/tools/_shared/models.py)
+  [`src/accessible_surfaceome/tools/_shared/models/`](https://github.com/Deliverome-Project/accessible-surfaceome/tree/main/src/accessible_surfaceome/tools/_shared/models)
 - Paper-count semantics:
   `Filters.n_papers_selected` + `Filters.n_papers_found` (schema
   2.14.1+; see CLAUDE.md "Paper-count signals on Filters").

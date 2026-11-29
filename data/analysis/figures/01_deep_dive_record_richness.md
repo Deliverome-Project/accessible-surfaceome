@@ -84,5 +84,5 @@ instead so it stays self-contained.
   folds the export into the tier-faceted rows the figure draws (one row per
   deep-dived gene: the five axes + the deep-dive `tier`).
 - Filter / deterministic-feature enums:
-  [`src/accessible_surfaceome/tools/_shared/models.py`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/src/accessible_surfaceome/tools/_shared/models.py)
+  [`src/accessible_surfaceome/tools/_shared/models/`](https://github.com/Deliverome-Project/accessible-surfaceome/tree/main/src/accessible_surfaceome/tools/_shared/models)
   + [`viewer/lib/deep-dive-fields.ts`](https://github.com/Deliverome-Project/accessible-surfaceome/blob/main/viewer/lib/deep-dive-fields.ts).
