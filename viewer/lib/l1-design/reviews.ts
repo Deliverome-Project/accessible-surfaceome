@@ -7,6 +7,7 @@ import {
   REVIEW_HEADER,
   armLabel,
   l1SiteLabel,
+  siteDisplayArm,
   type L1ReviewRow,
   type L1Reviews,
   type L1Site,
@@ -137,10 +138,10 @@ export function reviewScopeLabel(
   orderedLength: number | null,
 ): string {
   if (!siteId) return "the member as a whole";
-  const arm = armLabel(siteId);
   const site = sites.find((s) => s.site_id === siteId);
-  if (!site) return arm ?? siteId;
-  return `${arm ? `${arm} — ` : ""}${l1SiteLabel(site, orderedLength)}${site.is_primary === false ? " (alternative)" : ""}`;
+  if (!site) return armLabel(siteId) ?? siteId;
+  const label = siteDisplayArm(siteId, sites);
+  return `${label ? `${label} — ` : ""}${l1SiteLabel(site, orderedLength)}${site.is_primary === false ? " (alternative)" : ""}`;
 }
 
 /** Canonical fingerprint of one tag site (matches the Worker's primary_site_signature format). */

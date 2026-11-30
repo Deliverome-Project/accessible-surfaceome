@@ -323,8 +323,44 @@ export function l1SiteLabel(site: L1Site, orderedLength: number | null): string 
   return `between ${before} and ${after}`;
 }
 
-/** The arm a site id names (`l1-p1088-a2` → `a2`), or null when it names none. */
+/** The raw arm suffix a site id carries (`l1-p1088-a2` → `a2`), or null when it names none. */
 export function armLabel(siteId: string): string | null {
   const m = /-(a\d+)$/.exec(siteId);
   return m ? m[1] : null;
+}
+
+/**
+ * 0-based sequential index of `siteId` among a member's primary picks (ordered by rank,
+ * then site_id), or -1 if it is not a primary pick.
+ *
+ * Raw site IDs can skip numbers when earlier design iterations were superseded (e.g. ABCA8
+ * carries `l1-p0001-a3` and `l1-p0001-a4` with no a1/a2, and MS4A1 carries `l1-p1249-a4`
+ * alone). Indexing the member's actual primary picks lets the viewer label them cleanly as
+ * `pick 1`, `pick 2`, … (or omit the prefix on single-pick members) while keeping `site_id`
+ * intact for API writes.
+ */
+export function sitePickIndex(
+  siteId: string | null | undefined,
+  sites: readonly (Pick<L1Site, "site_id"> & { is_primary?: boolean; rank?: number | null })[],
+): number {
+  if (!siteId) return -1;
+  const primaries = sites
+    .filter((s) => s.is_primary !== false)
+    .slice()
+    .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.site_id.localeCompare(b.site_id));
+  return primaries.findIndex((s) => s.site_id === siteId);
+}
+
+/**
+ * Human-facing pick label for a member's site: `"pick 1"`, `"pick 2"`, … when the member
+ * has multiple primary picks, or `null` for single-pick members and alternatives.
+ */
+export function siteDisplayArm(
+  siteId: string | null | undefined,
+  sites: readonly (Pick<L1Site, "site_id"> & { is_primary?: boolean; rank?: number | null })[],
+): string | null {
+  const primaryCount = sites.filter((s) => s.is_primary !== false).length;
+  if (primaryCount <= 1) return null;
+  const idx = sitePickIndex(siteId, sites);
+  return idx >= 0 ? `pick ${idx + 1}` : null;
 }

@@ -6,6 +6,7 @@ import {
   STATUS_LABEL,
   explainDecision,
   l1SiteLabel,
+  siteDisplayArm,
   type L1Site,
   type L1SpMetrics,
   type L1Structure,
@@ -93,17 +94,22 @@ export function WelcomeCard({
 
 export function SiteCard({
   site,
+  allSites,
   length,
   focused,
   onShow,
 }: {
   site: L1Site;
+  /** All sites on this member, used to number multi-pick proteins sequentially (pick 1, pick 2, …). */
+  allSites?: readonly L1Site[];
   length: number | null;
   focused?: boolean;
   /** Focus this site on the structure and the topology strip. */
   onShow?: () => void;
 }) {
   const primary = site.is_primary !== false;
+  const pickTag = allSites ? siteDisplayArm(site.site_id, allSites) : null;
+  const color = siteColor(site, allSites);
   const hasDecidedBy = !isRedacted(site.decided_by);
   const hasImplementedBy = !isRedacted(site.implemented_by);
   const hasSource = !isRedacted(site.source.path) && !isRedacted(site.source.commit);
@@ -111,11 +117,11 @@ export function SiteCard({
   return (
     <div
       className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
-      style={primary ? { borderLeftColor: siteColor(site) } : undefined}
+      style={primary ? { borderLeftColor: color } : undefined}
     >
       <div className={styles.siteHead}>
-        <span className={styles.swatch} style={{ background: siteColor(site) }} />
-        <strong>{primary ? "Current pick" : "Alternative"}</strong>
+        <span className={styles.swatch} style={{ background: color }} />
+        <strong>{primary ? (pickTag ? `Current ${pickTag}` : "Current pick") : "Alternative"}</strong>
         <span>{l1SiteLabel(site, length)}</span>
         {site.leader === "igk" ? <span className={styles.badge}>Igκ leader</span> : null}
         <StatusPill status={site.status} />
