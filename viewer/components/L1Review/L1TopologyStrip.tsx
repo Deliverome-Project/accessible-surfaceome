@@ -18,7 +18,7 @@ import {
   TopologyBar,
   TopologyLegend,
 } from "../surfaceome/IsoformsCard/TopologyBar";
-import { armLabel, l1SiteLabel, topologyStatesPresent, type L1Site } from "../../lib/l1-design";
+import { armLabel, l1SiteLabel, siteDisplayArm, sitePickIndex, topologyStatesPresent, type L1Site } from "../../lib/l1-design";
 import styles from "./L1Review.module.css";
 
 export interface InsertFlag {
@@ -34,18 +34,30 @@ export interface InsertFlag {
   color?: string;
 }
 
-/** Distinct high-contrast colours for multi-arm picks (a1, a2, a3, …) so each arm
- *  matches across the 2D topology strip, 3D spheres, and Tag site cards. */
+/** Distinct high-contrast colours for multi-pick members so each pick matches across
+ *  the 2D topology strip, 3D spheres, and Tag site cards. */
+export const PICK_COLORS = [
+  "#B3243B", // crimson (pick 1)
+  "#15803D", // deep emerald (pick 2)
+  "#B45309", // deep amber (pick 3)
+  "#9D174D", // plum (pick 4)
+] as const;
+
 export const ARM_COLORS: Record<string, string> = {
-  a1: "#B3243B", // crimson
-  a2: "#15803D", // deep emerald
-  a3: "#B45309", // deep amber
-  a4: "#9D174D", // plum
+  a1: PICK_COLORS[0],
+  a2: PICK_COLORS[1],
+  a3: PICK_COLORS[2],
+  a4: PICK_COLORS[3],
 };
+
+export function pickColor(index: number): string {
+  if (index < 0) return PICK_COLORS[0];
+  return PICK_COLORS[index % PICK_COLORS.length];
+}
 
 export function armColor(siteId: string | null | undefined): string {
   const arm = siteId ? armLabel(siteId) : null;
-  return (arm && ARM_COLORS[arm]) || "#B3243B";
+  return (arm && ARM_COLORS[arm]) || PICK_COLORS[0];
 }
 
 /**
@@ -68,15 +80,16 @@ export function insertFlags(sites: readonly L1Site[], orderedLength: number | nu
   return primary
     .map((s) => {
       const r = s.insert_after_residue as number;
-      const arm = armLabel(s.site_id);
+      const pick = siteDisplayArm(s.site_id, sites);
+      const idx = sitePickIndex(s.site_id, sites);
       const where = l1SiteLabel(s, orderedLength);
       return {
         siteId: s.site_id,
         insertAfterResidue: r,
-        label: arm ?? (r === 0 ? "N" : String(r)),
-        legend: arm ? `${arm} ${where}` : where,
-        title: `${arm ? `${arm} — ` : ""}tag insert ${where} (${s.status})`,
-        color: multiArm ? armColor(s.site_id) : undefined,
+        label: pick ?? (r === 0 ? "N" : String(r)),
+        legend: pick ? `${pick} ${where}` : where,
+        title: `${pick ? `${pick} — ` : ""}tag insert ${where} (${s.status})`,
+        color: multiArm ? pickColor(idx) : undefined,
       };
     })
     .sort((a, b) => a.insertAfterResidue - b.insertAfterResidue);

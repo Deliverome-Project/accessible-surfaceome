@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   SP_LABEL,
-  armLabel,
+  siteDisplayArm,
   curatedContactsAlign,
   currentMemberModels,
   fetchCuratedContacts,
@@ -207,16 +207,16 @@ export function MemberDetail({
     const resi = toModel(s.insert_after_residue);
     if (resi == null) continue;
     const on = s.site_id === focusSite;
-    const arm = armLabel(s.site_id);
+    const pick = siteDisplayArm(s.site_id, sites);
     marks.push({
       resi,
-      color: siteColor(s),
+      color: siteColor(s, sites),
       radius: on ? 4.2 : s.is_primary === false ? 2.4 : 3.2,
       label:
         on || s.is_primary !== false
-          ? `${arm ? `${arm} ` : ""}${s.residue_before ?? ""}${s.insert_after_residue}`
+          ? `${pick ? `${pick} ` : ""}${s.residue_before ?? ""}${s.insert_after_residue}`
           : undefined,
-      hover: `${s.is_primary !== false ? "tag pick" : "alt site"} (after ${s.insert_after_residue})`,
+      hover: `${s.is_primary !== false ? (pick ? `tag ${pick}` : "tag pick") : "alt site"} (after ${s.insert_after_residue})`,
     });
   }
   if (suggested != null) {
@@ -436,9 +436,9 @@ export function MemberDetail({
       <section>
         <h3 className={styles.h3}>
           Tag sites{" "}
-          <InfoTip label="About tag sites and arm codes">
-            Each construct inserts an extracellular SpyTag003 + ALFA tag cassette. Multi-arm proteins carry numbered arms
-            (a1, a2, a3, …) tested or ordered at distinct extracellular loops; alternatives are runner-up sites not ordered.
+          <InfoTip label="About tag sites">
+            Each construct inserts an extracellular SpyTag003 + ALFA tag cassette. Multi-site proteins carry numbered
+            picks (pick 1, pick 2, …) ordered at distinct extracellular loops; alternatives are runner-up sites not ordered.
           </InfoTip>
         </h3>
         <DesignContextCard
@@ -453,6 +453,7 @@ export function MemberDetail({
             <SiteCard
               key={s.site_id}
               site={s}
+              allSites={sites}
               length={member.ordered_length_aa}
               focused={focusSite === s.site_id}
               onShow={() => showSite(s.site_id)}

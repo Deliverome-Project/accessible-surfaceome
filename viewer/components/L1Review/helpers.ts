@@ -1,7 +1,8 @@
 import {
-  armLabel,
   l1MemberRoleLabel,
   l1OrderedProteinLabel,
+  siteDisplayArm,
+  sitePickIndex,
   type L1Contact,
   type L1IndexFetch,
   type L1Member,
@@ -9,7 +10,7 @@ import {
   type L1Structure,
 } from "../../lib/l1-design";
 import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
-import { armColor } from "./L1TopologyStrip";
+import { armColor, pickColor } from "./L1TopologyStrip";
 
 // Same Worker base the other client-fetched pages use; NEXT_PUBLIC_L1_DESIGN_API_BASE
 // points only the L1 surfaces at another Worker (a local `wrangler dev`) for previews.
@@ -123,8 +124,17 @@ export const MODES: { value: Exclude<ReviewMode, "">; label: string; key: string
   { value: "alt", label: "Suggest another site", key: "." },
 ];
 
-export function siteColor(s: L1Site): string {
-  if (s.is_primary !== false) return armColor(s.site_id);
+export function siteColor(
+  s: L1Site,
+  sites?: readonly (Pick<L1Site, "site_id"> & { is_primary?: boolean; rank?: number | null })[],
+): string {
+  if (s.is_primary !== false) {
+    if (sites) {
+      const idx = sitePickIndex(s.site_id, sites);
+      return idx >= 0 ? pickColor(idx) : pickColor(0);
+    }
+    return armColor(s.site_id);
+  }
   return s.site_source === "agent_proposer" ? COLORS.agent : COLORS.ranker;
 }
 
@@ -216,18 +226,22 @@ export function memberChipText(
  *  name the arm/insertion residue so tabs are distinguishable before clicking. */
 export function structureTabLabel(
   m: Pick<L1Structure, "kind" | "site_id" | "mean_plddt" | "refold_verdict" | "note">,
-  sites: readonly (Pick<L1Site, "site_id" | "insert_after_residue"> & { status?: L1Site["status"] })[],
+  sites: readonly (Pick<L1Site, "site_id" | "insert_after_residue"> & {
+    status?: L1Site["status"];
+    is_primary?: boolean;
+    rank?: number | null;
+  })[],
   multiFold: boolean,
 ): string {
   const site = m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
   let base = m.kind === "tagged" ? "Fold" : "Native";
   if (m.kind === "tagged" && multiFold) {
-    const arm = m.site_id ? armLabel(m.site_id) : null;
+    const pick = m.site_id ? siteDisplayArm(m.site_id, sites) : null;
     const noteRes = m.note ? /insert after (\d+)/i.exec(m.note)?.[1] : null;
     const res = site?.insert_after_residue ?? (noteRes != null ? Number(noteRes) : null);
     const tag =
-      arm && res != null ? `${arm} · ${res}`
-        : arm ? arm
+      pick && res != null ? `${pick} · ${res}`
+        : pick ? pick
           : res != null ? `after ${res}`
             : null;
     if (tag) base = `Fold (${tag})`;

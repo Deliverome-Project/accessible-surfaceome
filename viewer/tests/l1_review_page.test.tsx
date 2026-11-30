@@ -139,10 +139,18 @@ const twoArms = [
   site({ site_id: "l1-p0006-a2", is_primary: false, insert_after_residue: 151, residue_before: "H", residue_after: "D" }),
 ];
 
-test("a verdict's scope reads as the arm it is about, or the member as a whole", () => {
+test("a verdict's scope reads as the site it is about, or the member as a whole", () => {
   assert.equal(reviewScopeLabel(null, twoArms, 400), "the member as a whole");
-  assert.equal(reviewScopeLabel("l1-p0006-a1", twoArms, 400), "a1 — between V94 and S95");
-  assert.equal(reviewScopeLabel("l1-p0006-a2", twoArms, 400), "a2 — between H151 and D152 (alternative)");
+  // Single primary pick + alternative: omits redundant arm suffix; legacy removed site keeps raw arm fallback.
+  assert.equal(reviewScopeLabel("l1-p0006-a1", twoArms, 400), "between V94 and S95");
+  assert.equal(reviewScopeLabel("l1-p0006-a2", twoArms, 400), "between H151 and D152 (alternative)");
+  // Multi-pick member (e.g. ABCA8 with raw -a3/-a4 IDs): numbers picks sequentially as pick 1 / pick 2.
+  const abca8Sites = [
+    site({ site_id: "l1-p0001-a3", is_primary: true, rank: 1, insert_after_residue: 1014, residue_before: "E", residue_after: "S" }),
+    site({ site_id: "l1-p0001-a4", is_primary: true, rank: 2, insert_after_residue: 52, residue_before: "K", residue_after: "D" }),
+  ];
+  assert.equal(reviewScopeLabel("l1-p0001-a3", abca8Sites, 1621), "pick 1 — between E1014 and S1015");
+  assert.equal(reviewScopeLabel("l1-p0001-a4", abca8Sites, 1621), "pick 2 — between K52 and D53");
   // A row from an earlier load, whose site this load no longer carries, still names its
   // arm rather than silently reading as a verdict on the whole member.
   assert.equal(reviewScopeLabel("l1-p0006-a7", twoArms, 400), "a7");
@@ -193,10 +201,10 @@ test("the verdict is three toggle buttons, and Submit waits for a choice", () =>
   assert.match(withDraft({ mode: "no", reason: "pore" }), /<textarea[^>]*rows="3"/);
 });
 
-test("a verdict asks which arm it is about, defaulting to the current pick", () => {
+test("a verdict asks which site it is about, defaulting to the current pick", () => {
   const html = withDraft({ mode: "no" });
-  assert.match(html, /a1 — between V94 and S95/);
-  assert.match(html, /a2 — between H151 and D152 \(alternative\)/);
+  assert.match(html, /between V94 and S95/);
+  assert.match(html, /between H151 and D152 \(alternative\)/);
   assert.match(html, /the member as a whole/);
   assert.match(html, /<option value="l1-p0006-a1" selected="">/);
   assert.ok(html.indexOf("the member as a whole") < html.indexOf(">Submit<"));
@@ -261,7 +269,7 @@ test("an earlier verdict on the same arm shows as superseded, not as a second op
   });
   assert.match(html, /class="superseded"/);
   assert.equal(html.match(/superseded by a later row/g)!.length, 1);
-  assert.match(html, /a1 — between V94 and S95/);
+  assert.match(html, /between V94 and S95/);
   // The list is every reviewer's rows, which is what makes answering someone possible;
   // it used to be headed "Your review".
   assert.match(html, /every reviewer/);
@@ -355,21 +363,26 @@ test("a member's tab is named for the proteoform it encodes, falling back to can
   assert.equal(l1MemberTabLabel({ candidate_set: "isoform", species: "human" }), "Isoform");
 });
 
-test("every current pick gets a flag, ordered along the sequence and labelled by arm", async () => {
+test("every current pick gets a flag, ordered along the sequence and numbered sequentially", async () => {
   const { insertFlags, armLabel, armColor } = await import("../components/L1Review/L1TopologyStrip");
-  const arm = (id: string, r: number, primary = true): L1Site =>
-    site({ site_id: id, insert_after_residue: r, is_primary: primary, residue_before: "H", residue_after: "D" });
+  const arm = (id: string, r: number, primary = true, rank = 1): L1Site =>
+    site({ site_id: id, insert_after_residue: r, is_primary: primary, rank, residue_before: "H", residue_after: "D" });
   const flags = insertFlags([arm("l1-p1088-a2", 151), arm("l1-p1088-a1", 55), arm("l1-p1088-a3", 80)], 200);
-  assert.deepEqual(flags.map((f) => f.label), ["a1", "a3", "a2"]);
+  assert.deepEqual(flags.map((f) => f.label), ["pick 1", "pick 3", "pick 2"]);
   assert.deepEqual(flags.map((f) => f.insertAfterResidue), [55, 80, 151]);
-  // Multi-arm picks get distinct per-arm colours (a1 != a2 != a3).
+  // Multi-pick members get distinct sequential colours (pick 1 != pick 2 != pick 3).
   assert.equal(new Set(flags.map((f) => f.color)).size, 3);
   assert.notEqual(armColor("l1-p1088-a1"), armColor("l1-p1088-a2"));
   assert.notEqual(armColor("l1-p1088-a2"), armColor("l1-p1088-a3"));
+  // Skipped raw arm IDs (ABCA8: -a3 rank 1, -a4 rank 2) label cleanly as pick 1 / pick 2, not a3 / a4.
+  const abca8Flags = insertFlags([arm("l1-p0001-a3", 1014, true, 1), arm("l1-p0001-a4", 52, true, 2)], 1621);
+  assert.deepEqual(abca8Flags.map((f) => f.label), ["pick 2", "pick 1"]);
+  assert.equal(abca8Flags.find((f) => f.siteId === "l1-p0001-a3")?.color, "#B3243B");
+  // Single-pick member with raw -a4 ID (MS4A1) shows its residue number, never raw a4.
+  assert.equal(insertFlags([arm("l1-p1249-a4", 165)], 297)[0].label, "165");
   // Alternatives are not flagged: the strip's job is "where does THIS member's tag go".
   assert.equal(insertFlags([arm("l1-p1088-a1", 55), arm("alt", 70, false)], 200).length, 1);
-  // A site id without an arm suffix is labelled by its residue, not by the raw id —
-  // `l1-p2089-res1-igk_tag` would otherwise put 20 characters on a 6px mark.
+  // A site id without an arm suffix is labelled by its residue, not by the raw id.
   assert.equal(armLabel("l1-p2089-res1-igk_tag"), null);
   assert.equal(armLabel("l1-p1088-a2"), "a2");
   assert.equal(insertFlags([arm("l1-p2089-res1-igk_tag", 1)], 299)[0].label, "1");
@@ -533,9 +546,9 @@ test("strip flags and tag-site cards are buttons that focus an arm", async () =>
       focusSiteId: "l1-p0006-a1", onFlagClick: () => {}, suggestedResidue: 250,
     }),
   );
-  assert.match(html, /<button[^>]*title="a1 — tag insert[^"]*"[^>]*aria-pressed="true"/);
+  assert.match(html, /<button[^>]*title="tag insert between V94 and S95[^"]*"[^>]*aria-pressed="true"/);
   assert.match(html, /title="your suggested site: after residue 250"/);
-  const card = renderToStaticMarkup(React.createElement(SiteCard, { site: twoArms[0], length: 400, focused: false, onShow: () => {} }));
+  const card = renderToStaticMarkup(React.createElement(SiteCard, { site: twoArms[0], allSites: twoArms, length: 400, focused: false, onShow: () => {} }));
   assert.match(card, /<button[^>]*aria-pressed="false"[^>]*>show on structure<\/button>/);
   const clickableStrip = renderToStaticMarkup(
     React.createElement(L1TopologyStrip, {
@@ -546,21 +559,25 @@ test("strip flags and tag-site cards are buttons that focus an arm", async () =>
   assert.match(clickableStrip, /click bar to suggest a site/);
 });
 
-test("multiple fold tabs name their arm and residue so identical pLDDT/verdict tabs stay distinct", () => {
-  const foldA = { kind: "tagged" as const, site_id: "l1-p0006-a1", mean_plddt: 69.2, refold_verdict: "pass", note: null };
-  const foldB = { kind: "tagged" as const, site_id: "l1-p0006-a2", mean_plddt: 69.1, refold_verdict: "pass", note: null };
+test("multiple fold tabs name their sequential pick and residue so identical pLDDT/verdict tabs stay distinct", () => {
+  const twoPrimaries = [
+    site({ site_id: "l1-p0001-a3", is_primary: true, rank: 1, insert_after_residue: 1014 }),
+    site({ site_id: "l1-p0001-a4", is_primary: true, rank: 2, insert_after_residue: 52 }),
+  ];
+  const foldA = { kind: "tagged" as const, site_id: "l1-p0001-a3", mean_plddt: 69.2, refold_verdict: "pass", note: null };
+  const foldB = { kind: "tagged" as const, site_id: "l1-p0001-a4", mean_plddt: 69.1, refold_verdict: "pass", note: null };
   const foldNoArm = { kind: "tagged" as const, site_id: "l1-p0006-internal-94", mean_plddt: 72.0, refold_verdict: "fail", note: null };
   const foldFromNote = { kind: "tagged" as const, site_id: null, mean_plddt: 68.8, refold_verdict: "fail", note: "rung nterm; insert after 29; ALFA buried" };
   const native = { kind: "native" as const, site_id: null, mean_plddt: 84.4, refold_verdict: null, note: null };
   // Single fold stays concise.
-  assert.equal(structureTabLabel(foldA, twoArms, false), "Fold · pLDDT 69 · pass");
-  // Multi-fold disambiguates by arm and insertion residue.
-  assert.equal(structureTabLabel(foldA, twoArms, true), "Fold (a1 · 94) · pLDDT 69 · pass");
-  assert.equal(structureTabLabel(foldB, twoArms, true), "Fold (a2 · 151) · pLDDT 69 · pass");
-  // A site without an -aK suffix falls back to its insertion residue; an unlisted fold reads `insert after N` from note.
+  assert.equal(structureTabLabel(foldA, twoPrimaries, false), "Fold · pLDDT 69 · pass");
+  // Multi-fold disambiguates sequentially (pick 1 / pick 2) rather than raw a3 / a4.
+  assert.equal(structureTabLabel(foldA, twoPrimaries, true), "Fold (pick 1 · 1014) · pLDDT 69 · pass");
+  assert.equal(structureTabLabel(foldB, twoPrimaries, true), "Fold (pick 2 · 52) · pLDDT 69 · pass");
+  // A single-pick or alternative fold falls back to its insertion residue; an unlisted fold reads `insert after N` from note.
   assert.equal(structureTabLabel(foldNoArm, [site({})], true), "Fold (after 94) · pLDDT 72 · fail");
   assert.equal(structureTabLabel(foldFromNote, [], true), "Fold (after 29) · pLDDT 69 · fail");
-  assert.equal(structureTabLabel(native, twoArms, true), "Native · pLDDT 84");
+  assert.equal(structureTabLabel(native, twoPrimaries, true), "Native · pLDDT 84");
 });
 
 test("currentMemberModels keeps only current-pick folds and native, excluding earlier sweep refolds (GLP1R / ADAM15)", () => {
