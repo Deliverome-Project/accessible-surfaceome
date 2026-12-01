@@ -19,6 +19,9 @@ updates:
         # other updates.
         exclude-patterns: ["ruff"]
     open-pull-requests-limit: 5
+    # ty is exact-pinned in Deliverome-Project/.github standards.toml; update there and fan out.
+    ignore:
+      - dependency-name: ty
 
   - package-ecosystem: npm
     directory: /
