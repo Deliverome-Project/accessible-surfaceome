@@ -34,6 +34,8 @@ export function OverlapBar({ arm }: { arm: StudyArm }) {
   const status = arm.status;
   if (value == null) return <span className={styles.sub}>—</span>;
   const byAmount = basis === "abundance";
+  const byAuroc = Boolean(arm.auroc_rescued && arm.abundance_auroc != null);
+  const rescueBar = arm.auroc_rescue_cutoff ?? 0.56;
   // Color follows the review outcome, not the raw number: a provisional
   // arm inside the 2-point allowance is counted (light teal), and a
   // pre-filtered list below its raised bar is high background (amber).
@@ -54,15 +56,23 @@ export function OverlapBar({ arm }: { arm: StudyArm }) {
       tip={
         byAmount
           ? `${pct(value)} of this dataset's length-corrected protein amount is Canonical or Likely in our Surfaceome (${pct(arm.reference_overlap)} of its proteins). Datasets whose table reports amounts need at least ${pct(cutoff)} of their amount (the tick)${
-              arm.auroc_rescued && arm.abundance_auroc != null
-                ? `, or amounts that rank Canonical or Likely proteins first. This one ${status === "perturbed" ? "would count" : "counts"} that way: AUROC ${arm.abundance_auroc.toFixed(2)}, at or above ${(arm.auroc_rescue_cutoff ?? 0.58).toFixed(2)}`
+              byAuroc
+                ? `, or amounts that rank Canonical or Likely proteins first. This one ${status === "perturbed" ? "would count" : "counts"} that way: AUROC ${arm.abundance_auroc!.toFixed(2)}, at or above ${rescueBar.toFixed(2)}`
                 : ""
             }.${status === "perturbed" ? " As another condition of its study, it is shown with the same score but never counted." : ""}`
           : `${pct(value)} of this dataset's proteins are Canonical or Likely in our Surfaceome${
-              intact
-                ? `; datasets without published amounts need at least ${pct(OVERLAP_SCREEN)} of their proteins (the tick), or are Provisional within ${OVERLAP_ALLOWANCE_PTS} points below it`
+              arm.abundance_auroc != null
+                ? ` (within-dataset length-corrected ranking AUROC ${arm.abundance_auroc.toFixed(2)}; rescue bar ${rescueBar.toFixed(2)}${
+                    arm.abundance_share != null ? `; ${pct(arm.abundance_share)} of length-corrected signal` : ""
+                  })`
                 : ""
-            }.`
+            }${
+              intact
+                ? byAuroc
+                  ? `. ${status === "perturbed" ? "Would count" : "Counted"} via the AUROC rescue (length-corrected signal ranks Canonical or Likely proteins above background, AUROC ${arm.abundance_auroc!.toFixed(2)} ≥ ${rescueBar.toFixed(2)})`
+                  : `; intact-cell datasets pass at ${pct(OVERLAP_SCREEN)} of their proteins (the tick; Provisional within ${OVERLAP_ALLOWANCE_PTS} points below it) or, for quantitative tables, at within-dataset AUROC ≥ ${rescueBar.toFixed(2)}`
+                : ""
+            }.${status === "perturbed" ? " As another condition of its study, it is shown with the same score but never counted." : ""}`
       }
     >
       <span className={styles.overlap}>
@@ -74,7 +84,11 @@ export function OverlapBar({ arm }: { arm: StudyArm }) {
           <span className={styles.overlapTick} style={{ left: `${cutoff * 100}%` }} />
         </span>
         <span className={styles.overlapNum}>{pct(value)}</span>
-        {byAmount ? <span className={styles.overlapBasis}>amount</span> : null}
+        {byAmount ? (
+          <span className={styles.overlapBasis}>amount</span>
+        ) : byAuroc ? (
+          <span className={styles.overlapBasis}>AUROC</span>
+        ) : null}
       </span>
     </HoverTip>
   );

@@ -81,12 +81,12 @@ export const STATUS_LABEL: Record<ArmStatus, string> = {
 };
 
 export const STATUS_HELP: Record<ArmStatus, string> = {
-  core: "Core: intact-cell labeling that passes the surface screen: at least 25% of its length-corrected protein amount is Canonical or Likely Surfaceome proteins when the table reports amounts, otherwise at least 20% of its protein list. Counts as surface evidence.",
+  core: "Core: intact-cell labeling that passes the surface screen: at least 20% of its protein list is Canonical or Likely Surfaceome proteins, or—for quantitative tables—its length-corrected signal ranks Canonical or Likely proteins above background (AUROC ≥ 0.56, calibrated against unlabeled membrane fractions). Counts as surface evidence.",
   provisional:
     "Provisional: intact-cell labeling that passes with a caveat: it sits within 2 points below the 20% list screen (18–20%), it has no no-label control, it was built from a partial author export, or its values are imputed (presence counted, per-sample detection not available). Counts as surface evidence.",
   held: "Held: the published table can't yet tell us which proteins were detected, for example conditions are pooled with no separable baseline. Listed, not counted.",
   below_screen:
-    "High background: intact-cell labeling, but under the surface screen (25% of its length-corrected amount, or 20% of its list when no amounts are published, are Canonical or Likely Surfaceome proteins), so it is mostly intracellular contamination. Listed, not counted.",
+    "High background: intact-cell labeling, but under the surface screen (under 20% of its protein list is Canonical or Likely Surfaceome proteins, and—when amounts are published—within-dataset AUROC is under 0.56), so it is mostly intracellular contamination. Listed, not counted.",
   annotation_selected: ANNOTATION_SELECTED_METHODS,
   comparator:
     "Membrane fraction: cells broken open and membranes purified, so it shows a protein is on a membrane (internal membranes included), not that it faces outward. Listed for comparison, not counted. One dataset here is instead an intact-cell label that reaches the inner side of the membrane, marked Inner-side labeling.",
@@ -100,12 +100,12 @@ export const STATUS_HELP: Record<ArmStatus, string> = {
  * CALIBRATED_INCLUSION.md, FRACTIONATION.md).
  */
 export const STATUS_DEFINITION: Record<ArmStatus, string> = {
-  core: "Counted. Intact-cell labeling, and at least 25% of its length-corrected protein amount (or, without published amounts, 20% of its proteins) is known surface proteins (Canonical or Likely).",
+  core: "Counted. Intact-cell labeling where at least 20% of its protein list is known surface proteins (Canonical or Likely), or—for quantitative tables—its length-corrected signal ranks known surface proteins above background (AUROC ≥ 0.56).",
   provisional:
     "Counted, with the caveat shown next to it: it falls within 2 points below the 20% list screen, it has no no-label control, it is a partial export, or its values are imputed (presence counted, per-sample detection not available).",
   held: "Shown, not counted until a data problem is resolved, such as pooled conditions or an unpublished sample map; the reason is shown next to it.",
   below_screen:
-    "Shown, not counted: too little of it is known surface proteins (under 25% of its length-corrected amount, under 20% of its proteins when no amounts are published, or under the higher bar for a pre-filtered list).",
+    "Shown, not counted: too little of it is known surface proteins (under 20% of its protein list and—when amounts are published—AUROC under 0.56, or under the higher bar for a pre-filtered list).",
   annotation_selected:
     "The published table was already restricted to proteins annotated or predicted as surface or membrane proteins; shown, never counted.",
   comparator:
@@ -135,11 +135,13 @@ export const OVERLAP_SCREEN = 0.2;
  *  every arm's `abundance_cutoff`, which a test checks. */
 export const ABUNDANCE_SCREEN = 0.25;
 
-/** AUROC rescue: a dataset with amounts that falls under ABUNDANCE_SCREEN still counts
- *  when its amounts rank Canonical or Likely proteins first at or above this AUROC.
- *  Calibrated like the amount screen, so share-or-AUROC passes no more membrane
- *  preparations than the list screen. Must match every arm's `auroc_rescue_cutoff`. */
-export const AUROC_RESCUE = 0.58;
+/** AUROC rescue: a quantitative dataset under the 20% protein-list screen still counts
+ *  when its length-corrected amounts rank Canonical or Likely proteins above background
+ *  at or above this AUROC. Auto-calibrated against the quantitative membrane-fractionation
+ *  preparations so `list >= 20% OR AUROC >= AUROC_RESCUE` passes no larger a share of
+ *  membrane preps than the 20% list screen passes of all of them. Must match every
+ *  quantitative arm's `auroc_rescue_cutoff`. */
+export const AUROC_RESCUE = 0.56;
 
 /** The number a dataset was screened on, and the bar it had to reach. */
 export function screenScore(arm: StudyArm): {
@@ -147,8 +149,8 @@ export function screenScore(arm: StudyArm): {
   cutoff: number;
   basis: "abundance" | "count";
 } {
-  if (arm.screen_basis === "abundance" && arm.abundance_share != null) {
-    return { value: arm.abundance_share, cutoff: arm.abundance_cutoff ?? ABUNDANCE_SCREEN, basis: "abundance" };
+  if (arm.screen_basis === "abundance" && arm.abundance_share != null && arm.abundance_cutoff != null) {
+    return { value: arm.abundance_share, cutoff: arm.abundance_cutoff, basis: "abundance" };
   }
   return { value: arm.reference_overlap, cutoff: OVERLAP_SCREEN, basis: "count" };
 }

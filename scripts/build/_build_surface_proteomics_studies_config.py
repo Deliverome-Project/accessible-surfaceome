@@ -9,10 +9,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 HGNC_TSV = REPO_ROOT / "data" / "external" / "hgnc" / "hgnc_complete_set.tsv"
 
-SNAPSHOT = "2026-11-23-abundance-v8"
+SNAPSHOT = "2026-12-01-abundance-v10"
 # Non-baseline states of the sweep's inputs (senescent, infected, knockout, treated cells),
 # one shown-not-counted arm each; built by the analysis repo's perturbed_arms.py from SNAPSHOT.
-PERTURBED_SNAPSHOT = "2026-11-23-perturbed-v6"
+PERTURBED_SNAPSHOT = "2026-12-01-perturbed-v8"
 PROCESSED_PREFIX = "sprint3/s3e8-cross-method-surfaceome"
 ANALYSIS_DIR = "analysis/sprint3/s3e8-cross-method-surfaceome"
 METHOD_AUDIT_PATH = f"{ANALYSIS_DIR}/method_audit.json"
@@ -116,6 +116,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "yanagida-hl60-raft-2007",
     ),
     "solid_cancer": (
+        # sweep-v22: 21 breast cancer cell lines (luminal, basal, claudin-low; Timpe lab).
+        "yen-breast-cancer-2017",
         # sweep-v19: ES2, Kuramochi, OVCAR8 and PEO4 high-grade serous ovarian cancer lines.
         "govindarajan-hgsc-csc-2026",
         # sweep-v19: malignant rhabdoid tumor and matched normal kidney organoids (one pooled list).
@@ -277,6 +279,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "mcquade-hesc-membrane-2009",
     ),
     "other_normal": (
+        # sweep-v22: 5 non-malignant breast samples (primary HMEC_1-3, MCF10A, MCF12A; Timpe lab).
+        "yen-breast-normal-2017",
         # sweep-v19: immortalized fallopian tube epithelium (FT194, FT237).
         "govindarajan-fte-csc-2026",
         "mesidor-cf-s1-2026",
@@ -352,6 +356,20 @@ PER_LINE_TABLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "cell-surface-proteomics/2026-09-19-george-v1/biotin-amine/george-aml-2026/surface_mean_abundance.tsv",
         "Accession",
         ("Gene_Symbol", "SPC"),
+    ),
+    "yen-breast-cancer-2017": (
+        "cell-surface-proteomics/2026-12-01-sweep-v22/sources/yen-breast-cancer-2017/yen_breast_glycoproteins_by_cell_line.tsv",
+        "uniprot_accession",
+        ("HMEC_1", "HMEC_2", "HMEC_3", "MCF10A", "MCF12A"),
+    ),
+    "yen-breast-normal-2017": (
+        "cell-surface-proteomics/2026-12-01-sweep-v22/sources/yen-breast-cancer-2017/yen_breast_glycoproteins_by_cell_line.tsv",
+        "uniprot_accession",
+        (
+            "BT474", "BT549", "HCC1143", "HCC1395", "HCC1428", "HCC1937", "HCC1954",
+            "HCC38", "HCC70", "HS578T", "MB157", "MB231", "MB436", "MB468", "MCF7",
+            "SKBR3", "SUM149", "SUM185", "SUM229", "T47D", "ZR751",
+        ),
     ),
 }
 
