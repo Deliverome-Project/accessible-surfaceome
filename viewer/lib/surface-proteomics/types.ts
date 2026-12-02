@@ -73,10 +73,11 @@ export interface StudyArm {
   admitted: boolean;
   n_proteins: number;
   reference_overlap: number | null;
-  /** Which screen judged it: "abundance" (share of its length-corrected amount in
-   *  Canonical or Likely proteins, when the table reports usable amounts) or "count"
-   *  (reference_overlap). Absent on arms the screen doesn't apply to. */
-  screen_basis?: "abundance" | "count" | null;
+  /** Which screen judged it: "auroc" (20% protein-list screen plus auto-calibrated
+   *  within-dataset AUROC rescue on length-corrected amounts), "abundance" (legacy
+   *  amount-share screen), or "count" (reference_overlap only). Absent on arms the
+   *  screen doesn't apply to. */
+  screen_basis?: "abundance" | "auroc" | "count" | null;
   abundance_share?: number | null;
   abundance_cutoff?: number | null;
   /** Within-table AUROC of the same length-corrected amounts for Canonical or Likely

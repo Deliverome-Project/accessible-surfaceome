@@ -296,9 +296,18 @@ def status_reason(d: dict[str, Any], status: str, base: float) -> str | None:
     universe = d.get("filter_universe")
     filtered = universe not in (None, "human")
     share, cutoff = d.get("abundance_share"), d.get("abundance_cutoff")
-    by_amount = d.get("screen_basis") == "abundance" and share is not None
+    auc, auc_cutoff = d.get("abundance_auroc"), d.get("auroc_rescue_cutoff")
+    by_amount = d.get("screen_basis") == "abundance" and share is not None and cutoff is not None
+    by_auroc = d.get("screen_basis") == "auroc" and auc is not None and auc_cutoff is not None
     if status == "below_screen" and by_amount:
         return f"{share:.1%} of its length-corrected amount in Canonical or Likely proteins, under {cutoff:.0%}"
+    if status == "below_screen" and by_auroc:
+        return (
+            f"{pct:.0%} Canonical or Likely proteins (under {base:.0%}) and within-dataset "
+            f"ranking AUROC {auc:.2f} (under {auc_cutoff:.2f})"
+            if pct is not None
+            else f"within-dataset ranking AUROC {auc:.2f}, under {auc_cutoff:.2f}"
+        )
     if status == "provisional":
         # sweep-v15: imputation alone no longer holds an arm.
         if "imput" in (d.get("reason") or "").lower():
@@ -306,7 +315,7 @@ def status_reason(d: dict[str, Any], status: str, base: float) -> str | None:
         if filtered:
             what = FILTER_UNIVERSE_LABEL.get(universe, "annotated surface proteins")
             return f"author pre-filtered to {what}"
-        # Passing by amount, but an earlier review had marked it low-overlap: its only
+        # Passing by amount/AUROC, but an earlier review had marked it low-overlap: its only
         # comparison is biological (cell states, a scrambled guide), with no no-label control.
         if by_amount and d.get("previous_review_role") == "low_overlap":
             note = (d.get("previous_reason") or "").lower()
@@ -316,7 +325,15 @@ def status_reason(d: dict[str, Any], status: str, base: float) -> str | None:
                 else "an earlier review flagged its low overlap"
             )
             return f"counted by its length-corrected amount ({share:.1%}); {why}"
-        if pct is not None and pct < base and not by_amount:
+        if by_auroc and d.get("auroc_rescued") and d.get("previous_review_role") == "low_overlap":
+            note = (d.get("previous_reason") or "").lower()
+            why = (
+                "its comparison is biological, with no no-label control"
+                if "biological" in note
+                else "an earlier review flagged its low overlap"
+            )
+            return f"counted by within-dataset ranking (AUROC {auc:.2f}); {why}"
+        if pct is not None and pct < base and not by_amount and not d.get("auroc_rescued"):
             return f"within 2 points of the {base:.0%} screen ({pct:.1%})"
         # sweep-v17: an arm kept above its matched no-label control by our
         # own fold cutoff rather than the authors' published one (LaccID).
