@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -476,3 +477,35 @@ def load_pubmed_authors(pmids: list[str]) -> dict[str, dict[str, Any]]:
             "n_authors": len(authors),
         }
     return out
+
+
+def drive_file_id_from_url(url: str) -> str:
+    """Extract a Google Drive file ID from a ``/file/d/<id>/`` or ``/d/<id>/`` URL."""
+    m = re.search(r"/d/([A-Za-z0-9_-]{10,})", url)
+    if not m:
+        raise ValueError(f"cannot extract Google Drive file ID from {url!r}")
+    return m.group(1)
+
+
+def verify_drive_workbook_matches_s3(
+    s3_bytes: bytes, drive_url: str, fetcher: Any = None
+) -> str:
+    """Fail if the public Google Drive workbook bytes differ from the S3 workbook."""
+    s3_sha = hashlib.sha256(s3_bytes).hexdigest()
+    file_id = drive_file_id_from_url(drive_url)
+    dl_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+    if fetcher is None:
+        r = httpx.get(dl_url, follow_redirects=True, timeout=180)
+        r.raise_for_status()
+        drive_bytes = r.content
+    else:
+        drive_bytes = fetcher(dl_url)
+    drive_sha = hashlib.sha256(drive_bytes).hexdigest()
+    if drive_sha != s3_sha:
+        raise SystemExit(
+            f"Google Drive workbook ({file_id}) is out of sync with S3: "
+            f"Drive sha256={drive_sha[:16]} != S3 sha256={s3_sha[:16]}. "
+            "Run `study_list.py --upload --sync-drive` in deliverome-analysis first "
+            "(or pass --allow-stale-drive for local offline dev)."
+        )
+    return s3_sha

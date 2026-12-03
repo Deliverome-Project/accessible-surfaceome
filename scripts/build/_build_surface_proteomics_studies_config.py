@@ -25,7 +25,7 @@ STUDY_LIST_KEY = (
     f"{PROCESSED_PREFIX}/study-list/Deliverome_surface_proteomics_studies.xlsx"
 )
 STUDY_LIST = {
-    "name": "Deliverome_surface_proteomics_studies_sweep-v12.xlsx",
+    "name": "Deliverome_surface_proteomics_studies.xlsx",
     "url": "https://drive.google.com/file/d/1ZZwZHYQo8P9dipYKZIMztVNOf2yA3utI/view",
 }
 # Raw-data audit flags, as the viewer words them.

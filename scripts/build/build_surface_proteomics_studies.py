@@ -78,6 +78,7 @@ or from local copies of the three inputs with ``--source-dir DIR`` (holding
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -133,6 +134,8 @@ from _build_surface_proteomics_studies_io import (  # noqa: E402, F401  # ty: ig
     _read_external_table,
     _read_s3,
     add_perturbed_arms,
+    drive_file_id_from_url,
+    verify_drive_workbook_matches_s3,
     add_registry_arms,
     load_canonical,
     load_hgnc_xrefs,
@@ -314,6 +317,11 @@ def main() -> None:
         help="analysis-repo ref holding raw_data_locations.tsv (default: --analysis-ref)",
     )
     p.add_argument("--api-base", default=API_BASE)
+    p.add_argument(
+        "--allow-stale-drive",
+        action="store_true",
+        help="Skip S3 <-> Google Drive SHA-256 workbook parity check (offline dev only)",
+    )
     p.add_argument("--out", type=Path, default=OUT_DIR)
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -363,6 +371,7 @@ def main() -> None:
         if d.get("recovery_parent_study")
     }
     parent_of.update({c: k for k, v in aliases.items() for c in v})
+    workbook_sha256: str | None = None
     if args.source_dir:
         raw_path = Path(args.source_dir) / "raw_data_locations.tsv"
         raw = load_raw_locations(raw_path.read_text()) if raw_path.exists() else {}
@@ -370,11 +379,13 @@ def main() -> None:
         tabs = set(json.loads(tabs_path.read_text())) if tabs_path.exists() else None
     else:
         raw = load_raw_locations(_git_show(args, RAW_DATA_PATH, args.raw_data_ref))
-        tabs = set(
-            workbook_sheet_names(
-                _read_s3(os.environ["S3_BUCKET_PROCESSED"], STUDY_LIST_KEY)
-            )
+        s3_workbook = _read_s3(os.environ["S3_BUCKET_PROCESSED"], STUDY_LIST_KEY)
+        workbook_sha256 = (
+            hashlib.sha256(s3_workbook).hexdigest()
+            if args.allow_stale_drive
+            else verify_drive_workbook_matches_s3(s3_workbook, STUDY_LIST["url"])
         )
+        tabs = set(workbook_sheet_names(s3_workbook))
     attach_sources(arms, parent_of, raw, tabs)
     no_raw = [a["id"] for a in arms if not a["raw_data"]]
     if raw and no_raw:
@@ -468,7 +479,10 @@ def main() -> None:
         "cohort_detection_hist": cohort_hists(presence, arms, deep, tiers),
         "accession_normalization": norm_stats,
         "aliases": aliases,
-        "study_list": STUDY_LIST,
+        "study_list": {
+            **STUDY_LIST,
+            **({"sha256": workbook_sha256} if workbook_sha256 else {}),
+        },
         "excluded_arms": excluded,
         "arms": arms,
     }
