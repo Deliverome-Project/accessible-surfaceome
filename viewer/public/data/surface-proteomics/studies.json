@@ -795,8 +795,9 @@
   ]
  },
  "study_list": {
-  "name": "Deliverome_surface_proteomics_studies_sweep-v12.xlsx",
-  "url": "https://drive.google.com/file/d/1ZZwZHYQo8P9dipYKZIMztVNOf2yA3utI/view"
+  "name": "Deliverome_surface_proteomics_studies.xlsx",
+  "url": "https://drive.google.com/file/d/1ZZwZHYQo8P9dipYKZIMztVNOf2yA3utI/view",
+  "sha256": "9698341b943638c63797ef059416737526a06de46cde94e727d56d38e851e0cc"
  },
  "excluded_arms": [
   "bakhshinyan-mb-glyco-2023",

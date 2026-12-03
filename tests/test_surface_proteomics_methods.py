@@ -8,6 +8,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
     "build_surface_proteomics_studies",
@@ -338,3 +340,21 @@ def test_published_held_arms_have_specific_reasons() -> None:
         if arm["status"] == "held":
             assert arm.get("status_reason") not in (None, generic), arm["id"]
             assert "imputed" not in arm["status_reason"], arm["id"]
+
+
+def test_study_list_label_has_no_stale_sweep_tag() -> None:
+    assert "sweep-v" not in b.STUDY_LIST["name"]
+    path = ROOT / "viewer" / "public" / "data" / "surface-proteomics" / "studies.json"
+    if not path.exists():
+        return
+    sl = json.loads(path.read_text()).get("study_list") or {}
+    assert "sweep-v" not in sl.get("name", ""), sl
+
+
+def test_drive_workbook_parity_guard() -> None:
+    url = "https://drive.google.com/file/d/1ZZwZHYQo8P9dipYKZIMztVNOf2yA3utI/view"
+    assert b.drive_file_id_from_url(url) == "1ZZwZHYQo8P9dipYKZIMztVNOf2yA3utI"
+    sha = b.verify_drive_workbook_matches_s3(b"same-bytes", url, fetcher=lambda _: b"same-bytes")
+    assert len(sha) == 64
+    with pytest.raises(SystemExit, match="out of sync with S3"):
+        b.verify_drive_workbook_matches_s3(b"new-s3-bytes", url, fetcher=lambda _: b"stale-drive-bytes")
