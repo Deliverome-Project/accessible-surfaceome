@@ -587,14 +587,12 @@ export const tooltips: Record<string, ReactNode> = {
   // (StudyArm.reference_overlap = proteins in the reference ÷ proteins listed).
   surface_overlap: (
     <>
-      <strong>Surface overlap</strong>: how much of a dataset is in the
-      reference (Canonical or Likely in our Surfaceome catalog). When the
-      published table reports per-protein amounts, it is the share of the
-      dataset&apos;s total amount, each protein&apos;s amount divided by its
-      length so the share counts molecules (marked &ldquo;amount&rdquo;), and the
-      dataset needs at least 25% to count. Otherwise it is the share of the
-      dataset&apos;s proteins, and it needs at least 20%, or a higher bar if
-      the authors pre-filtered its list. The tick marks the bar.
+      <strong>Surface overlap</strong>: the share of a dataset&apos;s protein
+      list in the reference (Canonical or Likely in our Surfaceome catalog).
+      Datasets need at least 20% to count (the tick; or Provisional within 2
+      points below it), or—when per-protein amounts are published—length-corrected
+      signal that ranks Canonical or Likely proteins above background with
+      within-dataset AUROC ≥ 0.56 (marked &ldquo;AUROC&rdquo;).
     </>
   ),
   reference: (

@@ -9,8 +9,9 @@ import {
   formatQuant,
   ordinalPct,
   shareBelow,
-  ABUNDANCE_SCREEN,
   AUROC_RESCUE,
+  OVERLAP_ALLOWANCE_PTS,
+  OVERLAP_SCREEN,
   countableOtherConditions,
   countingRule,
   isCounted,
@@ -156,22 +157,30 @@ test("other conditions are not counted unless the reader opts in, and then only 
   assert.ok(countable.length > 0 && countable.length < other.length);
 });
 
-test("datasets with published amounts are screened on their amount, at the viewer's bar", () => {
-  const scored = index.arms.filter((a) => a.screen_basis === "abundance");
-  assert.ok(scored.length > 0, "the snapshot carries abundance-screened arms");
-  // Other-condition arms carry the same amount scores but are never counted.
+test("quantitative datasets are screened on list share or auto-calibrated AUROC rescue", () => {
+  const scored = index.arms.filter((a) => a.screen_basis === "auroc");
+  assert.ok(scored.length > 0, "the snapshot carries AUROC-scored quantitative arms");
+  // Other-condition arms carry the same scores but are never counted.
   const other = scored.filter((a) => a.status === "perturbed");
-  assert.ok(other.length > 0, "other-condition arms are scored by amount too");
+  assert.ok(other.length > 0, "other-condition arms carry quantitative AUROC scores too");
   for (const a of other) assert.ok(!isCounted(a), `${a.id}: an other condition is never counted`);
-  const byAmount = scored.filter((a) => a.status !== "perturbed");
-  for (const a of byAmount) {
-    assert.equal(a.abundance_cutoff, ABUNDANCE_SCREEN, `${a.id}: cutoff matches ABUNDANCE_SCREEN`);
-    assert.ok(a.abundance_share != null, `${a.id}: has a share`);
+  const baseline = scored.filter((a) => a.status !== "perturbed");
+  for (const a of baseline) {
+    assert.equal(a.abundance_cutoff ?? null, null, `${a.id}: linear share is not a gate`);
+    assert.ok(a.abundance_share != null, `${a.id}: records descriptive share`);
+    assert.ok(a.abundance_auroc != null, `${a.id}: has a within-dataset AUROC`);
     assert.equal(a.auroc_rescue_cutoff, AUROC_RESCUE, `${a.id}: rescue cutoff matches AUROC_RESCUE`);
-    const byShare = a.abundance_share! + 1e-9 >= ABUNDANCE_SCREEN;
-    const byRank = a.abundance_auroc != null && a.abundance_auroc + 1e-9 >= AUROC_RESCUE;
-    assert.equal(isCounted(a), byShare || byRank, `${a.id}: counted exactly when its share or its AUROC passes`);
-    assert.equal(Boolean(a.auroc_rescued), !byShare && byRank, `${a.id}: rescued exactly when only its AUROC passes`);
+    const byCount = (a.reference_overlap ?? 0) + 1e-9 >= OVERLAP_SCREEN;
+    const borderline =
+      a.status === "provisional" &&
+      (a.reference_overlap ?? 0) + 1e-9 >= OVERLAP_SCREEN - OVERLAP_ALLOWANCE_PTS / 100;
+    const byRank = a.abundance_auroc! + 1e-9 >= AUROC_RESCUE;
+    assert.equal(
+      isCounted(a),
+      byCount || byRank || borderline,
+      `${a.id}: counted exactly when list share, borderline allowance, or AUROC passes`,
+    );
+    assert.equal(Boolean(a.auroc_rescued), !byCount && byRank, `${a.id}: rescued exactly when only its AUROC passes`);
   }
 });
 
