@@ -782,10 +782,11 @@ function OverlapBar({ arm }: { arm: StudyArm }) {
   const intact = arm.method_class === "intact_cell";
   const status = arm.status;
   if (value == null) return <span className={styles.sub}>—</span>;
-  const byAmount = basis === "abundance";
+  const byAuroc = basis === "auroc";
   // Color follows the review outcome, not the raw number: a provisional
-  // arm inside the 2-point allowance is counted (light teal), and a
-  // pre-filtered list below its raised bar is high background (amber).
+  // arm inside the 2-point allowance is counted (light teal), an arm
+  // rescued by AUROC >= 0.56 is counted (teal), and a pre-filtered list
+  // below its raised bar is high background (amber).
   const counted = status === "core" || status === "provisional";
   // A table pre-filtered by surface annotation has an inflated overlap by
   // construction, so it is drawn neutral rather than as a pass.
@@ -793,20 +794,24 @@ function OverlapBar({ arm }: { arm: StudyArm }) {
     ? styles.na
     : status === "below_screen"
       ? styles.fail
-      : counted && value < cutoff
-        ? styles.near
-        : value >= cutoff
-          ? styles.pass
-          : styles.fail;
+      : arm.auroc_rescued
+        ? styles.pass
+        : counted && value < cutoff
+          ? styles.near
+          : value >= cutoff
+            ? styles.pass
+            : styles.fail;
   return (
     <HoverTip
       tip={
-        byAmount
-          ? `${pct(value)} of this dataset's length-corrected protein amount is Canonical or Likely in our Surfaceome (${pct(arm.reference_overlap)} of its proteins). Datasets whose table reports amounts need at least ${pct(cutoff)} of their amount (the tick)${
-              arm.auroc_rescued && arm.abundance_auroc != null
-                ? `, or amounts that rank Canonical or Likely proteins first. This one ${status === "perturbed" ? "would count" : "counts"} that way: AUROC ${arm.abundance_auroc.toFixed(2)}, at or above ${(arm.auroc_rescue_cutoff ?? 0.58).toFixed(2)}`
-                : ""
-            }.${status === "perturbed" ? " As another condition of its study, it is shown with the same score but never counted." : ""}`
+        byAuroc && arm.abundance_auroc != null
+          ? `${pct(value)} of this dataset's proteins are Canonical or Likely in our Surfaceome (within-dataset length-corrected ranking AUROC ${arm.abundance_auroc.toFixed(2)}, rescue bar ${(arm.auroc_rescue_cutoff ?? 0.56).toFixed(2)}).${
+              arm.auroc_rescued
+                ? ` This one ${status === "perturbed" ? "would count" : "counts"} via the AUROC rescue despite its deeper background protein list.`
+                : intact
+                  ? ` Datasets need at least ${pct(OVERLAP_SCREEN)} of their proteins (the tick) or AUROC ≥ ${(arm.auroc_rescue_cutoff ?? 0.56).toFixed(2)}.`
+                  : ""
+            }${status === "perturbed" ? " As another condition of its study, it is shown with the same score but never counted." : ""}`
           : `${pct(value)} of this dataset's proteins are Canonical or Likely in our Surfaceome${
               intact
                 ? `; datasets without published amounts need at least ${pct(OVERLAP_SCREEN)} of their proteins (the tick), or are Provisional within ${OVERLAP_ALLOWANCE_PTS} points below it`
@@ -823,7 +828,7 @@ function OverlapBar({ arm }: { arm: StudyArm }) {
         <span className={styles.overlapTick} style={{ left: `${cutoff * 100}%` }} />
       </span>
       <span className={styles.overlapNum}>{pct(value)}</span>
-      {byAmount ? <span className={styles.overlapBasis}>amount</span> : null}
+      {arm.auroc_rescued ? <span className={styles.overlapBasis}>AUROC</span> : null}
     </span>
     </HoverTip>
   );

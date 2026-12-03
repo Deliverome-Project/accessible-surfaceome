@@ -693,8 +693,8 @@ function Dot({
           {arm.reference_overlap != null
             ? `, ${Math.round(arm.reference_overlap * 100)}% Canonical or Likely`
             : ""}
-          {arm.screen_basis === "abundance" && arm.abundance_share != null
-            ? ` (${Math.round(arm.abundance_share * 100)}% of its length-corrected amount)`
+          {arm.abundance_auroc != null
+            ? ` (ranking AUROC ${arm.abundance_auroc.toFixed(2)})`
             : ""}
         </span>
         {hit && q && arm.quant_unit ? (

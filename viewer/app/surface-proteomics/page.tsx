@@ -11,7 +11,6 @@ import {
   METHOD_CLASS_LABEL,
   OVERLAP_ALLOWANCE_PTS,
   OVERLAP_SCREEN,
-  ABUNDANCE_SCREEN,
   AUROC_RESCUE,
   STATUS_HELP,
   STATUS_ORDER,
@@ -140,24 +139,24 @@ export default function SurfaceProteomicsPage() {
               <span className={styles.fails}>{countByStatus("comparator")} datasets → Membrane fraction</span>
             </li>
             <li>
-              <strong>Mostly surface proteins, not background.</strong> When the published
-              table reports per-protein amounts (intensities or spectral counts), at least{" "}
-              {Math.round(ABUNDANCE_SCREEN * 100)}% of the dataset&apos;s total amount must be
-              established surface proteins, meaning Canonical or Likely in our Surfaceome. Each
-              protein&apos;s amount is divided by its length first, so the share counts molecules
-              and a long protein is not favored. A deep list picks up many faint intracellular
-              proteins, so judging by amount keeps it from being penalized for depth. A deep
-              dataset under that share still counts when its amounts rank established surface
-              proteins above everything else it detected (AUROC at least{" "}
-              {AUROC_RESCUE.toFixed(2)}). Together the two bars pass as many membrane
-              preparations as the list screen does. When the table reports
-              no usable amounts, at least {Math.round(OVERLAP_SCREEN * 100)}% of the
-              dataset&apos;s proteins must be established surface proteins, and a list within{" "}
-              {OVERLAP_ALLOWANCE_PTS} points below that counts only as Provisional. (A random set
-              of human proteins scores about 15%.) When the authors pre-filtered their list to
-              annotated surface proteins, the bar is raised to match — though such a list is not
-              counted either way, so the raised bar only decides whether it lands here or under
-              &ldquo;Pre-filtered by surface annotation&rdquo; below.{" "}
+              <strong>Mostly surface proteins, not background.</strong> An intact-cell
+              dataset counts when at least {Math.round(OVERLAP_SCREEN * 100)}% of its
+              protein list is established surface proteins (Canonical or Likely in our
+              Surfaceome; a random set of human proteins scores about 15%, and a list
+              within {OVERLAP_ALLOWANCE_PTS} points below 20% counts as Provisional).
+              Because deep mass spectrometry picks up a long tail of faint intracellular
+              carry-over, a quantitative dataset under 20% still counts when its
+              length-corrected intensities or spectral counts rank established surface
+              proteins above background (within-dataset AUROC at least{" "}
+              {AUROC_RESCUE.toFixed(2)}, auto-calibrated against unlabeled membrane
+              preparations so the combined rule passes no more membrane preps than the
+              20% list screen does). Using ranks rather than a linear signal sum keeps a
+              few hyper-abundant cytosolic or ER proteins from skewing the score and works
+              consistently across DDA, DIA, TMT and spectral-count tables. When the
+              authors pre-filtered their list to annotated surface proteins, the bar is
+              raised to match — though such a list is not counted either way, so the
+              raised bar only decides whether it lands here or under &ldquo;Pre-filtered
+              by surface annotation&rdquo; below.{" "}
               <span className={styles.fails}>
                 {countByStatus("below_screen")} datasets → High background
               </span>
@@ -236,16 +235,14 @@ export default function SurfaceProteomicsPage() {
                 <div>
                   <dt>Surface overlap</dt>
                   <dd>
-                    How much of a study is Canonical or Likely in our Surfaceome. A clean
-                    intact-cell experiment scores high; one swamped by intracellular
-                    contamination scores low. For datasets that report amounts (marked
-                    &ldquo;amount&rdquo;) it is the share of the length-corrected amount, and
-                    they need at least {Math.round(ABUNDANCE_SCREEN * 100)}%, or amounts that rank
-                    surface proteins first (AUROC at least {AUROC_RESCUE.toFixed(2)}); for the rest it
-                    is the share of proteins, and they need at least{" "}
-                    {Math.round(OVERLAP_SCREEN * 100)}%, or count as Provisional within{" "}
-                    {OVERLAP_ALLOWANCE_PTS} points below it (light bar). The tick on each bar
-                    marks the bar that dataset had to reach.
+                    How much of a study&apos;s protein list is Canonical or Likely in our
+                    Surfaceome. A clean intact-cell experiment scores high; one swamped by
+                    intracellular contamination scores low. Datasets need at least{" "}
+                    {Math.round(OVERLAP_SCREEN * 100)}% of their proteins (the tick; or
+                    Provisional within {OVERLAP_ALLOWANCE_PTS} points below it, light bar),
+                    or—when per-protein amounts are published—length-corrected amounts that
+                    rank established surface proteins above background (AUROC at least{" "}
+                    {AUROC_RESCUE.toFixed(2)}, marked &ldquo;AUROC&rdquo;).
                   </dd>
                 </div>
                 <div>

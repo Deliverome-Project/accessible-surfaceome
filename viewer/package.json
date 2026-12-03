@@ -7,7 +7,7 @@
     "dev": "next dev --webpack",
     "build": "npm run build:snapshot && next build --webpack && node scripts/prune-export.mjs",
     "build:exports": "node scripts/build-markdown-exports.mjs",
-    "build:snapshot": "node scripts/build-data-snapshot.mjs && node scripts/build-tag-site-counts.mjs",
+    "build:snapshot": "node scripts/build-data-snapshot.mjs",
     "start": "next start",
     "deploy": "wrangler pages deploy out",
     "check": "tsc --project tsconfig.json --noEmit",
@@ -26,7 +26,8 @@
     "postcss": "^8.5.23",
     "sharp": ">=0.35.4",
     "nanoid": "^3.3.18",
-    "undici": "^7.30.1"
+    "undici": "^7.30.1",
+    "ws": "8.23.0"
   },
   "engines": {
     "node": "^26"
