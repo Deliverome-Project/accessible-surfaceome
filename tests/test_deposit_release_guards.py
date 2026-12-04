@@ -223,3 +223,14 @@ def test_deep_dive_flags_are_gone():
     release's own deep_dives_X.Y.Z.tar.gz; cut_data_release.py owns that file."""
     text = SYNC.read_text()
     assert "--with-deep-dives" not in text and "--deep-dives-only" not in text
+
+
+def test_release_1_4_0_notes_appear_in_readme_and_description():
+    """Release 1.4.0 explains the non-PM direct-evidence Canonical gate in both docs."""
+    sync = _load(SYNC)
+    readme, desc = sync._build_readme("1.4.0"), sync._description_html("1.4.0")
+    assert sync.check_docs_file_list(readme, desc, "1.4.0") == []
+    assert "## What changed in release 1.4.0" in readme
+    assert "38 genes" in readme
+    assert "What changed in 1.4.0" in desc
+    assert "38 genes" in desc

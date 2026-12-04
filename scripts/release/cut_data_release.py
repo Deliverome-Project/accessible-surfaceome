@@ -71,7 +71,11 @@ from accessible_surfaceome.cloud.surface_annotation import purge_paths
 from accessible_surfaceome.env import load_env
 
 ROOT = Path(__file__).resolve().parents[2]
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 sys.path.insert(0, str(ROOT / "scripts" / "cloud"))
+from _release_notes import release_notes_summary  # noqa: E402  # ty: ignore[import-not-found]
 from sweep_record_history import sweep  # noqa: E402
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -209,6 +213,14 @@ def main() -> None:
             "2.0, or $RECORD_HISTORY_SWEEP_GPS; 0 disables pacing)."
         ),
     )
+    ap.add_argument(
+        "--notes",
+        default=None,
+        help=(
+            "release notes stored in data_release.notes (defaults to the "
+            "version's entry in scripts/release/_release_notes.py, if any)."
+        ),
+    )
     args = ap.parse_args()
     load_env()
 
@@ -288,7 +300,7 @@ def main() -> None:
                 .replace("+00:00", "Z"),
                 github_tag=f"v{version}",
                 zenodo_version_doi=None,
-                notes=None,
+                notes=args.notes if args.notes is not None else release_notes_summary(version),
                 members=members,
             )
             print(f"release {version}: {len(members)} genes")

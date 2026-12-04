@@ -199,7 +199,7 @@ export default function ReproducibilityPage() {
             The Zenodo DOI is wired into the figure generator
             (<code>scripts/figures/embed_figure_gist_metadata.py</code>) so every
             figure PDF/PNG carries the dataset citation in its metadata as
-            soon as it&apos;s rendered. Release 1.3.0 of the deposit
+            soon as it&apos;s rendered. Release 1.4.0 of the deposit
             contains:
           </p>
           <ul className={styles.list}>
@@ -227,7 +227,7 @@ export default function ReproducibilityPage() {
               .
             </li>
             <li>
-              <code>deep_dives_1.3.0.tar.gz</code> — the 5,332 per-gene
+              <code>deep_dives_1.4.0.tar.gz</code> — the 5,332 per-gene
               deep dives: for each gene the record JSON, its evidence
               ledger and its Markdown brief, plus a{" "}
               <code>manifest.tsv</code>.
@@ -238,7 +238,7 @@ export default function ReproducibilityPage() {
               Supplementary Figure 16 (not published records).
             </li>
             <li>
-              <code>figure-source-data_1.3.0.tar.gz</code> — the source
+              <code>figure-source-data_1.4.0.tar.gz</code> — the source
               table behind every data figure in the manuscript, the four
               canonical figure-input tables (including{" "}
               <code>db_optimized_cutoffs.tsv</code>), and a{" "}
