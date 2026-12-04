@@ -8,6 +8,8 @@ import {
   baseAccession,
   countingRule,
   isCounted,
+  surfacePreference,
+  type PrefVerdict,
   type PresenceShard,
   type StudyIndex,
 } from "./surface-proteomics";
@@ -15,9 +17,15 @@ import type { CatalogRow } from "./surfaceome";
 
 const DIR = path.join(process.cwd(), "public", "data", "surface-proteomics");
 
-/** Base accession → number of counted datasets detecting it (only > 0). */
-export function countedByAccession(): Map<string, number> {
-  const out = new Map<string, number>();
+export interface ProteomicsRowSummary {
+  counted: number;
+  pref?: PrefVerdict;
+  prefMean?: number;
+}
+
+/** Base accession → counted dataset count + surface-vs-background preference (only counted > 0). */
+export function proteomicsSummaryByAccession(): Map<string, ProteomicsRowSummary> {
+  const out = new Map<string, ProteomicsRowSummary>();
   const indexPath = path.join(DIR, "studies.json");
   if (!existsSync(indexPath)) return out;
   const index = JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex;
@@ -28,9 +36,23 @@ export function countedByAccession(): Map<string, number> {
     ) as PresenceShard;
     for (const [acc, e] of Object.entries(shard)) {
       const n = e.a.filter((j) => counted.has(j)).length;
-      if (n) out.set(acc, n);
+      if (!n) continue;
+      const { verdict, mean } = surfacePreference(e.p);
+      out.set(
+        acc,
+        verdict != null && mean != null
+          ? { counted: n, pref: verdict, prefMean: mean }
+          : { counted: n },
+      );
     }
   }
+  return out;
+}
+
+/** Base accession → number of counted datasets detecting it (only > 0). */
+export function countedByAccession(): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [acc, s] of proteomicsSummaryByAccession()) out.set(acc, s.counted);
   return out;
 }
 
@@ -71,11 +93,14 @@ export function nCountedDatasets(): number {
   return (JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex).n_admitted_arms;
 }
 
-/** Attach `sp_counted` to catalog rows, joined on base UniProt accession. */
+/** Attach `sp_counted` (+ surface-vs-background preference when available) to catalog rows. */
 export function withProteomicsCounts(rows: CatalogRow[]): CatalogRow[] {
-  const counts = countedByAccession();
+  const summary = proteomicsSummaryByAccession();
   return rows.map((r) => {
-    const n = r.uniprot ? counts.get(baseAccession(r.uniprot)) : undefined;
-    return n ? { ...r, sp_counted: n } : r;
+    const s = r.uniprot ? summary.get(baseAccession(r.uniprot)) : undefined;
+    if (!s) return r;
+    return s.pref != null && s.prefMean != null
+      ? { ...r, sp_counted: s.counted, sp_pref: s.pref, sp_pref_mean: s.prefMean }
+      : { ...r, sp_counted: s.counted };
   });
 }

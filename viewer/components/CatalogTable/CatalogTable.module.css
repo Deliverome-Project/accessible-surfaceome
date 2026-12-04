@@ -1363,16 +1363,55 @@
   text-decoration-thickness: 2px;
 }
 
-/* Surface-proteomics count: experimental evidence beside the DB votes. */
+/* Surface-proteomics count chip: number = counted datasets, color = surface-vs-background preference. */
 .proteomicsCell {
   justify-content: center;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.proteomicsLink {
-  color: var(--maroon-mid);
+.proteomicsChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: border-color var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out);
+}
+.proteomicsChip:hover,
+.proteomicsChip:focus-visible {
+  border-color: currentColor;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--maroon-mid) 40%, transparent);
   text-underline-offset: 2px;
+}
+
+.spEnriched {
+  background: rgba(46, 122, 85, 0.14);
+  color: var(--success);
+}
+.spUnclear {
+  background: var(--amber-tint);
+  color: var(--amber-deepest);
+}
+.spCarryover {
+  background: var(--maroon-blush);
+  color: var(--maroon-dark);
+}
+.spNeutral {
+  background: var(--bg-warm);
+  color: var(--ink-soft);
+}
+
+.spLegendDot {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: var(--fw-medium);
 }
