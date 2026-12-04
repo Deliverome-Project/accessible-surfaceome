@@ -15,7 +15,7 @@ import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
-import { COLORS, formatModelNote, structureTabLabel } from "./helpers";
+import { COLORS, formatModelNote, siteColor, structureTabLabel } from "./helpers";
 import styles from "./L1Review.module.css";
 
 interface RenderableExternal {
@@ -132,6 +132,8 @@ export function StructurePane({
           <h3 className={styles.h3inline}>Structure</h3>
           {models.map((m, i) => {
             const on = m.structure_id === model?.structure_id;
+            const tabSite = m.kind === "tagged" && m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
+            const tabColor = tabSite ? siteColor(tabSite, sites) : null;
             return (
               <button
                 key={m.structure_id}
@@ -143,10 +145,26 @@ export function StructurePane({
                 aria-selected={on}
                 tabIndex={on ? 0 : -1}
                 className={on ? styles.tabOn : styles.tab}
+                style={
+                  tabColor
+                    ? {
+                        borderColor: on ? tabColor : `color-mix(in srgb, ${tabColor} 45%, var(--line))`,
+                        ...(on ? { background: `color-mix(in srgb, ${tabColor} 12%, var(--bg))`, color: "var(--ink)" } : {}),
+                      }
+                    : undefined
+                }
                 onClick={() => setModelId(m.structure_id)}
                 title={`${m.kind === "tagged" ? "The ordered tagged protein, folded whole" : "The member's protein without the tag"} · ${m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold"} · key ${i + 1}`}
               >
-                {i < 9 ? <kbd className={styles.tabKey}>{i + 1}</kbd> : null}
+                {i < 9 ? (
+                  <kbd
+                    className={styles.tabKey}
+                    style={tabColor ? { background: tabColor, borderColor: tabColor, color: "#fff" } : undefined}
+                  >
+                    {i + 1}
+                  </kbd>
+                ) : null}
+                {tabColor ? <span className={styles.swatch} style={{ background: tabColor }} aria-hidden="true" /> : null}
                 {structureTabLabel(m, sites, multiFold)}
               </button>
             );
@@ -161,7 +179,7 @@ export function StructurePane({
                 Native overlay
               </label>
               <InfoTip align="end" label="About native overlay">
-                Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by Kabsch Cα alignment over shared native residues.
+                Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by core Kabsch Cα alignment over confident shared native residues (pLDDT ≥ 70 with iterative outlier trimming, so flexible termini never drag the folded core).
               </InfoTip>
             </span>
           ) : null}

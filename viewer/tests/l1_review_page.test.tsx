@@ -599,6 +599,37 @@ test("currentMemberModels keeps only current-pick folds and native, excluding ea
   assert.deepEqual(got.map((x) => x.structure_id), ["pass-24", "native"]);
 });
 
+test("currentMemberModels orders pick 1 before pick 2, deduplicates per pick, and drops non-primary alternative folds (MS4A1)", () => {
+  const mk = (
+    id: string,
+    kind: "tagged" | "native",
+    site_id: string | null,
+    refold_verdict: string | null,
+    mean_plddt: number | null,
+  ) => ({
+    structure_id: id, kind, site_id, source: "colabfold", release: null, r2_key: null, model_url: null,
+    proteoform_match: null, residue_offset: 0, is_chosen: true, mean_plddt,
+    cassette_first_model_residue: 173, cassette_last_model_residue: 223, refold_verdict, note: null,
+  });
+  // Matches MS4A1 (l1-p1249): a2 is pick 1 (rank null, sorts before a6), a6 is pick 2, v5-r2 is an alternative.
+  const ms4a1Sites = [
+    site({ site_id: "l1-p1249-a6", is_primary: true, insert_after_residue: 172, rank: null }),
+    site({ site_id: "l1-p1249-a2", is_primary: true, insert_after_residue: 297, rank: null }),
+    site({ site_id: "l1-p1249-v5-r2", is_primary: false, status: "alternative", insert_after_residue: 186, rank: 2 }),
+  ];
+  const got = currentMemberModels(
+    [
+      mk("native", "native", null, null, null),
+      mk("pick2-pass", "tagged", "l1-p1249-a6", "pass", 57.1),
+      mk("pick1-pass", "tagged", "l1-p1249-a2", "pass", 54.0),
+      mk("pick1-fail-dup", "tagged", "l1-p1249-a2", "fail", 52.7),
+      mk("alt-fail", "tagged", "l1-p1249-v5-r2", "fail", 56.5),
+    ],
+    ms4a1Sites,
+  );
+  assert.deepEqual(got.map((x) => x.structure_id), ["pick1-pass", "pick2-pass", "native"]);
+});
+
 test("verdict buttons advertise = / - / . shortcuts and SiteCard chips semicolon-delimited detail", () => {
   const goodHtml = withDraft({ mode: "good" });
   assert.match(goodHtml, /Site looks right[^<]*<kbd[^>]*>=<\/kbd>/);

@@ -4,37 +4,48 @@
  */
 import { geneSynonymRank, type SynonymOverlay } from "../gene-jump-entries";
 import { libraryVariantLabel, type LibraryTopologyRow } from "../structure-viewer-types";
-import type {
-  L1Contact,
-  L1IndexMember,
-  L1Member,
-  L1Site,
-  L1SiteStatus,
-  L1SpDescription,
-  L1SpStatus,
-  L1Structure,
-  L1UniprotDiff,
+import {
+  sitePickIndex,
+  type L1Contact,
+  type L1IndexMember,
+  type L1Member,
+  type L1Site,
+  type L1SiteStatus,
+  type L1SpDescription,
+  type L1SpStatus,
+  type L1Structure,
+  type L1UniprotDiff,
 } from "./types";
 
-/** Chosen 3D models for one member: tagged refolds linked to the member's current
- *  sites (primary picks first, passing before failing), followed by native models.
- *  Earlier/unlisted sweep refolds (site_id null or not among the member's current
- *  sites) are excluded so reviewers never see discarded candidate folds. */
+/** Chosen 3D models for one member: one best tagged refold per primary pick,
+ *  ordered strictly by pick number (`pick 1` = tab 1, `pick 2` = tab 2, …),
+ *  followed by native models. Duplicate refolds of the same pick, alternative-site
+ *  folds, and earlier/unlisted sweep refolds are excluded. */
 export function currentMemberModels(
   structures: readonly L1Structure[],
-  sites: readonly Pick<L1Site, "site_id" | "is_primary">[],
+  sites: readonly (Pick<L1Site, "site_id" | "is_primary"> & { rank?: number | null })[],
 ): L1Structure[] {
   const chosen = structures.filter((s) => s.is_chosen);
   const primaryIds = new Set(sites.filter((s) => s.is_primary !== false).map((s) => s.site_id));
-  const listedIds = new Set(sites.map((s) => s.site_id));
   const verdictRank = (s: L1Structure) => (s.refold_verdict === "pass" ? 0 : s.refold_verdict === "fail" ? 2 : 1);
-  const linked = chosen
-    .filter((s) => s.kind === "tagged" && s.site_id != null && listedIds.has(s.site_id))
-    .sort((a, b) => {
-      const pa = a.site_id != null && primaryIds.has(a.site_id) ? 0 : 1;
-      const pb = b.site_id != null && primaryIds.has(b.site_id) ? 0 : 1;
-      return pa - pb || verdictRank(a) - verdictRank(b);
-    });
+  const betterFold = (a: L1Structure, b: L1Structure) =>
+    verdictRank(a) - verdictRank(b) ||
+    (b.mean_plddt ?? -1) - (a.mean_plddt ?? -1) ||
+    a.structure_id.localeCompare(b.structure_id);
+
+  // Deduplicate to one best refold per primary pick so a kept + superseded fold for the
+  // same pick never show as separate tabs.
+  const bestByPick = new Map<string, L1Structure>();
+  for (const s of chosen) {
+    if (s.kind !== "tagged" || s.site_id == null || !primaryIds.has(s.site_id)) continue;
+    const prev = bestByPick.get(s.site_id);
+    if (!prev || betterFold(s, prev) < 0) bestByPick.set(s.site_id, s);
+  }
+  const linked = [...bestByPick.values()].sort(
+    (a, b) =>
+      sitePickIndex(a.site_id, sites) - sitePickIndex(b.site_id, sites) ||
+      betterFold(a, b),
+  );
   const native = chosen.filter((s) => s.kind !== "tagged");
   return [...linked, ...native];
 }
