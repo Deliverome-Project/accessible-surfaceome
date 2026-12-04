@@ -261,6 +261,13 @@ export interface CatalogRow {
    *  that detect this protein; set at build time from the study compendium,
    *  absent when none do. */
   sp_counted?: number;
+  /** Surface-vs-background preference verdict from the study compendium
+   *  (`enriched` >= +10, `carryover` <= -10, `unclear` in between); absent
+   *  when no quantitative background comparison is available. */
+  sp_pref?: "enriched" | "unclear" | "carryover";
+  /** Mean surface-vs-background percentile difference (rounded integer),
+   *  present whenever `sp_pref` is set. */
+  sp_pref_mean?: number;
 }
 
 export interface Catalog {

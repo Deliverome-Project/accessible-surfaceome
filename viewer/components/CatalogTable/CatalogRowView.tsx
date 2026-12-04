@@ -5,6 +5,7 @@ import type { CatalogRow } from "../../lib/surfaceome";
 import { prettyEnum } from "../../lib/enums";
 import { isQueuedDeepDive } from "../../lib/queued-deep-dives";
 import { effectiveEvidenceGrade } from "../../lib/catalog-presets";
+import { PREF_LABEL, STUDIES_PATH } from "../../lib/surface-proteomics";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { tooltips } from "../../lib/tooltips";
 import {
@@ -34,6 +35,22 @@ const DD_TONE_CLASS: Record<VitalTone, string> = {
   danger: styles.ddToneDanger,
   neutral: styles.ddToneNeutral,
 };
+
+function spChipClass(pref: CatalogRow["sp_pref"]): string {
+  if (pref === "enriched") return styles.spEnriched;
+  if (pref === "unclear") return styles.spUnclear;
+  if (pref === "carryover") return styles.spCarryover;
+  return styles.spNeutral;
+}
+
+function spChipTitle(row: CatalogRow): string {
+  const n = row.sp_counted ?? 0;
+  const base = `Detected in ${n} counted surface-proteomics dataset${n === 1 ? "" : "s"}`;
+  if (!row.sp_pref) return `${base} · no quantitative background comparison yet — click to see datasets`;
+  const mean = row.sp_pref_mean;
+  const delta = mean != null ? ` (${mean > 0 ? `+${mean}` : mean} percentile pts vs background)` : "";
+  return `${base} · ${PREF_LABEL[row.sp_pref]}${delta} — click to see datasets`;
+}
 
 function SortableHeader({
   label,
@@ -137,7 +154,27 @@ export function CatalogTableHeader({
         onClick={onSort}
         align="center"
         title="Counted surface-proteomics datasets that detected it (sort)"
-        info={`How many of the ${n_proteomics_datasets ?? "counted"} published intact-cell surface-proteomics datasets that pass our review detected this protein. Experimental surface evidence, independent of the five databases. Click a number to see the datasets.`}
+        info={
+          <>
+            How many of the {n_proteomics_datasets ?? "counted"} published intact-cell
+            surface-proteomics datasets that pass our review detected this protein. Experimental
+            surface evidence, independent of the five databases. Click a number to see the datasets.{" "}
+            <br />
+            <br />
+            Chip color shows surface-vs-background rank preference (not study count):{" "}
+            <span className={`${styles.spLegendDot} ${styles.spEnriched}`}>green</span>{" "}
+            surface-enriched (≥+10),{" "}
+            <span className={`${styles.spLegendDot} ${styles.spUnclear}`}>amber</span> no clear
+            difference,{" "}
+            <span className={`${styles.spLegendDot} ${styles.spCarryover}`}>red</span> intracellular
+            carryover pattern (≤−10),{" "}
+            <span className={`${styles.spLegendDot} ${styles.spNeutral}`}>grey</span> too few
+            quantitative datasets to compare.{" "}
+            <a href={STUDIES_PATH} className={styles.tooltipLink}>
+              Explore all surface-proteomics datasets →
+            </a>
+          </>
+        }
       />
       {CATALOG_MODELS.map((m) => (
         <SortableHeader
@@ -341,9 +378,10 @@ export function CatalogRowView({
       <div className={`${styles.cell} ${styles.proteomicsCell}`} role="cell">
         {row.sp_counted ? (
           <a
-            href={row.deep_dive ? `/${row.symbol}/#section-expression` : "/surface-proteomics/"}
-            className={styles.proteomicsLink}
-            aria-label={`Detected by ${row.sp_counted} counted surface-proteomics dataset${row.sp_counted === 1 ? "" : "s"}`}
+            href={row.deep_dive ? `/${row.symbol}/#section-expression` : STUDIES_PATH}
+            className={`${styles.proteomicsChip} ${spChipClass(row.sp_pref)}`}
+            title={spChipTitle(row)}
+            aria-label={spChipTitle(row)}
             onClick={(e) => e.stopPropagation()}
           >
             {row.sp_counted}
