@@ -26,7 +26,7 @@ export function cacheControl(ttl, { immutable = false } = {}) {
 
 export const CORS_HEADERS = {
   "Access-Control-Allow-Origin":  "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-L1-Review-Token, X-L1-Invite-Token",
   // Let cross-origin clients read the record-history / degraded headers the
   // API docs tell them to act on (browsers hide non-safelisted headers).
@@ -85,6 +85,19 @@ export function isMissingTable(e) {
   if (!/no such (table|column)/i.test(msg)) return false;
   if (/no such column/i.test(msg)) console.error("schema_rollout_missing_column", msg);
   return true;
+}
+
+// Plain-text response — same cache/CORS posture as `json` for static
+// agent-discovery files (/robots.txt, /llms.txt).
+export function plainText(content, { status = 200, contentType = "text/plain; charset=utf-8", ttl = CACHE_TTL_LONG } = {}) {
+  return new Response(content, {
+    status,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": cacheControl(ttl),
+      ...CORS_HEADERS,
+    },
+  });
 }
 
 // TSV response — same cache/CORS posture as `json` but text/tsv.

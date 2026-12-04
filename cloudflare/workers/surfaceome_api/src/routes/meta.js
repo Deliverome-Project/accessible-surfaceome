@@ -1,8 +1,80 @@
-// Health, gene list, self-describing /v1 index, and /v1/meta/sizes endpoints.
+// Health, gene list, agent-discovery (/robots.txt, /llms.txt), self-describing /v1 index, and /v1/meta/sizes endpoints.
 
-import { CACHE_TTL_SHORT, isMissingTable, json } from "../lib/http.js";
+import { CACHE_TTL_LONG, CACHE_TTL_SHORT, isMissingTable, json, plainText } from "../lib/http.js";
 import { cacheEpoch } from "../lib/cache.js";
 import { DEFAULT_EXPORT_RUN_ID, EXPORT_COLUMNS, GENOME_RUN_ID } from "./triage.js";
+
+// --- agent discovery -------------------------------------------------------
+
+const ROBOTS_TXT = `# Deliverome is an open-data nonprofit research project — this public read-only
+# API is intentionally open to crawlers, scripts, and AI agents (no auth, CORS
+# open to all origins, CC0 1.0 data). There are no Disallow lines anywhere in
+# this file. Rate limits apply per client IP (429 + Retry-After: 60 on burst);
+# please pace bulk reads and send an identifying User-Agent.
+#
+# Discovery:
+#   https://api.deliverome.org/llms.txt
+#   https://api.deliverome.org/surfaceome/v1
+#   https://surfaceome.deliverome.org/llms.txt
+#   https://surfaceome.deliverome.org/surfaceome-api.skill.md
+
+User-agent: *
+Allow: /
+
+# Explicit allow for major AI crawlers and search/research agents.
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+`;
+
+const LLMS_TXT = `# Deliverome Public API
+
+> Public, unauthenticated, CORS-open read-only HTTP API for The Deliverome
+> Project's open human surfaceome atlas (data CC0 1.0, code MIT).
+
+## Start here
+
+- [Surfaceome API index (JSON)](https://api.deliverome.org/surfaceome/v1): self-describing endpoint catalogue with live dataset versions, schema link, and conventions.
+- [Full agent guide (llms.txt)](https://surfaceome.deliverome.org/llms.txt): endpoint guide, record history, reproducibility replicates, caching, and rate limits.
+- [Downloadable agent skill](https://surfaceome.deliverome.org/surfaceome-api.skill.md): drop into an agent skills folder for full schema and vocabulary reference.
+- [Human API docs](https://surfaceome.deliverome.org/api/): endpoint reference with curl examples and live payload sizes.
+
+## Common endpoints
+
+- \`GET https://api.deliverome.org/surfaceome/v1/genes/{SYMBOL}\` — full \`SurfaceomeRecord\` JSON (case-insensitive symbol).
+- \`GET https://api.deliverome.org/surfaceome/v1/genes/{SYMBOL}/evidence\` — cited evidence ledger + paper metadata.
+- \`GET https://api.deliverome.org/surfaceome/v1/genes/{SYMBOL}.md\` — human/agent-readable Markdown brief with sequences and topology.
+- \`GET https://api.deliverome.org/surfaceome/v1/catalog\` — genome-wide 19,324-gene table (unpaginated; fetch once and filter locally).
+- \`GET https://api.deliverome.org/surfaceome/v1/health\` — liveness check.
+`;
+
+export function handleRobotsTxt() {
+  return plainText(ROBOTS_TXT, { ttl: CACHE_TTL_LONG });
+}
+
+export function handleLlmsTxt() {
+  return plainText(LLMS_TXT, { ttl: CACHE_TTL_LONG });
+}
 
 // --- handlers --------------------------------------------------------------
 

@@ -43,6 +43,7 @@ def _base(**over):
     """A record that passes Canonical; override fields per case."""
     f = {
         "surface_call_reason": "classical_surface_receptor",
+        "primary_compartment": "plasma_membrane",
         "evidence_grade": "direct_multi_method",
         "evidence_grade_summary": "direct_multi_method",
         "confidence": "high",
@@ -86,10 +87,77 @@ CASES = [
               surface_specificity="mixed"),
         ("likely", "induced"),
     ),
-    # weak A1 grade but supportive holistic summary → canonical (effective grade).
+    # weak A1 grade but supportive holistic summary (non-secreted) → canonical.
     (
         "weak evidence_grade but supportive summary → canonical",
-        _base(evidence_grade="weak", evidence_grade_summary="supportive_but_indirect"),
+        _base(
+            evidence_grade="weak",
+            evidence_grade_summary="supportive_but_indirect",
+            primary_compartment="plasma_membrane",
+        ),
+        ("canonical", None),
+    ),
+    # FN1-class: primarily secreted with only supportive_but_indirect → likely (NOT canonical).
+    (
+        "secreted primary_compartment + supportive_but_indirect → likely, not canonical",
+        _base(
+            evidence_grade="supportive_but_indirect",
+            evidence_grade_summary="supportive_but_indirect",
+            primary_compartment="secreted",
+            surface_call_reason="cell_state_induced",
+            surface_specificity="mixed",
+            state_dependence="high",
+            expression_level="high",
+            confidence="moderate",
+            surface_accessibility="moderate",
+        ),
+        ("likely", "induced"),
+    ),
+    # LY96/LPL-class: primarily secreted WITH direct evidence → still canonical.
+    (
+        "secreted primary_compartment + direct_multi_method → canonical",
+        _base(
+            evidence_grade="direct_multi_method",
+            evidence_grade_summary="direct_multi_method",
+            primary_compartment="secreted",
+            surface_call_reason="stable_surface_attachment",
+            surface_specificity="mixed",
+        ),
+        ("canonical", None),
+    ),
+    # HHIP/PAQR9-class: non-PM primary compartment (other / ER) + supportive_but_indirect → likely.
+    (
+        "other primary_compartment + supportive_but_indirect → likely, not canonical",
+        _base(
+            evidence_grade="supportive_but_indirect",
+            evidence_grade_summary="supportive_but_indirect",
+            primary_compartment="other",
+            surface_call_reason="extracellular_face_protein",
+            surface_specificity="mixed",
+        ),
+        ("likely", None),
+    ),
+    (
+        "ER primary_compartment + supportive_but_indirect → likely, not canonical",
+        _base(
+            evidence_grade="supportive_but_indirect",
+            evidence_grade_summary="supportive_but_indirect",
+            primary_compartment="ER",
+            surface_call_reason="cell_state_induced",
+            surface_specificity="mixed",
+            state_dependence="high",
+            expression_level="high",
+        ),
+        ("likely", "induced"),
+    ),
+    # BACE2-class: non-PM primary compartment WITH direct evidence → still canonical.
+    (
+        "other primary_compartment + direct_multi_method → canonical",
+        _base(
+            evidence_grade="direct_multi_method",
+            evidence_grade_summary="direct_multi_method",
+            primary_compartment="other",
+        ),
         ("canonical", None),
     ),
     # weak everywhere + structural reason → NOT canonical but IS likely (carve-out).
@@ -137,6 +205,8 @@ INVARIANTS = [
     ("canonical excludes lysosomal_exocytosis", "lysosomal_exocytosis"),
     ("state escape gates on expression_level", "expression_level"),
     ("evidence gate uses the holistic summary", "evidence_grade_summary"),
+    ("canonical requires direct evidence for non-PM primary_compartment", "primary_compartment"),
+    ("canonical checks plasma_membrane primary compartment", "plasma_membrane"),
     ("weak carve-out reason: classical_surface_receptor", "classical_surface_receptor"),
     ("weak carve-out reason: multipass_with_exposed_loops", "multipass_with_exposed_loops"),
     ("weak carve-out reason: gpi_anchored", "gpi_anchored"),
@@ -185,3 +255,55 @@ def test_python_no_longer_uses_low_endogenous_escape():
         "passes_canonical must gate on expression_level, not "
         "low_endogenous_expression (see PR #137 / mirror drift)"
     )
+
+
+def test_canonical_implied_filters_and_docstring_match_predicate() -> None:
+    """PRESET_IMPLIED_FILTERS.canonical and passesCanonical's docstring must
+    agree with the predicate's evidence_grade floor (supportive_but_indirect
+    included, not direct-only)."""
+    import re
+
+    presets_ts = (
+        REPO_ROOT / "viewer" / "lib" / "catalog-presets" / "presets.ts"
+    ).read_text(encoding="utf-8")
+    m = re.search(
+        r"canonical:\s*\{.*?evidence_grade:\s*new Set\(\[(.*?)\]\)",
+        presets_ts,
+        re.DOTALL,
+    )
+    assert m is not None, "could not locate PRESET_IMPLIED_FILTERS.canonical.evidence_grade"
+    grades = set(re.findall(r'"([^"]+)"', m.group(1)))
+    assert grades == {
+        "direct_multi_method",
+        "direct_single_method",
+        "supportive_but_indirect",
+    }, f"PRESET_IMPLIED_FILTERS.canonical.evidence_grade drifted: {sorted(grades)}"
+
+    ts = TS_SRC.read_text(encoding="utf-8")
+    doc_start = ts.index("Canonical = strictest tier.")
+    fn_start = ts.index("export function passesCanonical", doc_start)
+    docstring = ts[doc_start:fn_start]
+    assert "Canonical = strictest tier. Direct evidence" not in docstring, (
+        "passesCanonical docstring must not claim direct evidence is required"
+    )
+
+
+def test_filters_from_record_lifts_summary_grade_and_primary_compartment() -> None:
+    rec = {
+        "filters": _base(
+            evidence_grade="supportive_but_indirect",
+            surface_call_reason="cell_state_induced",
+            surface_specificity="mixed",
+            state_dependence="high",
+            expression_level="high",
+            confidence="moderate",
+            surface_accessibility="moderate",
+        ),
+        "executive_summary": {"evidence_grade_summary": "supportive_but_indirect"},
+        "biological_context": {
+            "subcellular_localization": {"primary_compartment": "secreted"}
+        },
+    }
+    lifted = cp.filters_from_record(rec)
+    assert lifted["primary_compartment"] == "secreted"
+    assert cp.deep_dive_tier(lifted) == ("likely", "induced")

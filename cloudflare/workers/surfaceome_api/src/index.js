@@ -40,7 +40,9 @@ import {
 import {
   handleGeneList,
   handleHealth,
+  handleLlmsTxt,
   handleMetaSizes,
+  handleRobotsTxt,
   handleV1Index,
 } from "./routes/meta.js";
 import {
@@ -85,16 +87,17 @@ async function routeRequest(request, env, ctx) {
         status: 204,
         headers: {
           ...CORS_HEADERS,
-          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+          "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
         },
       });
     }
     const url = new URL(request.url);
     // Strip the `/surfaceome` route prefix when present so the
     // same router handles both production
-    // (`api.deliverome.org/surfaceome/v1/...`) and the workers.dev
-    // fallback (`surfaceome-api.<sub>.workers.dev/v1/...`). Trailing
-    // slashes are normalized so `/v1/health/` and `/v1/health` both
+    // (`api.deliverome.org/surfaceome/v1/...`), subdomain-root
+    // discovery paths (`api.deliverome.org/robots.txt`, `/llms.txt`, `/`),
+    // and the workers.dev fallback (`surfaceome-api.<sub>.workers.dev/v1/...`).
+    // Trailing slashes are normalized so `/v1/health/` and `/v1/health` both
     // resolve.
     let path = url.pathname.replace(/\/+$/, "");
     if (path.startsWith("/surfaceome/")) {
@@ -103,12 +106,13 @@ async function routeRequest(request, env, ctx) {
       path = "";
     }
 
-    // Per-IP rate limiting on reads (GET), before any handler / D1 work so
+    const isHead = request.method === "HEAD";
+    // Per-IP rate limiting on reads (GET/HEAD), before any handler / D1 work so
     // an over-limit caller is rejected cheaply. POST (feedback submit) has
     // its own Turnstile + KV limiter downstream, so it's excluded here.
-    if (request.method === "GET") {
+    if (request.method === "GET" || isHead) {
       const limited = await checkRate(env, request, path);
-      if (limited) return limited;
+      if (limited) return isHead ? new Response(null, { status: limited.status, headers: limited.headers }) : limited;
     }
 
     // POST is allowed ONLY on feedback submit/moderate, usage events, and L1 review.
@@ -127,10 +131,25 @@ async function routeRequest(request, env, ctx) {
       if (path === "/v1/l1-review") return handleL1ReviewSubmit(request, env);
       return json({ error: "method_not_allowed" }, { status: 405, ttl: 0 });
     }
-    if (request.method !== "GET") {
+    if (request.method !== "GET" && !isHead) {
       return json({ error: "method_not_allowed" }, { status: 405, ttl: 0 });
     }
 
+    const readRequest = isHead
+      ? new Request(request.url, { method: "GET", headers: request.headers })
+      : request;
+    const response = await dispatchRead(readRequest, env, ctx, path, url);
+    if (!isHead) return response;
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+}
+
+async function dispatchRead(request, env, ctx, path, url) {
+    if (path === "/robots.txt") return handleRobotsTxt();
+    if (path === "/llms.txt") return handleLlmsTxt();
     if (path.startsWith("/v1/contact-sites/")) return handleContactSites(request, env, path);
     if (path === "/v1" || path === "") return handleV1Index(env);
     // Cacheable static / list endpoints — wrapped in withEdgeCache so the

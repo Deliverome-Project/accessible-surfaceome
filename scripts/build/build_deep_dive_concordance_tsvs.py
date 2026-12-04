@@ -31,7 +31,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from accessible_surfaceome.release.catalog_presets import deep_dive_tier
+from accessible_surfaceome.release.catalog_presets import (
+    deep_dive_tier,
+    filters_from_record,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "data/processed/deep_dive_concordance_v1"
@@ -125,7 +128,8 @@ def compare(published: dict, other: dict, *, comparison: str, run_id: str) -> li
     out = []
     for sym, (batch, pub) in published.items():
         rec = other[sym][1]
-        tp, to = deep_dive_tier(pub["filters"])[0], deep_dive_tier(rec["filters"])[0]
+        tp = deep_dive_tier(filters_from_record(pub))[0]
+        to = deep_dive_tier(filters_from_record(rec))[0]
         gene = pub["gene"]
         row: dict[str, Any] = {
             "hgnc_id": gene.get("hgnc_id"), "hgnc_symbol": sym,

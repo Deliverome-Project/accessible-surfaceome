@@ -9,6 +9,7 @@ import {
   INDUCTION_SUBS,
   PRESETS,
   deepDiveTier,
+  effectiveEvidenceGrade,
   isLowLiteratureSurface,
   type DeepDiveTier,
   type InductionSubKey,
@@ -130,7 +131,12 @@ export function filterCatalogRows(rows: CatalogRow[], input: CatalogFilterInput)
           if (!Array.isArray(vs) || !vs.some((v) => sel.has(v))) return false;
           continue;
         }
-        const v = ddf[f.key] as string | undefined;
+        // The Evidence grade chip filters on the synthesizer's holistic grade
+        // (`effectiveEvidenceGrade`), matching the table column, sort order,
+        // gene header, and Canonical/Likely predicates.
+        const v = (
+          f.key === "evidence_grade" ? effectiveEvidenceGrade(ddf) : ddf[f.key]
+        ) as string | undefined;
         if (v == null || !sel.has(v)) return false;
       }
       for (const f of DD_BOOL_FIELDS) {
