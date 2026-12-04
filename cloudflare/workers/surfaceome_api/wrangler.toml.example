@@ -42,7 +42,20 @@ database_id = "REPLACE_WITH_PUBLIC_D1_UUID"
 [observability]
 enabled = true
 
-# Public route: path-routed under api.deliverome.org/surfaceome/*.
+# Public route: cover the entire `api.deliverome.org/*` subdomain, not just
+# `api.deliverome.org/surfaceome/*`.
+#
+# WHY ROOT-WIDE (`api.deliverome.org/*`):
+# A narrower `/surfaceome/*` route lets root discovery paths — notably
+# `https://api.deliverome.org/robots.txt`, `/llms.txt`, `/`, and `/surfaceome`
+# (without a trailing slash) — fall through to the origin behind the wildcard
+# DNS record, returning Cloudflare HTTP 526. Per RFC 9309 §2.3.1.4, compliant
+# bots and AI agents MUST treat a 5xx response to `/robots.txt` as full
+# temporary disallow (`Disallow: /`), blocking them from calling the public
+# API. Routing `api.deliverome.org/*` to this Worker lets it answer
+# `/robots.txt`, `/llms.txt`, `/`, and `/surfaceome` with clean 200 responses
+# while still serving every `/surfaceome/v1/...` endpoint.
+#
 # `zone_name` is the *parent* Cloudflare zone (`deliverome.org`),
 # NOT the route hostname — there is no separate Cloudflare zone for
 # `api.deliverome.org`; it's a subdomain managed under the
@@ -56,13 +69,13 @@ enabled = true
 # permission to access the zone ...", either grant that scope on
 # the token or add the route once in the dashboard:
 #   Workers & Pages → surfaceome-api → Settings → Triggers →
-#   Routes → Add → "api.deliverome.org/surfaceome/*".
+#   Routes → Add → "api.deliverome.org/*".
 #
 # `[[routes]]` (array-of-tables) rather than `routes = [...]` so
 # linters that reflow inline arrays don't accidentally nest the key
 # under a preceding `[section]` header.
 [[routes]]
-pattern = "api.deliverome.org/surfaceome/*"
+pattern = "api.deliverome.org/*"
 zone_name = "deliverome.org"
 
 # --- Per-IP rate limiting (Workers native Rate Limiting binding) ---

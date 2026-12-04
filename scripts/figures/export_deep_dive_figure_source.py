@@ -87,13 +87,15 @@ _FIELDS: list[tuple[str, str]] = [
     ("llm_family", "$.filters.llm_family"),
     ("evidence_grade", "$.filters.evidence_grade"),
     # The canonical rule (mirror of viewer/lib/catalog-presets.ts) gates on the
-    # HOLISTIC evidence_grade_summary (effective_evidence_grade), and its
+    # HOLISTIC evidence_grade_summary (effective_evidence_grade), requires
+    # direct evidence when primary_compartment != 'plasma_membrane', and its
     # state-dependence escape reads expression_level (NOT low_endogenous_expression
-    # — that was the pre-#137 rule). Both must ship or the figure pipeline falls
-    # back to the A1 grade / loses the escape and under-counts canonical.
+    # — that was the pre-#137 rule). All three must ship or the figure pipeline
+    # falls back / under- or over-counts canonical.
     ("expression_level", "$.filters.expression_level"),
     ("low_endogenous_expression", "$.filters.low_endogenous_expression"),
     ("evidence_grade_summary", "$.executive_summary.evidence_grade_summary"),
+    ("primary_compartment", "$.biological_context.subcellular_localization.primary_compartment"),
     ("evidence_density", "$.filters.evidence_density"),
     ("n_papers_selected", "$.filters.n_papers_selected"),
     ("n_papers_found", "$.filters.n_papers_found"),

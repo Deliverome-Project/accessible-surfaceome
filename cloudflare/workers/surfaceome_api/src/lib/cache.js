@@ -4,7 +4,7 @@ import { CACHE_TTL_LONG, CORS_HEADERS, DEGRADED_HEADER, cacheControl, json } fro
 import { isArchiveBypass, timingSafeEqualStr } from "./crypto.js";
 
 export async function checkRate(env, request, path) {
-  if (path === "/v1/health") return null;
+  if (path === "/v1/health" || path === "/robots.txt" || path === "/llms.txt") return null;
   // Trusted-build bypass: the Cloudflare Pages build pre-fetches ~5k per-gene
   // records from ONE egress IP and would otherwise trip the per-IP limiter
   // (~10 min of forced pacing). A request carrying the shared

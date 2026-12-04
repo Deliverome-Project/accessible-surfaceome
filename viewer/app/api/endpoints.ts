@@ -7,7 +7,8 @@ export const PRESET_PSEUDOCODE: Record<string, string> = {
   // grade = evidence_grade_summary ?? evidence_grade  (synthesizer's holistic
   // grade preferred over the deterministic A1-only grade; see effectiveEvidenceGrade)
   canonical: `surface_call_reason ∉ {tissue_restricted_surface, lysosomal_exocytosis}
-AND grade ∈ {direct_multi_method, direct_single_method, supportive_but_indirect}
+AND (grade ∈ {direct_multi_method, direct_single_method}
+     OR (grade == supportive_but_indirect AND primary_compartment == plasma_membrane))
 AND confidence ∈ {high, moderate}
 AND surface_specificity ∈ {surface_dominant, mixed}
 AND (state_dependence ∈ {low, moderate, unclear}

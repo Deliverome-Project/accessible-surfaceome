@@ -35,6 +35,7 @@ def _dd_v(r: pd.Series, k: str):
 _DD_FILTER_FIELDS = (
     "evidence_grade",
     "evidence_grade_summary",
+    "primary_compartment",
     "confidence",
     "surface_specificity",
     "state_dependence",

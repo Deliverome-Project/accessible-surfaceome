@@ -90,7 +90,12 @@ export function GeneHeader({
         catalogRow.db.uniprot === 1,
       ));
 
-  const { tier, facet } = deepDiveTier(rec.filters as unknown as DeepDiveFilters);
+  const { tier, facet } = deepDiveTier({
+    ...(rec.filters as unknown as DeepDiveFilters),
+    evidence_grade_summary: exec.evidence_grade_summary,
+    primary_compartment:
+      rec.biological_context?.subcellular_localization?.primary_compartment,
+  });
   const struct = rec.deterministic_features.structure;
   const accessTone = accessibilityTone(exec.surface_accessibility);
 
@@ -165,8 +170,8 @@ export function GeneHeader({
                 Which shortlist this gene lands in.{" "}
                 <strong>Canonical</strong> — the high-confidence surface tier
                 (confident overall call, surface-dominant / mixed, accessible,
-                at least
-                supportive-but-indirect evidence). <strong>Likely</strong> —
+                direct evidence or supportive-but-indirect when primary
+                compartment is plasma membrane). <strong>Likely</strong> —
                 surface on broader evidence. <strong>Low&nbsp;/ Uncertain /
                 Not&nbsp;surface</strong> — below-shortlist leans on thin or
                 conflicting evidence. A sub-facet marks cell-state-induced or

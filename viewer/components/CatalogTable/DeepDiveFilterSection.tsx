@@ -127,7 +127,10 @@ export function DeepDiveFilterSection({
 
   function renderDdBoolRow(field: DdBoolSpec) {
     const mode = ddBoolFilters[field.key];
-    const triStates: { k: DdBoolFilter; label: string }[] = [{ k: "yes", label: "yes" }];
+    const triStates: { k: DdBoolFilter; label: string }[] = [
+      { k: "yes", label: "yes" },
+      { k: "no", label: "no" },
+    ];
     return (
       <div
         key={`dd-bool-${field.key}`}

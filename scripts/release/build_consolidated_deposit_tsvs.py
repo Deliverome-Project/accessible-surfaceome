@@ -291,12 +291,16 @@ def build_deep_dive_presets(genome_path: Path) -> Path:
             cells = line.rstrip("\n").split("\t")
             hgnc_by_symbol.setdefault(cells[sym_i], cells[hgnc_i])
 
-    # Fields surfaced for auditability — same ones the predicates read.
+    # Fields surfaced for auditability — same ones the predicates read so
+    # every preset and tier can be re-derived locally from this TSV alone.
     AUDIT_FIELDS = (
         "induction_trigger",
         "surface_call_reason",
         "state_dependence",
+        "expression_level",
+        "primary_compartment",
         "evidence_grade",
+        "evidence_grade_summary",
         "surface_specificity",
         "ecd_accessibility_class",
         "confidence",

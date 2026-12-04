@@ -64,6 +64,26 @@ def effective_evidence_grade(f: dict[str, Any]) -> Any:
     return summary if summary is not None else f.get("evidence_grade")
 
 
+def filters_from_record(rec: dict[str, Any]) -> dict[str, Any]:
+    """Build the preset-predicate input dict from a full ``SurfaceomeRecord``.
+
+    Merges ``rec["filters"]`` with the two out-of-block fields that the
+    predicates read — ``executive_summary.evidence_grade_summary`` and
+    ``biological_context.subcellular_localization.primary_compartment`` —
+    mirroring the Worker's ``attachDeepDiveClassification`` and the viewer's
+    ``pickDeepDiveFilters``.
+    """
+    out: dict[str, Any] = dict(rec.get("filters") or {})
+    es = rec.get("executive_summary") or {}
+    if isinstance(es, dict) and es.get("evidence_grade_summary") is not None:
+        out["evidence_grade_summary"] = es["evidence_grade_summary"]
+    bc = rec.get("biological_context") or {}
+    sl = bc.get("subcellular_localization") if isinstance(bc, dict) else None
+    if isinstance(sl, dict) and sl.get("primary_compartment") is not None:
+        out["primary_compartment"] = sl["primary_compartment"]
+    return out
+
+
 def passes_canonical(f: dict[str, Any]) -> bool:
     """Strictest tier — the high-confidence BROAD surface shortlist.
 
@@ -75,9 +95,14 @@ def passes_canonical(f: dict[str, Any]) -> bool:
        induced facets still overlay Canonical; only these two reasons are hard
        exclusions here.)
     2. Evidence FLOOR: ``effective_evidence_grade`` (the holistic
-       ``evidence_grade_summary``, falling back to A1 ``evidence_grade``) is at
-       least ``supportive_but_indirect`` — ``weak`` and ``conflicting`` are
-       held out.
+       ``evidence_grade_summary``, falling back to A1 ``evidence_grade``) is
+       ``direct_multi_method`` or ``direct_single_method``, OR
+       ``supportive_but_indirect`` when
+       ``primary_compartment == 'plasma_membrane'``. Proteins whose primary
+       compartment is not the plasma membrane (e.g. ``secreted`` / ``ER`` /
+       ``other``: FN1, PCSK9, COL6A3, C3, HHIP) require direct surface
+       evidence for Canonical; ``weak`` and ``conflicting`` are always held
+       out.
     3. ``confidence in {high, moderate}`` — the real quality bar above the
        floor (the A1-only grade under-calls A2-context-driven calls).
     4. ``surface_specificity in {surface_dominant, mixed}``.
@@ -94,13 +119,15 @@ def passes_canonical(f: dict[str, Any]) -> bool:
     therapeutic). Canonical certifies *is* it surface; *when* / *where* are the
     state_dependence + breadth facets."""
     g = effective_evidence_grade(f)
+    grade_ok = g in ("direct_multi_method", "direct_single_method") or (
+        g == "supportive_but_indirect"
+        and f.get("primary_compartment") in (None, "plasma_membrane")
+    )
     return (
         f.get("surface_call_reason") not in (
             "tissue_restricted_surface", "lysosomal_exocytosis"
         )
-        and g in (
-            "direct_multi_method", "direct_single_method", "supportive_but_indirect"
-        )
+        and grade_ok
         and f.get("confidence") in ("high", "moderate")
         and f.get("surface_specificity") in ("surface_dominant", "mixed")
         and (

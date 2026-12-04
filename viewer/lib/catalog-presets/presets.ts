@@ -33,20 +33,28 @@ export const DEEP_DIVE_ONLY_NOTE =
  *  are already in play before they refine. Keyed by the enum field
  *  key on `DeepDiveFilters`; the value is the set of allowed values.
  *
- *  Conditional rules (Likely's `ecd=none + positive reason` bypass)
- *  surface as the dominant set only — the bypass is documented in
- *  the preset description rather than visualized as an implied chip.
- *  Trying to encode it visually would require an OR-pill, which
- *  would clutter the row for marginal payoff. */
+ *  Conditional rules (Canonical's `state_dependence=high` escape when
+ *  `expression_level ∈ {moderate, high}` and Likely's `weak` +
+ *  `STRUCTURAL_SURFACE_REASONS` carve-out) surface as the dominant set
+ *  only — the bypass is documented in the preset description rather
+ *  than visualized as an implied chip. Trying to encode it visually
+ *  would require an OR-pill, which would clutter the row for marginal
+ *  payoff. */
 export const PRESET_IMPLIED_FILTERS: Record<
   PresetKey,
   Partial<Record<string, ReadonlySet<string>>>
 > = {
   all: {},
   canonical: {
-    evidence_grade: new Set(["direct_multi_method", "direct_single_method"]),
+    evidence_grade: new Set([
+      "direct_multi_method",
+      "direct_single_method",
+      "supportive_but_indirect",
+    ]),
     confidence: new Set(["high", "moderate"]),
     surface_specificity: new Set(["surface_dominant", "mixed"]),
+    // Dominant set only — `state_dependence=high` also passes when
+    // `expression_level ∈ {moderate, high}` (see `passesCanonical`).
     state_dependence: new Set(["low", "moderate", "unclear"]),
     surface_accessibility: new Set(["high", "moderate"]),
     evidence_density: new Set(["high", "moderate"]),
@@ -133,8 +141,9 @@ export const PRESET_METADATA: readonly PresetMetadata[] = [
     description:
       "The high-confidence surface shortlist: a confident " +
       "overall call — surface-dominant or mixed, accessible, dense evidence " +
-      "(at least supportive-but-indirect; weak and conflicting excluded). Full " +
-      "gate on the API page.",
+      "(direct evidence, or supportive-but-indirect when primary compartment " +
+      "is plasma membrane; weak and conflicting excluded). Full gate on the " +
+      "API page.",
   },
   {
     key: "likely",
@@ -163,8 +172,8 @@ export const PRESET_METADATA: readonly PresetMetadata[] = [
     label: "Cell-type restricted",
     description:
       "Subset of Likely with constitutive surface in specific cell types " +
-      "only (KLK2 in prostate, etc.). Different cell types — not same cell " +
-      "across states.",
+      "only (ACP3 in prostate, AMHR2 in gonads, etc.). Different cell types — " +
+      "not same cell across states.",
   },
 ];
 

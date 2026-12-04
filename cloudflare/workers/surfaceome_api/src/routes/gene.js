@@ -184,13 +184,17 @@ export async function handleGene(env, symbol) {
   // Store the shared deep-dive classification on the record so the gene page
   // AND the Zenodo deposit tarball (raw /v1/genes responses) carry the same
   // tier the catalog computes — one authoritative label, no client re-derive.
-  // evidence_grade_summary lives in executive_summary, not filters; merge it
-  // in so the shared effectiveEvidenceGrade sees the holistic grade.
+  // evidence_grade_summary (in executive_summary) and primary_compartment (in
+  // biological_context.subcellular_localization) live outside filters; merge
+  // both in so effectiveEvidenceGrade and passesCanonical see the exact same
+  // fields as /v1/catalog.
   if (record?.filters) {
     attachDeepDiveClassification(record, {
       ...record.filters,
       evidence_grade_summary:
         record?.executive_summary?.evidence_grade_summary ?? null,
+      primary_compartment:
+        record?.biological_context?.subcellular_localization?.primary_compartment ?? null,
     });
   }
   // Evidence-ledger split (serve-layer only — the D1 record_json is
@@ -385,17 +389,44 @@ export async function handleGeneMarkdown(env, symbol) {
   // The binding is optional (absent in a local `wrangler dev` without R2 or
   // an older config) — degrade to 404 rather than throwing on `.get`.
   if (!env.GENE_MD) return notFound("markdown_unavailable");
-  // R2 keys are case-sensitive and the generator writes the exact stored
-  // HGNC symbol (a minority are mixed-case, e.g. C11orf24). The viewer links
-  // with the canonical `hgnc_symbol`, so an exact-case key is correct for the
-  // real caller; a hand-typed wrong-case URL 404s (acceptable for a download).
-  const obj = await env.GENE_MD.get(`${symbol}.md`);
+  // R2 keys are case-sensitive and stored under the exact HGNC symbol (most
+  // are uppercase, e.g. `FN1.md`; a minority are mixed-case, e.g. `C11orf24.md`).
+  // Try the requested casing first (zero overhead on canonical callers), then
+  // uppercase (handles `fn1.md` without a D1 read), and finally resolve the
+  // canonical casing from D1 (handles `c11orf24.md` / `C11ORF24.md`).
+  let resolvedSymbol = symbol;
+  let obj = await env.GENE_MD.get(`${resolvedSymbol}.md`);
+  if (!obj) {
+    const upper = symbol.toUpperCase();
+    if (upper !== resolvedSymbol) {
+      obj = await env.GENE_MD.get(`${upper}.md`);
+      if (obj) resolvedSymbol = upper;
+    }
+  }
+  if (!obj && env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT gene_symbol FROM surface_annotation WHERE gene_symbol = ? COLLATE NOCASE LIMIT 1"
+      )
+        .bind(symbol)
+        .first();
+      const canonical = row?.gene_symbol;
+      if (canonical && canonical !== symbol && canonical !== symbol.toUpperCase()) {
+        obj = await env.GENE_MD.get(`${canonical}.md`);
+        if (obj) resolvedSymbol = canonical;
+      }
+    } catch (e) {
+      if (!isMissingTable(e)) {
+        console.warn("markdown_symbol_lookup_failed", symbol, e?.message);
+      }
+    }
+  }
   if (!obj) return notFound("markdown_not_found");
   return new Response(obj.body, {
     status: 200,
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Content-Disposition": `inline; filename="${symbol}.md"`,
+      "Content-Disposition": `inline; filename="${resolvedSymbol}.md"`,
       "Cache-Control": cacheControl(CACHE_TTL_SHORT),
       ...CORS_HEADERS,
     },

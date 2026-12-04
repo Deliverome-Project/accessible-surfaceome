@@ -1,0 +1,54 @@
+name: API agent discovery audit
+
+# Daily + post-deploy check that the live Surfaceome API Worker and viewer stay
+# agent-friendly:
+#   - `api.deliverome.org/robots.txt`, `/llms.txt`, `/`, and `/surfaceome`
+#     return 200 (never 526/5xx/404 from a narrowed Worker route — RFC 9309
+#     treats a 5xx on /robots.txt as full Disallow)
+#   - `HEAD` succeeds on read endpoints (no 405 Method Not Allowed)
+#   - lowercase `/v1/genes/{symbol}.md` resolves cleanly
+#   - `surfaceome.deliverome.org/robots.txt`, `/llms.txt`,
+#     `/surfaceome-api.skill.md`, and `/sitemap.xml` stay reachable
+#   - when CLOUDFLARE_API_TOKEN + CLOUDFLARE_ZONE_ID are configured, the live
+#     Cloudflare zone route `api.deliverome.org/*` -> `surfaceome-api` is
+#     verified directly via the Cloudflare API.
+#
+# Uses `--allow-cf-challenge` so a Cloudflare Free-plan Bot Fight Mode 403 on
+# GitHub Actions Azure IPs is reported as SKIP rather than a false failure,
+# while any 5xx (including 526), 404, 405, or workers.dev regression fails hard.
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "15 11 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/workers/surfaceome_api/**"
+      - "scripts/probes/api_agent_audit.py"
+      - ".github/workflows/api-agent-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-agent-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14"
+      - name: Install httpx
+        run: pip install httpx==0.28.1
+      - name: Audit live API & site agent discovery
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: python scripts/probes/api_agent_audit.py --allow-cf-challenge

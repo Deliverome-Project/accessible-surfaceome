@@ -69,10 +69,15 @@ const STRUCTURAL_SURFACE_REASONS = new Set([
 ]);
 
 /**
- * Canonical = strictest tier. Direct evidence, high or moderate
- * confidence, surface-dominant or mixed (not mostly intracellular),
- * low / moderate / unclear state-dependence. The reader's "default
- * shortlist of high-confidence surface targets."
+ * Canonical = strictest tier. Direct surface evidence (`direct_multi_method`
+ * or `direct_single_method`), OR `supportive_but_indirect` when
+ * `primary_compartment === "plasma_membrane"` (non-PM primary compartments —
+ * e.g. `secreted`, `ER`, `other` — require direct evidence; `weak` and
+ * `conflicting` are always excluded), high or moderate confidence,
+ * surface-dominant or mixed (not mostly intracellular), and low /
+ * moderate / unclear state-dependence (or high state-dependence with at
+ * least moderate expression). The reader's "default shortlist of
+ * high-confidence surface targets."
  *
  * Drops the ECD filter that earlier versions imposed — the small-vs-
  * large-ECD distinction is an antibody-design refinement, not a
@@ -83,14 +88,17 @@ const STRUCTURAL_SURFACE_REASONS = new Set([
  * synthesizer's contract is "unclear ≠ excluded"; the value lands
  * when the deep-dive can't confidently call low vs high.
  *
- * Evidence gate is two-part. (1) A grade FLOOR: `evidence_grade` must be
- * at least `supportive_but_indirect`; `weak` and `conflicting` are held
- * out of Canonical. A `weak`-graded gene is either genuinely non-surface
- * or has under-covered / mis-credited evidence — neither belongs on the
- * high-confidence shortlist, and when a `weak` gene is truly surface the
- * remedy is to fix its evidence (re-annotate / methods-builder), which
- * lifts it to `supportive`+ and re-admits it. (2) Above that floor the
- * real quality bar is the synthesizer's overall `confidence` ruling
+ * Evidence gate is two-part. (1) A grade FLOOR: `effectiveEvidenceGrade`
+ * must be `direct_multi_method` or `direct_single_method`, OR
+ * `supportive_but_indirect` when `primary_compartment === "plasma_membrane"`;
+ * `weak` and `conflicting` are held out of Canonical. Proteins whose primary
+ * compartment is NOT the plasma membrane (`secreted`, `ER`, `other`, etc. —
+ * e.g. FN1, PCSK9, COL6A3, C3, HHIP) must clear `direct_*` to reach
+ * Canonical; indirect/context-only evidence routes them to Likely instead,
+ * while preserving textbook plasma-membrane receptors (TGFBR1, TLR1, EFNA5)
+ * whose 20-paper sample lacks a fresh live-cell assay and keeping
+ * direct-evidence non-PM proteins (LY96, LPL, GLIPR1, BACE2). (2) Above that
+ * floor the real quality bar is the synthesizer's overall `confidence` ruling
  * (`high` / `moderate`), NOT the deterministic A1-only `evidence_grade` —
  * that grade scores an empty A1 (direct-method) ledger low even when the
  * surface call rests on rich A2 (biological-context) evidence, so
@@ -120,6 +128,13 @@ const STRUCTURAL_SURFACE_REASONS = new Set([
  * never drops a low/moderate one.
  */
 export function passesCanonical(f: DeepDiveFilters): boolean {
+  const g = effectiveEvidenceGrade(f);
+  const gradeOk =
+    g === "direct_multi_method" ||
+    g === "direct_single_method" ||
+    (g === "supportive_but_indirect" &&
+      (f.primary_compartment == null ||
+        f.primary_compartment === "plasma_membrane"));
   return (
     // Canonical = classical BROAD surface proteins. Tissue-restricted AND
     // lysosomal-exocytosis are non-classical surfacing → routed to Likely +
@@ -128,14 +143,11 @@ export function passesCanonical(f: DeepDiveFilters): boolean {
     // exclusions here.)
     f.surface_call_reason !== "tissue_restricted_surface" &&
     f.surface_call_reason !== "lysosomal_exocytosis" &&
-    // Evidence FLOOR: at least `supportive_but_indirect` — `weak` and
-    // `conflicting` are held out (see docstring). Gates on the SYNTHESIZER's
-    // holistic grade (`effectiveEvidenceGrade`), not the deterministic
-    // A1-only `evidence_grade` which under-calls genes whose surface call
-    // rests on rich A2 context.
-    (effectiveEvidenceGrade(f) === "direct_multi_method" ||
-      effectiveEvidenceGrade(f) === "direct_single_method" ||
-      effectiveEvidenceGrade(f) === "supportive_but_indirect") &&
+    // Evidence FLOOR: direct_* always passes; `supportive_but_indirect` passes
+    // only when `primary_compartment === "plasma_membrane"` (non-PM proteins
+    // like FN1/PCSK9/C3/HHIP route to Likely without direct evidence). `weak`
+    // and `conflicting` are always held out.
+    gradeOk &&
     (f.confidence === "high" || f.confidence === "moderate") &&
     (f.surface_specificity === "surface_dominant" ||
       f.surface_specificity === "mixed") &&
