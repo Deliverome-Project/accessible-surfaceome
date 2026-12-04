@@ -23,6 +23,7 @@ Run:
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -355,14 +356,19 @@ def _surface_methods_sql() -> str:
 
 def main() -> int:
     load_env()
+    # Public D1 enforces a 10-second rolling resource window; pacing between
+    # cohort-wide scans avoids tripping HTTP 429 (code 7429) on the live DB.
     with D1Client(D1Config.from_env_public()) as d1:
         rows = d1.query(_select_sql(), [])
+        time.sleep(11)
         triage_rows = d1.query(_triage_sql(), [_TRIAGE_RUN_ID])
         n_rescued = _apply_triage_rescues(d1, triage_rows)
+        time.sleep(11)
         bench_sonnet_rows = d1.query(
             _bench_sonnet_sql(),
             [_MAINBENCH_RUN, _MAINBENCH_MODEL, _MAINBENCH_VARIANT],
         )
+        time.sleep(11)
         surface_method_rows = d1.query(_surface_methods_sql(), [])
     df = pd.DataFrame(rows)
     OUT.parent.mkdir(parents=True, exist_ok=True)

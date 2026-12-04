@@ -4,9 +4,19 @@ from __future__ import annotations
 
 import html
 import subprocess
+import sys
+from pathlib import Path
 
 from accessible_surfaceome.cloud.record_history.zenodo import VERSIONED_FILE_PREFIXES
 from accessible_surfaceome.release import figure_source_data as fsd
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from _release_notes import (  # noqa: E402  # ty: ignore[import-not-found]
+    release_notes_markdown,
+    release_notes_summary,
+)
 
 # Built by build_consolidated_deposit_tsvs.py, in README order.
 GENOME_TSV = "triage-runs-genome-with-reasoning.tsv"
@@ -165,6 +175,12 @@ def _build_readme(version: str) -> str:
     dd = deep_dive_tarball_name(version)
     n_word = _n_data_files_word(version)
     figure_section = _figure_source_section(version)
+    notes_md = release_notes_markdown(version)
+    notes_block = (
+        f"\n## What changed in release {version}\n\n{notes_md}\n"
+        if notes_md
+        else ""
+    )
     return f"""# The accessible human surfaceome — data release {version}
 
 Data outputs from the **accessible-surfaceome** project, which reconciles which
@@ -196,7 +212,7 @@ Each is a flat TSV or a gzipped tarball of JSON / Markdown / TSV, readable with
 any TSV reader (pandas, R) or `tar xzf` — no project code needed. Files 1–5 are
 also reproducible from the project's public read-only API (recipes at the end);
 file 6 is built from the project repository at this release's commit.
-
+{notes_block}
 ---
 
 ## 1. `{GENOME_TSV}` — genome-wide first-pass triage
@@ -455,6 +471,13 @@ def _description_html(version: str) -> str:
     dd = html.escape(deep_dive_tarball_name(version))
     n_word = _n_data_files_word(version).lower()
     fs = fsd.summary(version)
+    notes_summary = release_notes_summary(version)
+    notes_html = (
+        f"<b>What changed in {html.escape(version)}</b> — "
+        f"{html.escape(notes_summary)}<br><br>"
+        if notes_summary
+        else ""
+    )
     return (
         f"Data release {version} of the accessible-surfaceome project: "
         "benchmark, triage, and deep-dive data outputs, and the source data of "
@@ -463,6 +486,7 @@ def _description_html(version: str) -> str:
         f"pins these files. This version ships {n_word} data files plus an "
         "in-deposit README documenting every file and column and how to "
         "rebuild each.<br><br>"
+        f"{notes_html}"
         f"<b>{GENOME_TSV}</b> — 33,728-row "
         "long-format TSV, with each call's verdict, reason, confidence and "
         "free-text reasoning, consolidating the genome-wide Sonnet+NCBI sweep "

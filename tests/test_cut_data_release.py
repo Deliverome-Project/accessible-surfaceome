@@ -581,3 +581,43 @@ def test_max_genes_per_second_cli_flag_is_threaded_through_to_sweep(
         _mod.main()
 
     assert sweep_calls[0]["max_genes_per_second"] == 5.0
+
+
+def test_release_notes_default_and_cli_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Default notes pull from _release_notes.py; --notes overrides explicitly."""
+    captured: list[str | None] = []
+    for extra_argv in ([], ["--notes", "custom release note"]):
+        d1 = _FakeD1(release_rows=[])
+        _patch_common(monkeypatch, d1=d1, sweep_result=Counter({"unchanged": 1}))
+        monkeypatch.setattr(_mod.rel, "latest_members", lambda _d1: [("EGFR", 1)])
+        monkeypatch.setattr(
+            _mod.rel,
+            "create_release",
+            lambda _d1, **kw: captured.append(kw["notes"]),
+        )
+        monkeypatch.setattr(
+            _mod.rel,
+            "export_release",
+            lambda _d1, v, out_dir, **_kw: out_dir / f"deep_dives_{v}.tar.gz",
+        )
+        monkeypatch.delenv("ZENODO_TOKEN", raising=False)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "cut_data_release.py",
+                "--version",
+                _REAL_PYPROJECT_VERSION,
+                "--execute",
+                "--out-dir",
+                str(tmp_path),
+                *extra_argv,
+            ],
+        )
+        _mod.main()
+
+    assert captured[0] == _mod.release_notes_summary(_REAL_PYPROJECT_VERSION)
+    assert captured[0] is not None and "38 genes" in captured[0]
+    assert captured[1] == "custom release note"

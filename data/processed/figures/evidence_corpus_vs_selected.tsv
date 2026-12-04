@@ -96,12 +96,12 @@ ADAMTS10	Q9H324	257	13	direct_single_method	likely
 ADAMTS12	P58397	222	12	weak	low
 ADAMTS14	Q8WXS8	208	12	weak	no
 ADAMTS15	Q8TE58	236	9	weak	no
-ADAMTS16	Q8TE57	194	9	supportive_but_indirect	canonical
+ADAMTS16	Q8TE57	194	9	supportive_but_indirect	likely
 ADAMTS17	Q8TE56	217	8	weak	low
 ADAMTS18	Q8TE60	225	14	weak	no
 ADAMTS19	Q8TE59	172	6	weak	no
 ADAMTS3	O15072	258	11	weak	no
-ADAMTS5	Q9UNA0	320	14	weak	canonical
+ADAMTS5	Q9UNA0	320	14	weak	likely
 ADAMTS6	Q9UKP5	212	8	weak	no
 ADAMTS7	Q9UKP4	197	15	weak	no
 ADAMTS8	Q9UP79	213	10	weak	low
@@ -247,7 +247,7 @@ ANO6	Q4KMQ2	263	37	direct_multi_method	canonical
 ANO7	Q6IWH7	210	16	direct_multi_method	likely
 ANO8	Q9HCE9	144	9	conflicting	low
 ANO9	A1A5B4	174	13	conflicting	low
-ANOS1	P23352	268	5	supportive_but_indirect	canonical
+ANOS1	P23352	268	5	supportive_but_indirect	likely
 ANPEP	P15144	285	29	direct_multi_method	canonical
 ANTXR1	Q9H6X2	304	27	direct_multi_method	canonical
 ANTXR2	P58335	304	20	direct_multi_method	canonical
@@ -282,7 +282,7 @@ APMAP	Q9HDC9	192	17	direct_multi_method	likely
 APOBR	Q0VD83	301	1	weak	low
 APOD	P05090	292	14	direct_single_method	likely
 APOE	P02649	306	25	supportive_but_indirect	low
-APOH	P02749	344	5	supportive_but_indirect	canonical
+APOH	P02749	344	5	supportive_but_indirect	likely
 APOL1	O14791	234	19	direct_multi_method	canonical
 APOL6	Q9BWW8	173	10	weak	no
 APOLD1	Q96LR9	291	2	weak	low
@@ -425,7 +425,7 @@ BEST1	O76090	375	8	direct_single_method	likely
 BEST2	Q8NFU1	149	18	direct_multi_method	likely
 BEST3	Q8N1M1	146	12	direct_multi_method	likely
 BEST4	Q8NFU0	171	19	direct_multi_method	likely
-BGN	P21810	229	18	supportive_but_indirect	canonical
+BGN	P21810	229	18	supportive_but_indirect	likely
 BIN2	Q9UBW5	241	4	weak	no
 BLCAP	P62952	252	1	weak	no
 BLTP1	Q2LD37	219	4	weak	no
@@ -515,7 +515,7 @@ C2CD4B	A6NLJ0	153	2	weak	no
 C2CD5	Q86YS7	117	5	weak	no
 C2orf74	A8MZ97	73	2	weak	no
 C2orf92	A0A1B0GVN3	135	0	weak	low
-C3	P01024	320	24	direct_multi_method	canonical
+C3	P01024	320	24	direct_multi_method	likely
 C3AR1	Q16581	257	49	direct_multi_method	canonical
 C3orf18	Q9UK00	254	1	supportive_but_indirect	likely
 C3orf52	Q5BVD1	98	2	supportive_but_indirect	likely
@@ -1022,7 +1022,7 @@ COL25A1	Q9BXS0	298	10	supportive_but_indirect	likely
 COL26A1	Q96A83	245	3	weak	no
 COL5A3	P25940	242	5	weak	no
 COL6A2	P12110	288	18	weak	low
-COL6A3	P12111	298	12	weak	canonical
+COL6A3	P12111	298	12	weak	likely
 COL6A5	A8TX70	215	7	weak	no
 COL7A1	Q02388	287	18	supportive_but_indirect	likely
 COLEC10	Q9Y6Z7	276	10	weak	no
@@ -1124,7 +1124,7 @@ CUZD1	Q86UP6	280	8	weak	low
 CX3CL1	P78423	299	30	direct_multi_method	canonical
 CX3CR1	P49238	317	36	direct_multi_method	canonical
 CXADR	P78310	331	27	direct_single_method	canonical
-CXCL12	P48061	323	24	supportive_but_indirect	canonical
+CXCL12	P48061	323	24	supportive_but_indirect	likely
 CXCL16	Q9H2A7	344	12	direct_single_method	canonical
 CXCL9	Q07325	346	20	weak	no
 CXCR1	P25024	355	21	direct_multi_method	canonical
@@ -1232,7 +1232,7 @@ DLL1	O00548	349	13	direct_multi_method	canonical
 DLL3	Q9NYJ7	281	34	direct_multi_method	likely
 DLL4	Q9NR61	272	31	direct_multi_method	canonical
 DLST	P36957	267	1	weak	low
-DMBT1	Q9UGM3	328	11	supportive_but_indirect	canonical
+DMBT1	Q9UGM3	328	11	supportive_but_indirect	likely
 DMKN	Q6E0U4	337	2	weak	low
 DMP1	Q13316	277	15	weak	no
 DMPK	Q09013	319	1	weak	no
@@ -1296,7 +1296,7 @@ EDAR	Q9UNE0	336	9	supportive_but_indirect	likely
 EDDM13	A0A1B0GTR0	10	0	weak	low
 EDDM3A	Q14507	206	3	weak	low
 EDDM3B	P56851	172	3	weak	low
-EDIL3	O43854	256	26	supportive_but_indirect	canonical
+EDIL3	O43854	256	26	supportive_but_indirect	likely
 EDNRA	P25101	394	24	direct_multi_method	canonical
 EDNRB	P24530	299	27	direct_multi_method	canonical
 EEF1A1	P68104	325	9	weak	no
@@ -1352,7 +1352,7 @@ ENPP1	P22413	270	23	direct_multi_method	canonical
 ENPP2	Q13822	272	29	supportive_but_indirect	likely
 ENPP3	O14638	290	15	direct_multi_method	canonical
 ENPP4	Q9Y6X5	166	8	direct_multi_method	canonical
-ENPP5	Q9UJA9	188	5	supportive_but_indirect	canonical
+ENPP5	Q9UJA9	188	5	supportive_but_indirect	likely
 ENPP6	Q6UWR7	211	3	weak	likely
 ENPP7	Q6UWV6	214	11	direct_multi_method	likely
 ENTPD1	P49961	302	38	direct_multi_method	canonical
@@ -1477,7 +1477,7 @@ FAT1	Q14517	295	13	direct_multi_method	canonical
 FAT2	Q9NYQ8	225	15	supportive_but_indirect	canonical
 FAT3	Q8TDW7	250	13	direct_single_method	likely
 FAT4	Q6V0I7	222	20	direct_single_method	canonical
-FBLN7	Q53RD9	196	12	supportive_but_indirect	canonical
+FBLN7	Q53RD9	196	12	supportive_but_indirect	likely
 FBRSL1	Q9HCM7	140	1	weak	no
 FCAMR	Q8WWV6	153	13	direct_multi_method	canonical
 FCAR	P24071	279	29	direct_multi_method	canonical
@@ -1548,7 +1548,7 @@ FLVCR1	Q9Y5Y0	342	4	direct_multi_method	canonical
 FLVCR2	Q9UPI3	315	9	direct_single_method	likely
 FMOD	Q06828	366	2	weak	no
 FMR1NB	Q8N0W7	122	2	direct_single_method	likely
-FN1	P02751	362	20	supportive_but_indirect	canonical
+FN1	P02751	362	20	supportive_but_indirect	likely
 FNDC1	Q4ZHG4	206	7	supportive_but_indirect	likely
 FNDC10	F2Z333	41	0	weak	low
 FNDC11	Q9BVV2	56	0	weak	no
@@ -1820,7 +1820,7 @@ GPX5	O75715	259	7	weak	low
 GRAMD1A	Q96CP6	292	7	weak	no
 GRAMD1B	Q3KR37	309	12	weak	no
 GRAMD1C	Q8IYS0	255	10	weak	no
-GREM1	O60565	280	13	supportive_but_indirect	canonical
+GREM1	O60565	280	13	supportive_but_indirect	likely
 GREP1	A0A0J9YXV3	91	1	weak	no
 GRIA1	P42261	275	42	direct_multi_method	canonical
 GRIA2	P42262	289	38	direct_multi_method	canonical
@@ -1876,7 +1876,7 @@ H2BC26	Q8N257	164	1	supportive_but_indirect	likely
 H2BC4	P62807	237	0	weak	no
 H4C3	P62805	264	0	weak	no
 HABP2	Q14520	276	10	weak	no
-HAPLN1	P10915	267	21	supportive_but_indirect	canonical
+HAPLN1	P10915	267	21	supportive_but_indirect	likely
 HAPLN3	Q96S86	171	2	weak	low
 HAPLN4	Q86UW8	155	7	weak	low
 HARBI1	Q96MB7	131	0	weak	no
@@ -1906,7 +1906,7 @@ HEPHL1	Q6MZM0	312	2	supportive_but_indirect	likely
 HEXD	Q8WVB3	219	1	weak	no
 HFE	Q30201	359	6	supportive_but_indirect	canonical
 HGSNAT	Q68CP4	173	12	weak	no
-HHIP	Q96QV1	340	7	weak	canonical
+HHIP	Q96QV1	340	7	weak	likely
 HHIPL2	Q6UWX4	92	0	weak	no
 HHLA1	C9JL84	78	0	weak	low
 HHLA2	Q9UM44	213	25	direct_multi_method	canonical
@@ -1945,7 +1945,7 @@ HNRNPU	Q00839	307	3	weak	no
 HOMER3	Q9NSC5	195	7	conflicting	low
 HPN	P05981	309	12	direct_single_method	canonical
 HPSE	Q9Y251	337	22	supportive_but_indirect	likely
-HPSE2	Q8WWQ2	237	16	supportive_but_indirect	canonical
+HPSE2	Q8WWQ2	237	16	supportive_but_indirect	likely
 HRCT1	Q6UXD1	113	0	weak	low
 HRH1	P35367	255	28	direct_multi_method	canonical
 HRH2	P25021	240	26	direct_multi_method	canonical
@@ -1984,7 +1984,7 @@ HTR4	Q13639	258	32	direct_multi_method	canonical
 HTR5A	P47898	217	10	direct_multi_method	canonical
 HTR6	P50406	226	20	direct_multi_method	likely
 HTR7	P34969	247	25	direct_multi_method	canonical
-HTRA1	Q92743	279	25	supportive_but_indirect	canonical
+HTRA1	Q92743	279	25	supportive_but_indirect	likely
 HTRA2	O43464	254	5	weak	no
 HTRA3	P83110	243	12	weak	no
 HTRA4	P83105	166	14	weak	no
@@ -2337,7 +2337,7 @@ L1CAM	P32004	262	34	direct_multi_method	canonical
 LAD1	O00515	296	4	weak	low
 LAG3	P18627	312	30	direct_multi_method	canonical
 LAIR1	Q6GTX8	231	38	direct_multi_method	canonical
-LAMA3	Q16787	290	14	supportive_but_indirect	canonical
+LAMA3	Q16787	290	14	supportive_but_indirect	likely
 LAMA4	Q16363	250	20	weak	no
 LAMP1	P11279	338	19	direct_multi_method	likely
 LAMP2	P13473	285	23	direct_multi_method	likely
@@ -2376,8 +2376,8 @@ LGALS9	O00182	286	29	direct_multi_method	likely
 LGALS9B	Q3B8N2	116	1	weak	low
 LGALS9C	Q6DKI2	159	3	weak	low
 LGI1	O95970	272	21	direct_multi_method	canonical
-LGI2	Q8N0V4	143	6	supportive_but_indirect	canonical
-LGI3	Q8N145	136	11	supportive_but_indirect	canonical
+LGI2	Q8N0V4	143	6	supportive_but_indirect	likely
+LGI3	Q8N145	136	11	supportive_but_indirect	likely
 LGI4	Q8N135	189	12	direct_multi_method	canonical
 LGMN	Q99538	265	32	supportive_but_indirect	likely
 LGR4	Q9BXB1	219	29	direct_multi_method	canonical
@@ -2434,9 +2434,9 @@ LNX2	Q8N448	138	8	weak	no
 LOX	P28300	365	11	weak	no
 LOXHD1	Q8IVV2	180	9	weak	no
 LOXL1	Q08397	287	12	weak	no
-LOXL2	Q9Y4K0	333	25	supportive_but_indirect	canonical
+LOXL2	Q9Y4K0	333	25	supportive_but_indirect	likely
 LOXL3	P58215	249	10	weak	no
-LOXL4	Q96JB6	223	15	supportive_but_indirect	canonical
+LOXL4	Q96JB6	223	15	supportive_but_indirect	likely
 LPAR1	Q92633	262	35	direct_multi_method	canonical
 LPAR2	Q9HBW0	250	29	direct_multi_method	canonical
 LPAR3	Q9UBY5	331	24	direct_single_method	canonical
@@ -2625,7 +2625,7 @@ MEGF6	O75095	181	5	weak	no
 MEGF8	Q7Z7M0	217	8	supportive_but_indirect	canonical
 MEGF9	Q9H1U4	155	4	supportive_but_indirect	canonical
 MELTF	P08582	287	19	direct_multi_method	canonical
-MEP1A	Q16819	206	20	supportive_but_indirect	canonical
+MEP1A	Q16819	206	20	supportive_but_indirect	likely
 MEP1B	Q16820	253	26	direct_multi_method	canonical
 MERTK	Q12866	327	33	direct_multi_method	canonical
 MEST	Q5EB52	267	5	weak	no
@@ -2756,7 +2756,7 @@ MUC4	Q99102	279	39	direct_multi_method	canonical
 MUCL1	Q96DR8	196	12	direct_single_method	likely
 MUCL3	Q3MIW9	170	2	weak	low
 MUSK	O15146	313	18	direct_multi_method	likely
-MXRA5	Q9NR99	207	7	supportive_but_indirect	canonical
+MXRA5	Q9NR99	207	7	supportive_but_indirect	likely
 MXRA8	Q9BRK3	210	13	direct_multi_method	canonical
 MYADM	Q96S97	193	13	direct_multi_method	canonical
 MYADML2	A6NDP7	56	1	weak	no
@@ -2881,7 +2881,7 @@ NPHS1	O60500	301	29	direct_single_method	likely
 NPHS2	Q9NP85	263	18	supportive_but_indirect	likely
 NPIPB11	E5RHQ5	138	0	weak	low
 NPM1	P06748	315	8	supportive_but_indirect	likely
-NPNT	Q6UXI9	264	14	supportive_but_indirect	canonical
+NPNT	Q6UXI9	264	14	supportive_but_indirect	likely
 NPR1	P16066	346	19	direct_multi_method	canonical
 NPR2	P20594	320	17	supportive_but_indirect	canonical
 NPR3	P17342	268	25	supportive_but_indirect	canonical
@@ -3439,13 +3439,13 @@ PAMR1	Q6UXH9	329	0	weak	no
 PANX1	Q96RD7	262	38	direct_multi_method	canonical
 PANX2	Q96RD6	219	17	direct_single_method	low
 PANX3	Q96QZ0	182	19	direct_multi_method	canonical
-PAPPA	Q13219	335	9	weak	canonical
+PAPPA	Q13219	335	9	weak	likely
 PAPPA2	Q9BXP8	242	19	weak	no
 PAQR5	Q9NXK6	171	14	direct_single_method	canonical
 PAQR6	Q6TCH4	142	14	direct_multi_method	likely
 PAQR7	Q86WK9	322	6	weak	canonical
 PAQR8	Q8TEZ7	263	10	direct_single_method	canonical
-PAQR9	Q6ZVX9	200	9	supportive_but_indirect	canonical
+PAQR9	Q6ZVX9	200	9	supportive_but_indirect	likely
 PARD3	Q8TEW0	261	22	weak	no
 PARD3B	Q8TEW8	178	7	weak	no
 PARD6A	Q9NPB6	234	20	weak	no
@@ -3535,7 +3535,7 @@ PCSK4	Q6UW60	271	2	weak	low
 PCSK5	Q92824	284	13	supportive_but_indirect	likely
 PCSK6	P29122	226	19	weak	no
 PCSK7	Q16549	311	7	supportive_but_indirect	likely
-PCSK9	Q8NBP7	311	22	weak	canonical
+PCSK9	Q8NBP7	311	22	weak	likely
 PDAP1	Q13442	337	3	weak	no
 PDCD1	Q15116	333	34	direct_multi_method	canonical
 PDCD1LG2	Q9BQ51	299	37	direct_multi_method	canonical
@@ -3640,7 +3640,7 @@ PLAC8	Q9NZF1	319	4	weak	no
 PLAC8L1	A1L4L8	41	1	weak	low
 PLAC9	Q5JTB6	124	5	weak	low
 PLAT	P00750	342	18	weak	no
-PLAU	P00749	322	32	supportive_but_indirect	canonical
+PLAU	P00749	322	32	supportive_but_indirect	likely
 PLAUR	Q03405	273	31	direct_multi_method	canonical
 PLB1	Q6P1J6	291	1	weak	likely
 PLBD1	Q6P4A8	178	2	weak	no
@@ -4064,7 +4064,7 @@ SCRIB	Q14160	254	28	weak	no
 SCTR	P47872	335	10	supportive_but_indirect	canonical
 SCUBE1	Q8IWY4	169	16	direct_multi_method	canonical
 SCUBE2	Q9NQ36	187	21	direct_single_method	canonical
-SCUBE3	Q8IX30	174	17	supportive_but_indirect	canonical
+SCUBE3	Q8IX30	174	17	supportive_but_indirect	likely
 SDC1	P18827	284	35	direct_multi_method	canonical
 SDC2	P34741	289	31	direct_multi_method	canonical
 SDC3	O75056	210	28	direct_multi_method	canonical
@@ -4082,8 +4082,8 @@ SELENOS	Q9BQE4	263	11	weak	no
 SELL	P14151	328	24	direct_multi_method	canonical
 SELP	P16109	332	33	direct_multi_method	canonical
 SELPLG	Q14242	274	41	direct_multi_method	canonical
-SEMA3A	Q14563	277	29	supportive_but_indirect	canonical
-SEMA3B	Q13214	269	13	supportive_but_indirect	canonical
+SEMA3A	Q14563	277	29	supportive_but_indirect	likely
+SEMA3B	Q13214	269	13	supportive_but_indirect	likely
 SEMA3C	Q99985	247	25	weak	no
 SEMA3E	O15041	228	21	weak	no
 SEMA3G	Q9NS98	329	1	weak	no
@@ -4551,7 +4551,7 @@ SNTB2	Q13425	211	16	weak	no
 SNTG2	Q9NY99	178	2	weak	no
 SOCS3	O14543	323	15	weak	no
 SOD2	P04179	338	7	weak	no
-SOD3	P08294	244	31	supportive_but_indirect	canonical
+SOD3	P08294	244	31	supportive_but_indirect	likely
 SOFU1	Q96L11	109	3	weak	low
 SORBS1	Q9BX66	363	3	weak	no
 SORCS1	Q8WY21	166	16	direct_multi_method	canonical
@@ -4743,7 +4743,7 @@ TAS2R5	Q9NYW4	150	19	supportive_but_indirect	likely
 TAS2R50	P59544	119	16	direct_single_method	canonical
 TAS2R60	P59551	103	9	weak	likely
 TAS2R7	Q9NYW3	143	22	supportive_but_indirect	canonical
-TAS2R8	Q9NYW2	135	19	supportive_but_indirect	canonical
+TAS2R8	Q9NYW2	135	19	supportive_but_indirect	likely
 TAS2R9	Q9NYW1	132	15	direct_single_method	likely
 TAX1BP3	O14907	230	9	direct_multi_method	likely
 TBC1D10A	Q9BXI6	160	10	weak	no
@@ -4795,9 +4795,9 @@ TGM1	P22735	365	3	weak	low
 TGM2	P21980	357	14	direct_single_method	likely
 TGOLN2	O43493	245	15	supportive_but_indirect	likely
 THBD	P07204	312	15	direct_multi_method	canonical
-THBS1	P07996	277	33	supportive_but_indirect	canonical
+THBS1	P07996	277	33	supportive_but_indirect	likely
 THBS3	P49746	233	7	direct_single_method	likely
-THBS4	P35443	245	21	supportive_but_indirect	canonical
+THBS4	P35443	245	21	supportive_but_indirect	likely
 THNSL2	Q86YJ6	205	1	weak	no
 THSD1	Q9NS62	147	8	supportive_but_indirect	likely
 THSD7A	Q9UPZ6	241	16	direct_multi_method	likely
@@ -4810,7 +4810,7 @@ TIMD4	Q96H15	294	38	direct_multi_method	canonical
 TIMP1	P01033	338	22	supportive_but_indirect	likely
 TIMP2	P16035	334	16	direct_single_method	canonical
 TIMP3	P35625	307	14	weak	low
-TIMP4	Q99727	251	9	supportive_but_indirect	canonical
+TIMP4	Q99727	251	9	supportive_but_indirect	likely
 TINAGL1	Q9GZM7	355	5	weak	low
 TJP1	Q07157	363	29	weak	no
 TK1	P04183	260	3	weak	no

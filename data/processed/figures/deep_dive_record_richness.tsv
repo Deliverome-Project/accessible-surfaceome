@@ -1305,9 +1305,9 @@ ADAM8	canonical	surface_yes	306	7	7	17	6	direct_single_method
 ADAM9	canonical	surface_yes	244	32	30	17	6	direct_multi_method
 ADAMTS10	likely	surface_yes	257	13	10	15	5	direct_single_method
 ADAMTS12	low	surface_yes	222	12	8	16	5	weak
-ADAMTS16	canonical	surface_yes	194	9	8	16	5	supportive_but_indirect
+ADAMTS16	likely	surface_yes	194	9	8	16	5	supportive_but_indirect
 ADAMTS17	low	surface_yes	217	8	7	20	5	weak
-ADAMTS5	canonical	surface_yes	320	14	12	16	4	weak
+ADAMTS5	likely	surface_yes	320	14	12	16	4	weak
 ADAMTS8	low	surface_yes	213	10	8	17	4	weak
 ADAMTS9	likely	surface_yes	251	17	16	16	5	supportive_but_indirect
 ADCY1	canonical	surface_yes	321	5	3	14	4	weak
@@ -1408,7 +1408,7 @@ ANO6	canonical	surface_yes	263	37	34	18	7	direct_multi_method
 ANO7	likely	surface_yes	210	16	13	17	6	direct_multi_method
 ANO8	low	surface_yes	144	9	7	15	5	conflicting
 ANO9	low	surface_yes	174	13	13	16	7	conflicting
-ANOS1	canonical	surface_yes	268	5	3	19	2	supportive_but_indirect
+ANOS1	likely	surface_yes	268	5	3	19	2	supportive_but_indirect
 ANPEP	canonical	surface_yes	285	29	24	19	5	direct_multi_method
 ANTXR1	canonical	surface_yes	304	27	23	16	6	direct_multi_method
 ANTXR2	canonical	surface_yes	304	20	15	17	6	direct_multi_method
@@ -1438,7 +1438,7 @@ APMAP	likely	surface_yes	192	17	17	16	4	direct_multi_method
 APOBR	low	surface_yes	301	1	0	12	3	weak
 APOD	likely	surface_yes	292	14	13	17	3	direct_single_method
 APOE	low	surface_yes	306	25	21	16	4	supportive_but_indirect
-APOH	canonical	surface_yes	344	5	4	16	4	supportive_but_indirect
+APOH	likely	surface_yes	344	5	4	16	4	supportive_but_indirect
 APOL1	canonical	surface_yes	234	19	15	17	4	direct_multi_method
 APOLD1	low	surface_yes	291	2	2	16	5	weak
 APP	canonical	surface_yes	372	15	12	21	6	direct_multi_method
@@ -1538,7 +1538,7 @@ BEST1	likely	surface_yes	375	8	4	19	6	direct_single_method
 BEST2	likely	surface_yes	149	18	15	17	6	direct_multi_method
 BEST3	likely	surface_yes	146	12	10	15	6	direct_multi_method
 BEST4	likely	surface_yes	171	19	18	18	5	direct_multi_method
-BGN	canonical	surface_yes	229	18	16	16	4	supportive_but_indirect
+BGN	likely	surface_yes	229	18	16	16	4	supportive_but_indirect
 BMP1	low	surface_yes	330	8	6	15	5	supportive_but_indirect
 BMPR1A	canonical	surface_yes	256	28	24	19	5	direct_multi_method
 BMPR1B	canonical	surface_yes	261	27	22	16	5	direct_multi_method
@@ -1587,7 +1587,7 @@ C1orf185	uncertain	surface_yes	33	0	0	11	2	weak
 C1orf210	low	surface_yes	290	0	0	11	3	weak
 C1orf56	likely	surface_yes	148	1	1	18	4	direct_single_method
 C2orf92	low	surface_yes	135	0	0	11	2	weak
-C3	canonical	surface_yes	320	24	20	19	4	direct_multi_method
+C3	likely	surface_yes	320	24	20	19	4	direct_multi_method
 C3AR1	canonical	surface_yes	257	49	43	17	5	direct_multi_method
 C3orf18	likely	surface_yes	254	1	1	12	5	supportive_but_indirect
 C3orf52	likely	surface_yes	98	2	1	14	4	supportive_but_indirect
@@ -1996,7 +1996,7 @@ COL17A1	canonical	surface_yes	280	28	26	22	5	direct_multi_method
 COL23A1	canonical	surface_yes	201	10	9	20	5	supportive_but_indirect
 COL25A1	likely	surface_yes	298	10	9	19	5	supportive_but_indirect
 COL6A2	low	surface_yes	288	18	12	17	5	weak
-COL6A3	canonical	surface_yes	298	12	11	19	5	weak
+COL6A3	likely	surface_yes	298	12	11	19	5	weak
 COL7A1	likely	surface_yes	287	18	13	17	4	supportive_but_indirect
 COLEC12	canonical	surface_yes	237	18	14	22	5	direct_multi_method
 COLQ	low	surface_yes	305	5	5	16	5	weak
@@ -2064,7 +2064,7 @@ CUZD1	low	surface_yes	280	8	4	16	6	weak
 CX3CL1	canonical	surface_yes	299	30	26	20	5	direct_multi_method
 CX3CR1	canonical	surface_yes	317	36	34	17	6	direct_multi_method
 CXADR	canonical	surface_yes	331	27	24	22	6	direct_single_method
-CXCL12	canonical	surface_yes	323	24	19	19	5	supportive_but_indirect
+CXCL12	likely	surface_yes	323	24	19	19	5	supportive_but_indirect
 CXCL16	canonical	surface_yes	344	12	10	17	3	direct_single_method
 CXCR1	canonical	surface_yes	355	21	16	17	5	direct_multi_method
 CXCR2	canonical	surface_yes	310	43	36	17	5	direct_multi_method
@@ -2121,7 +2121,7 @@ DLL1	canonical	surface_yes	349	13	11	18	6	direct_multi_method
 DLL3	likely	surface_yes	281	34	28	17	6	direct_multi_method
 DLL4	canonical	surface_yes	272	31	26	22	5	direct_multi_method
 DLST	low	surface_yes	267	1	1	12	6	weak
-DMBT1	canonical	surface_yes	328	11	7	20	4	supportive_but_indirect
+DMBT1	likely	surface_yes	328	11	7	20	4	supportive_but_indirect
 DMKN	low	surface_yes	337	2	2	15	4	weak
 DNAJC22	low	surface_yes	222	2	0	15	3	weak
 DNAJC5	low	surface_yes	287	13	12	16	5	weak
@@ -2170,7 +2170,7 @@ EDAR	likely	surface_yes	336	9	6	17	6	supportive_but_indirect
 EDDM13	low	surface_yes	10	0	0	11	3	weak
 EDDM3A	low	surface_yes	206	3	2	12	3	weak
 EDDM3B	low	surface_yes	172	3	2	12	3	weak
-EDIL3	canonical	surface_yes	256	26	23	16	5	supportive_but_indirect
+EDIL3	likely	surface_yes	256	26	23	16	5	supportive_but_indirect
 EDNRA	canonical	surface_yes	394	24	20	18	6	direct_multi_method
 EDNRB	canonical	surface_yes	299	27	20	17	6	direct_multi_method
 EFNA1	canonical	surface_yes	254	23	22	18	6	supportive_but_indirect
@@ -2208,7 +2208,7 @@ ENPP1	canonical	surface_yes	270	23	20	17	5	direct_multi_method
 ENPP2	likely	surface_yes	272	29	24	19	5	supportive_but_indirect
 ENPP3	canonical	surface_yes	290	15	14	19	4	direct_multi_method
 ENPP4	canonical	surface_yes	166	8	6	17	5	direct_multi_method
-ENPP5	canonical	surface_yes	188	5	3	14	5	supportive_but_indirect
+ENPP5	likely	surface_yes	188	5	3	14	5	supportive_but_indirect
 ENPP6	likely	surface_yes	211	3	3	19	5	weak
 ENPP7	likely	surface_yes	214	11	8	21	4	direct_multi_method
 ENTPD1	canonical	surface_yes	302	38	35	19	6	direct_multi_method
@@ -2288,7 +2288,7 @@ FAT1	canonical	surface_yes	295	13	10	18	5	direct_multi_method
 FAT2	canonical	surface_yes	225	15	14	22	5	supportive_but_indirect
 FAT3	likely	surface_yes	250	13	10	17	6	direct_single_method
 FAT4	canonical	surface_yes	222	20	17	22	6	direct_single_method
-FBLN7	canonical	surface_yes	196	12	12	18	5	supportive_but_indirect
+FBLN7	likely	surface_yes	196	12	12	18	5	supportive_but_indirect
 FCAMR	canonical	surface_yes	153	13	10	20	5	direct_multi_method
 FCAR	canonical	surface_yes	279	29	26	19	5	direct_multi_method
 FCER1A	canonical	surface_yes	292	18	17	19	4	direct_multi_method
@@ -2336,7 +2336,7 @@ FLT4	canonical	surface_yes	283	31	21	21	6	direct_multi_method
 FLVCR1	canonical	surface_yes	342	4	3	14	6	direct_multi_method
 FLVCR2	likely	surface_yes	315	9	7	16	6	direct_single_method
 FMR1NB	likely	surface_yes	122	2	0	14	2	direct_single_method
-FN1	canonical	surface_yes	362	20	19	19	5	supportive_but_indirect
+FN1	likely	surface_yes	362	20	19	19	5	supportive_but_indirect
 FNDC1	likely	surface_yes	206	7	7	17	5	supportive_but_indirect
 FNDC10	low	surface_yes	41	0	0	11	3	weak
 FNDC4	likely	surface_yes	146	9	8	16	6	supportive_but_indirect
@@ -2559,7 +2559,7 @@ GPRC5C	canonical	surface_yes	172	11	9	16	6	direct_single_method
 GPRC5D	canonical	surface_yes	218	21	18	16	6	direct_multi_method
 GPRC6A	canonical	surface_yes	339	23	19	16	7	direct_multi_method
 GPX5	low	surface_yes	259	7	7	15	5	weak
-GREM1	canonical	surface_yes	280	13	13	18	5	supportive_but_indirect
+GREM1	likely	surface_yes	280	13	13	18	5	supportive_but_indirect
 GRIA1	canonical	surface_yes	275	42	37	20	7	direct_multi_method
 GRIA2	canonical	surface_yes	289	38	34	20	7	direct_multi_method
 GRIA3	canonical	surface_yes	235	31	23	22	7	direct_multi_method
@@ -2606,7 +2606,7 @@ GYPC	likely	surface_yes	347	17	15	15	5	direct_multi_method
 GYPE	likely	surface_yes	308	0	0	11	3	weak
 H2BC12L	low	surface_yes	119	1	0	14	3	weak
 H2BC26	likely	surface_yes	164	1	0	14	4	supportive_but_indirect
-HAPLN1	canonical	surface_yes	267	21	18	21	5	supportive_but_indirect
+HAPLN1	likely	surface_yes	267	21	18	21	5	supportive_but_indirect
 HAPLN3	low	surface_yes	171	2	1	15	4	weak
 HAPLN4	low	surface_yes	155	7	7	18	5	weak
 HAS3	canonical	surface_yes	220	33	30	17	5	direct_multi_method
@@ -2629,7 +2629,7 @@ HEPACAM2	likely	surface_yes	287	1	1	16	7	supportive_but_indirect
 HEPH	likely	surface_yes	276	18	16	20	6	direct_multi_method
 HEPHL1	likely	surface_yes	312	2	0	13	5	supportive_but_indirect
 HFE	canonical	surface_yes	359	6	5	16	6	supportive_but_indirect
-HHIP	canonical	surface_yes	340	7	5	14	5	weak
+HHIP	likely	surface_yes	340	7	5	14	5	weak
 HHLA1	low	surface_yes	78	0	0	12	4	weak
 HHLA2	canonical	surface_yes	213	25	23	17	5	direct_multi_method
 HILPDA	low	surface_yes	227	16	16	15	3	conflicting
@@ -2660,7 +2660,7 @@ HMMR	likely	surface_yes	248	29	25	18	5	direct_multi_method
 HOMER3	low	surface_yes	195	7	6	18	6	conflicting
 HPN	canonical	surface_yes	309	12	9	20	4	direct_single_method
 HPSE	likely	surface_yes	337	22	18	17	5	supportive_but_indirect
-HPSE2	canonical	surface_yes	237	16	14	17	5	supportive_but_indirect
+HPSE2	likely	surface_yes	237	16	14	17	5	supportive_but_indirect
 HRCT1	low	surface_yes	113	0	0	11	3	weak
 HRH1	canonical	surface_yes	255	28	24	17	5	direct_multi_method
 HRH2	canonical	surface_yes	240	26	24	17	6	direct_multi_method
@@ -2696,7 +2696,7 @@ HTR4	canonical	surface_yes	258	32	23	17	6	direct_multi_method
 HTR5A	canonical	surface_yes	217	10	8	17	5	direct_multi_method
 HTR6	likely	surface_yes	226	20	18	18	5	direct_multi_method
 HTR7	canonical	surface_yes	247	25	23	16	6	direct_multi_method
-HTRA1	canonical	surface_yes	279	25	19	17	5	supportive_but_indirect
+HTRA1	likely	surface_yes	279	25	19	17	5	supportive_but_indirect
 HVCN1	canonical	surface_yes	230	27	23	19	6	direct_multi_method
 HYAL1	low	surface_yes	246	25	19	16	5	supportive_but_indirect
 HYAL2	canonical	surface_yes	261	21	19	20	5	direct_multi_method
@@ -2987,7 +2987,7 @@ L1CAM	canonical	surface_yes	262	34	32	20	6	direct_multi_method
 LAD1	low	surface_yes	296	4	1	20	3	weak
 LAG3	canonical	surface_yes	312	30	27	22	6	direct_multi_method
 LAIR1	canonical	surface_yes	231	38	35	18	4	direct_multi_method
-LAMA3	canonical	surface_yes	290	14	14	20	5	supportive_but_indirect
+LAMA3	likely	surface_yes	290	14	14	20	5	supportive_but_indirect
 LAMP1	likely	surface_yes	338	19	14	17	6	direct_multi_method
 LAMP2	likely	surface_yes	285	23	18	16	6	direct_multi_method
 LAMP3	likely	surface_yes	270	18	16	18	3	direct_single_method
@@ -3018,8 +3018,8 @@ LGALS9	likely	surface_yes	286	29	26	18	4	direct_multi_method
 LGALS9B	low	surface_yes	116	1	0	15	4	weak
 LGALS9C	low	surface_yes	159	3	1	16	3	weak
 LGI1	canonical	surface_yes	272	21	18	20	5	direct_multi_method
-LGI2	canonical	surface_yes	143	6	3	16	4	supportive_but_indirect
-LGI3	canonical	surface_yes	136	11	9	19	5	supportive_but_indirect
+LGI2	likely	surface_yes	143	6	3	16	4	supportive_but_indirect
+LGI3	likely	surface_yes	136	11	9	19	5	supportive_but_indirect
 LGI4	canonical	surface_yes	189	12	9	21	5	direct_multi_method
 LGMN	likely	surface_yes	265	32	25	18	6	supportive_but_indirect
 LGR4	canonical	surface_yes	219	29	25	16	6	direct_multi_method
@@ -3063,8 +3063,8 @@ LMBRD2	canonical	surface_yes	99	2	1	11	4	supportive_but_indirect
 LMLN	likely	surface_yes	340	0	0	13	4	weak
 LMTK3	likely	surface_yes	159	9	6	17	4	supportive_but_indirect
 LNPEP	likely	surface_yes	353	11	9	15	6	direct_single_method
-LOXL2	canonical	surface_yes	333	25	24	17	4	supportive_but_indirect
-LOXL4	canonical	surface_yes	223	15	14	15	4	supportive_but_indirect
+LOXL2	likely	surface_yes	333	25	24	17	4	supportive_but_indirect
+LOXL4	likely	surface_yes	223	15	14	15	4	supportive_but_indirect
 LPAR1	canonical	surface_yes	262	35	29	17	6	direct_multi_method
 LPAR2	canonical	surface_yes	250	29	22	16	5	direct_multi_method
 LPAR3	canonical	surface_yes	331	24	20	14	5	direct_single_method
@@ -3215,7 +3215,7 @@ MEGF11	likely	surface_yes	133	5	4	15	6	supportive_but_indirect
 MEGF8	canonical	surface_yes	217	8	7	16	6	supportive_but_indirect
 MEGF9	canonical	surface_yes	155	4	2	14	5	supportive_but_indirect
 MELTF	canonical	surface_yes	287	19	18	21	6	direct_multi_method
-MEP1A	canonical	surface_yes	206	20	18	21	5	supportive_but_indirect
+MEP1A	likely	surface_yes	206	20	18	21	5	supportive_but_indirect
 MEP1B	canonical	surface_yes	253	26	19	21	6	direct_multi_method
 MERTK	canonical	surface_yes	327	33	28	19	5	direct_multi_method
 MET	canonical	surface_yes	358	30	26	19	6	direct_multi_method
@@ -3315,7 +3315,7 @@ MUC4	canonical	surface_yes	279	39	33	21	5	direct_multi_method
 MUCL1	likely	surface_yes	196	12	11	16	2	direct_single_method
 MUCL3	low	surface_yes	170	2	1	11	3	weak
 MUSK	likely	surface_yes	313	18	13	22	6	direct_multi_method
-MXRA5	canonical	surface_yes	207	7	7	14	3	supportive_but_indirect
+MXRA5	likely	surface_yes	207	7	7	14	3	supportive_but_indirect
 MXRA8	canonical	surface_yes	210	13	13	15	6	direct_multi_method
 MYADM	canonical	surface_yes	193	13	13	18	5	direct_multi_method
 MYDGF	low	surface_yes	318	10	8	14	3	weak
@@ -3399,7 +3399,7 @@ NPHS1	likely	surface_yes	301	29	25	22	6	direct_single_method
 NPHS2	likely	surface_yes	263	18	16	17	6	supportive_but_indirect
 NPIPB11	low	surface_yes	138	0	0	12	3	weak
 NPM1	likely	surface_yes	315	8	4	15	5	supportive_but_indirect
-NPNT	canonical	surface_yes	264	14	14	16	5	supportive_but_indirect
+NPNT	likely	surface_yes	264	14	14	16	5	supportive_but_indirect
 NPR1	canonical	surface_yes	346	19	15	16	6	direct_multi_method
 NPR2	canonical	surface_yes	320	17	12	14	6	supportive_but_indirect
 NPR3	canonical	surface_yes	268	25	21	16	7	supportive_but_indirect
@@ -3923,12 +3923,12 @@ PAM	likely	surface_yes	348	2	1	14	5	supportive_but_indirect
 PANX1	canonical	surface_yes	262	38	35	18	6	direct_multi_method
 PANX2	low	surface_yes	219	17	17	17	6	direct_single_method
 PANX3	canonical	surface_yes	182	19	18	18	5	direct_multi_method
-PAPPA	canonical	surface_yes	335	9	6	16	4	weak
+PAPPA	likely	surface_yes	335	9	6	16	4	weak
 PAQR5	canonical	surface_yes	171	14	11	15	4	direct_single_method
 PAQR6	likely	surface_yes	142	14	9	14	5	direct_multi_method
 PAQR7	canonical	surface_yes	322	6	3	14	4	weak
 PAQR8	canonical	surface_yes	263	10	8	18	4	direct_single_method
-PAQR9	canonical	surface_yes	200	9	8	16	4	supportive_but_indirect
+PAQR9	likely	surface_yes	200	9	8	16	4	supportive_but_indirect
 PARM1	low	surface_yes	187	6	4	15	4	conflicting
 PATE1	likely	surface_yes	255	6	6	16	5	direct_single_method
 PATE2	likely	surface_yes	76	5	5	17	4	supportive_but_indirect
@@ -4006,7 +4006,7 @@ PCMT1	low	surface_yes	205	4	2	14	5	weak
 PCSK4	low	surface_yes	271	2	2	14	6	weak
 PCSK5	likely	surface_yes	284	13	13	16	6	supportive_but_indirect
 PCSK7	likely	surface_yes	311	7	6	13	4	supportive_but_indirect
-PCSK9	canonical	surface_yes	311	22	17	16	6	weak
+PCSK9	likely	surface_yes	311	22	17	16	6	weak
 PDCD1	canonical	surface_yes	333	34	28	19	4	direct_multi_method
 PDCD1LG2	canonical	surface_yes	299	37	32	19	6	direct_multi_method
 PDGFC	likely	surface_yes	275	19	18	17	5	supportive_but_indirect
@@ -4064,7 +4064,7 @@ PLAAT4	low	surface_yes	259	6	5	14	4	supportive_but_indirect
 PLAC1	canonical	surface_yes	166	16	14	21	3	direct_multi_method
 PLAC8L1	low	surface_yes	41	1	0	11	5	weak
 PLAC9	low	surface_yes	124	5	5	16	3	weak
-PLAU	canonical	surface_yes	322	32	27	18	5	supportive_but_indirect
+PLAU	likely	surface_yes	322	32	27	18	5	supportive_but_indirect
 PLAUR	canonical	surface_yes	273	31	29	21	6	direct_multi_method
 PLB1	likely	surface_yes	291	1	1	15	5	weak
 PLD2	low	surface_yes	239	17	14	18	5	supportive_but_indirect
@@ -4358,7 +4358,7 @@ SCNN1G	canonical	surface_yes	251	33	28	20	5	direct_multi_method
 SCTR	canonical	surface_yes	335	10	9	15	5	supportive_but_indirect
 SCUBE1	canonical	surface_yes	169	16	14	20	4	direct_multi_method
 SCUBE2	canonical	surface_yes	187	21	15	21	5	direct_single_method
-SCUBE3	canonical	surface_yes	174	17	15	20	5	supportive_but_indirect
+SCUBE3	likely	surface_yes	174	17	15	20	5	supportive_but_indirect
 SDC1	canonical	surface_yes	284	35	29	21	5	direct_multi_method
 SDC2	canonical	surface_yes	289	31	25	18	5	direct_multi_method
 SDC3	canonical	surface_yes	210	28	26	22	4	direct_multi_method
@@ -4371,8 +4371,8 @@ SELE	canonical	surface_yes	317	36	28	20	5	direct_multi_method
 SELL	canonical	surface_yes	328	24	23	20	6	direct_multi_method
 SELP	canonical	surface_yes	332	33	32	18	5	direct_multi_method
 SELPLG	canonical	surface_yes	274	41	38	19	4	direct_multi_method
-SEMA3A	canonical	surface_yes	277	29	27	18	5	supportive_but_indirect
-SEMA3B	canonical	surface_yes	269	13	13	17	5	supportive_but_indirect
+SEMA3A	likely	surface_yes	277	29	27	18	5	supportive_but_indirect
+SEMA3B	likely	surface_yes	269	13	13	17	5	supportive_but_indirect
 SEMA4A	canonical	surface_yes	210	20	19	21	6	direct_multi_method
 SEMA4B	canonical	surface_yes	216	12	11	19	7	supportive_but_indirect
 SEMA4C	canonical	surface_yes	213	21	20	22	5	direct_multi_method
@@ -4759,7 +4759,7 @@ SND1	low	surface_yes	287	5	4	13	4	weak
 SNN	low	surface_yes	299	0	0	11	3	weak
 SNORC	likely	surface_yes	104	4	4	13	3	supportive_but_indirect
 SNRNP200	likely	surface_yes	214	2	2	14	5	direct_multi_method
-SOD3	canonical	surface_yes	244	31	27	17	5	supportive_but_indirect
+SOD3	likely	surface_yes	244	31	27	17	5	supportive_but_indirect
 SOFU1	low	surface_yes	109	3	1	16	3	weak
 SORCS1	canonical	surface_yes	166	16	13	20	6	direct_multi_method
 SORCS2	canonical	surface_yes	191	21	17	18	5	direct_multi_method
@@ -4891,7 +4891,7 @@ TAS2R5	likely	surface_yes	150	19	15	17	3	supportive_but_indirect
 TAS2R50	canonical	surface_yes	119	16	11	17	3	direct_single_method
 TAS2R60	likely	surface_yes	103	9	7	17	4	weak
 TAS2R7	canonical	surface_yes	143	22	14	18	5	supportive_but_indirect
-TAS2R8	canonical	surface_yes	135	19	14	17	4	supportive_but_indirect
+TAS2R8	likely	surface_yes	135	19	14	17	4	supportive_but_indirect
 TAS2R9	likely	surface_yes	132	15	13	18	4	direct_single_method
 TAX1BP3	likely	surface_yes	230	9	9	17	4	direct_multi_method
 TBXA2R	canonical	surface_yes	218	25	22	17	6	direct_multi_method
@@ -4934,9 +4934,9 @@ TGM1	low	surface_yes	365	3	3	17	5	weak
 TGM2	likely	surface_yes	357	14	14	16	5	direct_single_method
 TGOLN2	likely	surface_yes	245	15	14	15	4	supportive_but_indirect
 THBD	canonical	surface_yes	312	15	14	20	4	direct_multi_method
-THBS1	canonical	surface_yes	277	33	31	18	5	supportive_but_indirect
+THBS1	likely	surface_yes	277	33	31	18	5	supportive_but_indirect
 THBS3	likely	surface_yes	233	7	6	17	5	direct_single_method
-THBS4	canonical	surface_yes	245	21	18	18	4	supportive_but_indirect
+THBS4	likely	surface_yes	245	21	18	18	4	supportive_but_indirect
 THSD1	likely	surface_yes	147	8	7	17	5	supportive_but_indirect
 THSD7A	likely	surface_yes	241	16	15	21	5	direct_multi_method
 THSD7B	low	surface_yes	146	0	0	11	5	weak
@@ -4948,7 +4948,7 @@ TIMD4	canonical	surface_yes	294	38	29	20	5	direct_multi_method
 TIMP1	likely	surface_yes	338	22	20	17	4	supportive_but_indirect
 TIMP2	canonical	surface_yes	334	16	13	19	4	direct_single_method
 TIMP3	low	surface_yes	307	14	12	18	4	weak
-TIMP4	canonical	surface_yes	251	9	6	15	4	supportive_but_indirect
+TIMP4	likely	surface_yes	251	9	6	15	4	supportive_but_indirect
 TINAGL1	low	surface_yes	355	5	4	15	5	weak
 TLCD1	canonical	surface_yes	94	3	0	13	5	direct_single_method
 TLCD2	low	surface_yes	83	1	1	12	4	weak
