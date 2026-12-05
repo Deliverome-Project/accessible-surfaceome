@@ -136,6 +136,42 @@ test("superposePdbOntoTarget recovers an exact 3D rotation + translation with ne
   }
 });
 
+test("superposePdbOntoTarget aligns on the high-pLDDT core so displaced disordered tails do not drag the fit", () => {
+  const mkPdb = (rows: { resi: number; xyz: [number, number, number]; plddt: number }[]) =>
+    rows
+      .map(
+        ({ resi, xyz: [x, y, z], plddt }, i) =>
+          `ATOM  ${String(i + 1).padStart(5)}  CA  ALA A${String(resi).padStart(4)}    ${x.toFixed(3).padStart(8)}${y.toFixed(3).padStart(8)}${z.toFixed(3).padStart(8)}  1.00${plddt.toFixed(2).padStart(6)}           C`,
+      )
+      .join("\n");
+
+  // 16 high-pLDDT rigid core residues + 16 low-pLDDT disordered tail residues displaced by 30 Å.
+  const core: [number, number, number][] = Array.from({ length: 16 }, (_, i) => [
+    Math.cos(i * 0.7) * 8 + i * 0.8,
+    Math.sin(i * 0.7) * 8,
+    i * 1.5,
+  ]);
+  const tailTarget: [number, number, number][] = Array.from({ length: 16 }, (_, i) => [20 + i * 2.2, -10, 5]);
+  const tailMobile: [number, number, number][] = Array.from({ length: 16 }, (_, i) => [-25 - i * 2.2, 25, -18]);
+
+  const targetRows = [
+    ...core.map((xyz, i) => ({ resi: i + 1, xyz, plddt: 88 })),
+    ...tailTarget.map((xyz, i) => ({ resi: 17 + i, xyz, plddt: 42 })),
+  ];
+  // Rotate + translate mobile (90° around Z + offset)
+  const xform = ([x, y, z]: [number, number, number]): [number, number, number] => [-y + 12, x - 7, z + 19];
+  const mobileRows = [
+    ...core.map((xyz, i) => ({ resi: i + 1, xyz: xform(xyz), plddt: 85 })),
+    ...tailMobile.map((xyz, i) => ({ resi: 17 + i, xyz: xform(xyz), plddt: 40 })),
+  ];
+
+  const pairs: [number, number][] = targetRows.map((r) => [r.resi, r.resi]);
+  const res = superposePdbOntoTarget(mkPdb(mobileRows), mkPdb(targetRows), pairs);
+  assert.ok(res, "superposition succeeds");
+  assert.equal(res.nAligned, 16);
+  assert.ok(res.rmsd < 0.05, `expected tight core RMSD (<0.05 Å), got ${res.rmsd}`);
+});
+
 test("pdbTerminiResidues extracts first and last CA residue numbers on the first chain", () => {
   const pdb = [
     "REMARK test",
