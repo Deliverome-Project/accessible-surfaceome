@@ -300,3 +300,105 @@ assert.equal(body.deep_dive_tier, "likely");
         text=True,
     )
     assert proc.returncode == 0, f"Node test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_worker_surface_bind_enrichment_receives_canonical_topo_version(
+    tmp_path: Path,
+) -> None:
+    """Regression guard: enrichSurfaceBindAndBindome must receive canonicalTopoVersion
+    (missing arg after ES-module split threw ReferenceError / CF 1101 on MUC22, MUC3B,
+    PODXL, and SIGLEC5)."""
+    node = shutil.which("node")
+    if node is None:
+        if os.environ.get("REQUIRE_WORKER_NODE") == "1":
+            pytest.fail("Worker tests require Node; refusing to skip")
+        pytest.skip("Node is required for Worker tests")
+
+    entry = stage_worker_for_node(tmp_path)
+    script = tmp_path / "test_sb_enrich.mjs"
+    script.write_text(
+        f'''
+import assert from "node:assert/strict";
+import worker from {entry.as_uri()!r};
+
+globalThis.caches = {{ default: {{ match: async () => undefined, put: async () => {{}} }} }};
+
+const podxlRecord = {{
+  gene: {{ hgnc_symbol: "PODXL", uniprot_acc: "O00592" }},
+  executive_summary: {{ evidence_grade_summary: "direct_multi_method" }},
+  biological_context: {{ subcellular_localization: {{ primary_compartment: "plasma_membrane" }} }},
+  filters: {{ surface_accessibility: "yes", confidence: "high", evidence_grade: "direct_multi_method" }},
+  deterministic_features: {{
+    paralogs_checked: true,
+    isoform_topologies_checked: true,
+    orthologs: {{ checked: true }},
+    canonical_topology: {{ protein_length: 10, tm_helix_count: 1, predicted_surface_membrane: true }},
+    surface_bind: {{ has_data: false }},
+    homo_oligomerization: {{ is_homo_oligomer: false }},
+  }},
+}};
+
+const env = {{
+  DB: {{
+    prepare(sql) {{
+      return {{
+        bind() {{ return this; }},
+        async first() {{
+          if (sql.includes("FROM surface_annotation")) {{
+            return {{
+              annotation_json: JSON.stringify(podxlRecord),
+              schema_version: "2.14.2",
+              annotated_at: "2026-08-01T00:00:00Z",
+              prompt_corpus_version: "2.50.2",
+              cohort_run_id: "test",
+            }};
+          }}
+          if (sql.includes("FROM topology_release")) {{
+            return {{ topology_version: "v1-test" }};
+          }}
+          if (sql.includes("FROM surface_bind_protein")) {{
+            return {{
+              chain: "A", main_class: "TM", sub_class: "1TM", protein_name: "PODXL",
+              n_sites: 1, n_seeds_alpha: 2, n_seeds_beta: 1, n_seeds_total: 3, pdbs: "[]",
+            }};
+          }}
+          if (sql.includes("FROM topology_public")) {{
+            return {{ per_residue_topology: "OOOOOMIIII" }};
+          }}
+          return null;
+        }},
+        async all() {{
+          if (sql.includes("FROM surface_bind_site")) {{
+            return {{
+              results: [{{
+                site_id: 1, anchor_residue: 3, area_a2: 450,
+                n_seeds_alpha: 2, n_seeds_beta: 1, hydrophobicity: 0.4,
+              }}],
+            }};
+          }}
+          return {{ results: [] }};
+        }},
+      }};
+    }},
+  }},
+}};
+
+const res = await worker.fetch(
+  new Request("https://api.deliverome.org/surfaceome/v1/genes/PODXL"),
+  env,
+  {{ waitUntil() {{}} }},
+);
+assert.equal(res.status, 200);
+const body = await res.json();
+assert.equal(body.deterministic_features.surface_bind.has_data, true);
+assert.equal(body.deterministic_features.surface_bind.sites[0].anchor_topology, "extracellular");
+''',
+        encoding="utf-8",
+    )
+
+    proc = subprocess.run(
+        [node, str(script)],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, f"Node test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"

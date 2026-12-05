@@ -146,7 +146,7 @@ export async function handleGene(env, symbol) {
     const orthologEcdVersion = orthoEcdRelRow?.ortholog_ecd_version ?? null;
     await enrichGeneTopology(env, record, sym, uniprot, { canonicalTopoVersion, isoformTopoVersion }, soft, dedupeByKey);
     await enrichParalogsAndOrthologs(env, record, uniprot, { canonicalTopoVersion, paralogVersion, orthologEcdVersion }, soft, dedupeByKey);
-    await enrichSurfaceBindAndBindome(env, record, uniprot, soft);
+    await enrichSurfaceBindAndBindome(env, record, uniprot, canonicalTopoVersion, soft);
   }
   // Triage-signal overlay — the load-bearing freshness fix for the
   // June-2026 silent-failure bug. The annotator bakes `triage_signal` +
