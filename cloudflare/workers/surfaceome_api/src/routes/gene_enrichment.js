@@ -275,7 +275,7 @@ export async function enrichParalogsAndOrthologs(env, record, uniprot, { canonic
     }
 }
 
-export async function enrichSurfaceBindAndBindome(env, record, uniprot, soft) {
+export async function enrichSurfaceBindAndBindome(env, record, uniprot, canonicalTopoVersion, soft) {
     // ----- surface_bind -----
     // Mirror tools.surface_bind.lookup (D1-first). SURFACE-Bind's
     // ``surface_bind_protein`` table is keyed PRIMARY KEY on uniprot_acc
