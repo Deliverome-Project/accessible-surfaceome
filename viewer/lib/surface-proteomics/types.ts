@@ -121,7 +121,7 @@ export interface StudyIndex {
   aliases?: Record<string, string[]>;
   /** The shared study workbook: one tab per study arm. */
   study_list?: { name: string; url: string; sha256?: string };
-  /** counted_detection_hist[k] = proteins detected in exactly k counted arms (k >= 1). */
+  /** counted_detection_hist[k] = proteins detected in exactly k unique counted publications (k >= 1). */
   counted_detection_hist?: number[];
   /** Same over the deep-dived cohort including k = 0: "all" plus one per tier. */
   cohort_detection_hist?: Record<string, number[]>;

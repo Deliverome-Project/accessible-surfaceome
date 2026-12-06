@@ -74,7 +74,7 @@ export function ProteinResultsTable({
               {pHeader("name", "Name")}
               {pHeader("votes", "DB votes", true, tooltips.db_votes)}
               {pHeader("tier", "Surfaceome tier")}
-              {pHeader("counted", `Counted datasets (of ${countedCount})`)}
+              {pHeader("counted", `Counted publications (of ${countedCount})`)}
               {pHeader(
                 "pref",
                 "Surface pref.",

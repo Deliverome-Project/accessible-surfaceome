@@ -87,6 +87,12 @@ test("counted-detection rank", () => {
   assert.deepEqual(countedRank(hist, 4), { below: 0.9, total: 10, median: 2 });
   const real = countedRank(index.counted_detection_hist, 1);
   assert.equal(real?.total, index.n_accessions_admitted);
+  const countedPubs = new Set(index.arms.filter(isCounted).map((a) => a.publication)).size;
+  assert.equal(countedPubs, index.n_admitted_publications);
+  assert.ok(
+    (index.counted_detection_hist?.length ?? 0) <= countedPubs + 1,
+    "counted_detection_hist bins by unique counted publications, not dataset arms",
+  );
 });
 
 test("cohort share below, zero detections included", () => {

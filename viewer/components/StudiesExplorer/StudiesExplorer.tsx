@@ -61,6 +61,10 @@ export function StudiesExplorer({ index }: Props) {
   const nOther = useMemo(() => arms.filter((a) => a.status === "perturbed").length, [arms]);
   const nCountableOther = useMemo(() => countableOtherConditions(arms).length, [arms]);
   const countedIdx = useMemo(() => arms.flatMap((a, i) => (counts(a) ? [i] : [])), [arms, counts]);
+  const countedPubCount = useMemo(
+    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
+    [countedIdx, arms],
+  );
   const [query, setQuery] = useState("");
   // Catalog-style chips: nothing checked = no filter; checked values OR together.
   const [statuses, setStatuses] = useState<Set<ArmStatus>>(() => new Set());
@@ -282,7 +286,7 @@ export function StudiesExplorer({ index }: Props) {
             <ul className={styles.tipList}>
               {CHOICES.filter((c) => VIEWS.includes(c.key as View)).map((c) => (
                 <li key={c.key}>
-                  <strong>{c.label}:</strong> {c.desc(countedIdx.length)}
+                  <strong>{c.label}:</strong> {c.desc(countedPubCount)}
                 </li>
               ))}
             </ul>
@@ -301,7 +305,7 @@ export function StudiesExplorer({ index }: Props) {
           ))}
         </div>
         <p className={styles.startDesc}>
-          {CHOICES.find((c) => c.key === (active ?? "compare"))?.desc(countedIdx.length)}
+          {CHOICES.find((c) => c.key === (active ?? "compare"))?.desc(countedPubCount)}
         </p>
         {nOther > 0 ? (
           <p className={styles.otherNote} data-on={includeOther ? "true" : "false"}>

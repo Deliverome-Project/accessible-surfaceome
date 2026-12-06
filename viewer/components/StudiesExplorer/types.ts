@@ -60,19 +60,19 @@ export const CHOICES: { key: Choice; label: string; desc: (nCounted: number) => 
     key: "consensus",
     label: "Consensus list",
     desc: (n) =>
-      `Every protein any of the ${n} counted datasets detected, ranked by how many found it.`,
+      `Every protein any of the ${n} counted publications detected, ranked by how many unique publications found it.`,
   },
   {
     key: "novel",
     label: "New candidates",
     desc: () =>
-      `Detected on intact cells by at least ${DISCOVERY_MIN} counted datasets, listed by at most one of the five surfaceome databases, and enriched over background (surface preference +10 or more). All three are adjustable.`,
+      `Detected on intact cells in at least ${DISCOVERY_MIN} counted publications, listed by at most one of the five surfaceome databases, and enriched over background (surface preference +10 or more). All three are adjustable.`,
   },
   {
     key: "review",
     label: "Possible misses",
     desc: () =>
-      `Detected by at least ${DISCOVERY_MIN} counted datasets and enriched over background (surface preference +10 or more), but our deep dive rates them Low confidence, Uncertain or Not surface: a review list for our own calls.`,
+      `Detected in at least ${DISCOVERY_MIN} counted publications and enriched over background (surface preference +10 or more), but our deep dive rates them Low confidence, Uncertain or Not surface: a review list for our own calls.`,
   },
   {
     key: "compare",

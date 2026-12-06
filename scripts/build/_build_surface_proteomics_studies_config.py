@@ -9,10 +9,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 HGNC_TSV = REPO_ROOT / "data" / "external" / "hgnc" / "hgnc_complete_set.tsv"
 
-SNAPSHOT = "2026-12-01-abundance-v10"
+SNAPSHOT = "2026-12-05-abundance-v11"
 # Non-baseline states of the sweep's inputs (senescent, infected, knockout, treated cells),
 # one shown-not-counted arm each; built by the analysis repo's perturbed_arms.py from SNAPSHOT.
-PERTURBED_SNAPSHOT = "2026-12-01-perturbed-v8"
+PERTURBED_SNAPSHOT = "2026-12-05-perturbed-v9"
 PROCESSED_PREFIX = "sprint3/s3e8-cross-method-surfaceome"
 ANALYSIS_DIR = "analysis/sprint3/s3e8-cross-method-surfaceome"
 METHOD_AUDIT_PATH = f"{ANALYSIS_DIR}/method_audit.json"
@@ -100,6 +100,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "lu-molm14-2021",
         "zurli-bcell-pmp-2020",
         "lango-hl60-proteolysis-2020",
+        "lango-hl60-trypsin-2020",
+        "lango-hl60-chymotrypsin-2020",
         "vit-lymphoma-hptc-2019",
         "lango-leukemia-2017",
         "glisovic-molm14-pm-2017",
@@ -133,7 +135,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "mooney-os-2026",
         "chen-pc3-2026",
         "laurent-gsc-2026",
-        "kuffa-crcpolar-2026",
+        "kuffa-crcpolar-peptide-2026",
+        "kuffa-crcpolar-protein-2026",
         "sucam-jhh4-carboxyl-2026",
         "sucam-jhh4-glyco-2026",
         "sucam-jhh4-multiplex-2026",
@@ -366,9 +369,27 @@ PER_LINE_TABLES: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "cell-surface-proteomics/2026-12-01-sweep-v22/sources/yen-breast-cancer-2017/yen_breast_glycoproteins_by_cell_line.tsv",
         "uniprot_accession",
         (
-            "BT474", "BT549", "HCC1143", "HCC1395", "HCC1428", "HCC1937", "HCC1954",
-            "HCC38", "HCC70", "HS578T", "MB157", "MB231", "MB436", "MB468", "MCF7",
-            "SKBR3", "SUM149", "SUM185", "SUM229", "T47D", "ZR751",
+            "BT474",
+            "BT549",
+            "HCC1143",
+            "HCC1395",
+            "HCC1428",
+            "HCC1937",
+            "HCC1954",
+            "HCC38",
+            "HCC70",
+            "HS578T",
+            "MB157",
+            "MB231",
+            "MB436",
+            "MB468",
+            "MCF7",
+            "SKBR3",
+            "SUM149",
+            "SUM185",
+            "SUM229",
+            "T47D",
+            "ZR751",
         ),
     ),
 }

@@ -45,11 +45,11 @@ function spChipClass(pref: CatalogRow["sp_pref"]): string {
 
 function spChipTitle(row: CatalogRow): string {
   const n = row.sp_counted ?? 0;
-  const base = `Detected in ${n} counted surface-proteomics dataset${n === 1 ? "" : "s"}`;
-  if (!row.sp_pref) return `${base} · no quantitative background comparison yet — click to see datasets`;
+  const base = `Detected in ${n} counted surface-proteomics publication${n === 1 ? "" : "s"}`;
+  if (!row.sp_pref) return `${base} · no quantitative background comparison yet — click to see studies`;
   const mean = row.sp_pref_mean;
   const delta = mean != null ? ` (${mean > 0 ? `+${mean}` : mean} percentile pts vs background)` : "";
-  return `${base} · ${PREF_LABEL[row.sp_pref]}${delta} — click to see datasets`;
+  return `${base} · ${PREF_LABEL[row.sp_pref]}${delta} — click to see studies`;
 }
 
 function SortableHeader({
@@ -153,12 +153,13 @@ export function CatalogTableHeader({
         sortDir={sortDir}
         onClick={onSort}
         align="center"
-        title="Counted surface-proteomics datasets that detected it (sort)"
+        title="Unique counted surface-proteomics publications that detected it (sort)"
         info={
           <>
             How many of the {n_proteomics_datasets ?? "counted"} published intact-cell
-            surface-proteomics datasets that pass our review detected this protein. Experimental
-            surface evidence, independent of the five databases. Click a number to see the datasets.{" "}
+            surface-proteomics publications that pass our review detected this protein (each
+            paper counts once even when it contributes several arms). Experimental surface
+            evidence, independent of the five databases. Click a number to see the studies.{" "}
             <br />
             <br />
             Chip color shows surface-vs-background rank preference (not study count):{" "}
@@ -387,7 +388,7 @@ export function CatalogRowView({
             {row.sp_counted}
           </a>
         ) : (
-          <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics dataset">
+          <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics publication">
             0
           </span>
         )}

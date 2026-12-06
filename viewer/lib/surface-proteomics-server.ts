@@ -23,7 +23,7 @@ export interface ProteomicsRowSummary {
   prefMean?: number;
 }
 
-/** Base accession → counted dataset count + surface-vs-background preference (only counted > 0). */
+/** Base accession → unique counted publication count + surface-vs-background preference (only counted > 0). */
 export function proteomicsSummaryByAccession(): Map<string, ProteomicsRowSummary> {
   const out = new Map<string, ProteomicsRowSummary>();
   const indexPath = path.join(DIR, "studies.json");
@@ -35,7 +35,11 @@ export function proteomicsSummaryByAccession(): Map<string, ProteomicsRowSummary
       readFileSync(path.join(DIR, "presence", `${String(i).padStart(2, "0")}.json`), "utf8"),
     ) as PresenceShard;
     for (const [acc, e] of Object.entries(shard)) {
-      const n = e.a.filter((j) => counted.has(j)).length;
+      const pubs = new Set<string>();
+      for (const j of e.a) {
+        if (counted.has(j)) pubs.add(index.arms[j].publication);
+      }
+      const n = pubs.size;
       if (!n) continue;
       const { verdict, mean } = surfacePreference(e.p);
       out.set(
@@ -49,7 +53,7 @@ export function proteomicsSummaryByAccession(): Map<string, ProteomicsRowSummary
   return out;
 }
 
-/** Base accession → number of counted datasets detecting it (only > 0). */
+/** Base accession → number of unique counted publications detecting it (only > 0). */
 export function countedByAccession(): Map<string, number> {
   const out = new Map<string, number>();
   for (const [acc, s] of proteomicsSummaryByAccession()) out.set(acc, s.counted);
@@ -86,11 +90,12 @@ export function countedTotals(includeOther: boolean): {
   };
 }
 
-/** Number of counted datasets, for column headers and tooltips. */
+/** Number of unique counted publications, for column headers and tooltips. */
 export function nCountedDatasets(): number {
   const indexPath = path.join(DIR, "studies.json");
   if (!existsSync(indexPath)) return 0;
-  return (JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex).n_admitted_arms;
+  const index = JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex;
+  return new Set(index.arms.filter(isCounted).map((a) => a.publication)).size;
 }
 
 /** Attach `sp_counted` (+ surface-vs-background preference when available) to catalog rows. */
