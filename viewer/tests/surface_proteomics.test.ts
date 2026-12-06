@@ -7,6 +7,7 @@ import {
   countedRank,
   surfacePreference,
   formatQuant,
+  formatStudyPct,
   ordinalPct,
   shareBelow,
   AUROC_RESCUE,
@@ -123,6 +124,11 @@ test("quantity formatting", () => {
   assert.equal(formatQuant(11864.4), "11,864");
   assert.equal(formatQuant(23.44), "23.4");
   assert.equal(formatQuant(2.5e9), "2.50e9");
+  assert.equal(formatStudyPct(0, 88), "0%");
+  assert.equal(formatStudyPct(1, 88), "1%");
+  assert.equal(formatStudyPct(1, 250), "<1%");
+  assert.equal(formatStudyPct(73, 88), "83%");
+  assert.equal(formatStudyPct(88, 88), "100%");
 });
 
 test("surface preference: differences, mean and verdict", () => {

@@ -25,6 +25,7 @@ import {
   type InternalizationModeKey,
 } from "../../lib/internalization";
 import { prettyEnum } from "../../lib/enums";
+import { formatStudyPct } from "../../lib/surface-proteomics";
 import {
   DD_BOOL_FIELDS,
   DD_ENUM_FIELDS,
@@ -2450,8 +2451,8 @@ export function CatalogTable({
             sortDir={sortDir}
             onClick={setSort}
             align="center"
-            title="Unique counted surface-proteomics publications that detected it (sort)"
-            info={`How many of the ${n_proteomics_datasets ?? "counted"} published intact-cell surface-proteomics publications that pass our review detected this protein (each paper counts once even when it contributes several arms). Experimental surface evidence, independent of the five databases. Click a number to see the studies.`}
+            title="Share of counted surface-proteomics publications that detected it (sort)"
+            info={`Percentage of the ${n_proteomics_datasets ?? "counted"} published intact-cell surface-proteomics publications that pass our review detecting this protein (each paper counts once even when it contributes several arms; hover for exact counts). Experimental surface evidence, independent of the five databases. Click a value to see the studies.`}
           />
           {CATALOG_MODELS.map((m) => (
             <SortableHeader
@@ -2575,6 +2576,7 @@ export function CatalogTable({
                     virtualStart={item.start}
                     isSelected={isSelected}
                     onSelect={handleSelectSymbol}
+                    n_proteomics_datasets={n_proteomics_datasets}
                   />
                 );
               })
@@ -2826,6 +2828,7 @@ function CatalogRowView({
   virtualStart,
   isSelected,
   onSelect,
+  n_proteomics_datasets,
 }: {
   row: CatalogRow;
   measureRef?: (el: HTMLDivElement | null) => void;
@@ -2833,6 +2836,7 @@ function CatalogRowView({
   virtualStart?: number;
   isSelected: boolean;
   onSelect: (symbol: string) => void;
+  n_proteomics_datasets?: number;
 }) {
   // Genes with a deep-dive go straight to the rich deep-dive page on
   // click — the side-rationale drawer is redundant for those (the
@@ -2934,14 +2938,23 @@ function CatalogRowView({
           <a
             href={row.deep_dive ? `/${row.symbol}/#section-expression` : "/surface-proteomics/"}
             className={styles.proteomicsLink}
-            aria-label={`Detected by ${row.sp_counted} counted surface-proteomics publication${row.sp_counted === 1 ? "" : "s"}`}
+            title={
+              n_proteomics_datasets
+                ? `Detected in ${formatStudyPct(row.sp_counted, n_proteomics_datasets)} of counted surface-proteomics publications (${row.sp_counted} of ${n_proteomics_datasets})`
+                : `Detected by ${row.sp_counted} counted surface-proteomics publication${row.sp_counted === 1 ? "" : "s"}`
+            }
+            aria-label={
+              n_proteomics_datasets
+                ? `Detected in ${formatStudyPct(row.sp_counted, n_proteomics_datasets)} of counted surface-proteomics publications (${row.sp_counted} of ${n_proteomics_datasets})`
+                : `Detected by ${row.sp_counted} counted surface-proteomics publication${row.sp_counted === 1 ? "" : "s"}`
+            }
             onClick={(e) => e.stopPropagation()}
           >
-            {row.sp_counted}
+            {n_proteomics_datasets ? formatStudyPct(row.sp_counted, n_proteomics_datasets) : row.sp_counted}
           </a>
         ) : (
           <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics publication">
-            0
+            {n_proteomics_datasets ? "0%" : 0}
           </span>
         )}
       </div>

@@ -427,9 +427,9 @@ export function StudyPresence({ uniprotAcc, symbol }: Props) {
       <div className={`label-mono ${styles.subhead}`}>
         Published surface-proteomics studies
         <span className={styles.rollup}>
-          Detected in {pubHits.size} of {pubs.size} counted publications (
-          {pubs.size ? Math.round((100 * pubHits.size) / pubs.size) : 0}%;{" "}
-          {countedHits.length} of {counted.length} datasets)
+          Detected in {pubs.size ? Math.round((100 * pubHits.size) / pubs.size) : 0}% of counted
+          publications ({pubHits.size} of {pubs.size}; {countedHits.length} of {counted.length}{" "}
+          datasets)
           {includeOther ? `, counting ${otherCountedHits} other-condition dataset${otherCountedHits === 1 ? "" : "s"}` : ""}
           {otherHits > 0 ? `, plus ${otherHits} not counted` : ""}.
           {countedHits.length + otherHits > 0 ? (
