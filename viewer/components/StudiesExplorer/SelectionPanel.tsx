@@ -138,6 +138,10 @@ export function SelectionPanel({
   }, [selKey]);
 
   const counted = useMemo(() => new Set(countedIdx), [countedIdx]);
+  const countedPubCount = useMemo(
+    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
+    [countedIdx, arms],
+  );
   const proteins = useMemo<Protein[]>(() => {
     if (!presence) return [];
     const sel = new Set(selected);
@@ -215,10 +219,6 @@ export function SelectionPanel({
         p.acc.includes(f) ||
         p.symbol.toUpperCase().includes(f) ||
         p.name.toUpperCase().includes(f)),
-  );
-  const countedPubCount = useMemo(
-    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
-    [countedIdx, arms],
   );
   // Default order: most-detected first, so the strongest surface evidence leads.
   const shown =
