@@ -1703,9 +1703,9 @@ export function CatalogTable({
                   <div className={styles.filterChips}>
                     {(
                       [
-                        { k: "ge1", label: "≥1 dataset" },
-                        { k: "ge3", label: "≥3 datasets" },
-                        { k: "ge10", label: "≥10 datasets" },
+                        { k: "ge1", label: "≥1 paper" },
+                        { k: "ge3", label: "≥3 papers" },
+                        { k: "ge10", label: "≥10 papers" },
                         { k: "none", label: "none" },
                       ] as const
                     ).map(({ k, label }) => {
@@ -1726,7 +1726,7 @@ export function CatalogTable({
                     })}
                   </div>
                   <span className={styles.filterHint}>
-                    Detected on intact cells by this many of the counted datasets
+                    Detected on intact cells by this many of the counted publications
                     {n_proteomics_datasets ? ` (of ${n_proteomics_datasets})` : ""}.{" "}
                     <a href="/surface-proteomics/">About the data</a>. Click an active chip to clear.
                   </span>
@@ -2450,8 +2450,8 @@ export function CatalogTable({
             sortDir={sortDir}
             onClick={setSort}
             align="center"
-            title="Counted surface-proteomics datasets that detected it (sort)"
-            info={`How many of the ${n_proteomics_datasets ?? "counted"} published intact-cell surface-proteomics datasets that pass our review detected this protein. Experimental surface evidence, independent of the five databases. Click a number to see the datasets.`}
+            title="Unique counted surface-proteomics publications that detected it (sort)"
+            info={`How many of the ${n_proteomics_datasets ?? "counted"} published intact-cell surface-proteomics publications that pass our review detected this protein (each paper counts once even when it contributes several arms). Experimental surface evidence, independent of the five databases. Click a number to see the studies.`}
           />
           {CATALOG_MODELS.map((m) => (
             <SortableHeader
@@ -2663,7 +2663,7 @@ function buildCatalogTsv(rows: CatalogRow[]): string {
     "sonnet_ncbi_verdict", "sonnet_ncbi_reason",
     "opus_ncbi_verdict",   "opus_ncbi_reason",
     "has_deep_dive",
-    "n_counted_surface_proteomics_datasets",
+    "n_counted_surface_proteomics_publications",
     "internalization_lit_grade",
     "internalization_lit_confidence",
     "internalization_basal_grade",
@@ -2934,13 +2934,13 @@ function CatalogRowView({
           <a
             href={row.deep_dive ? `/${row.symbol}/#section-expression` : "/surface-proteomics/"}
             className={styles.proteomicsLink}
-            aria-label={`Detected by ${row.sp_counted} counted surface-proteomics dataset${row.sp_counted === 1 ? "" : "s"}`}
+            aria-label={`Detected by ${row.sp_counted} counted surface-proteomics publication${row.sp_counted === 1 ? "" : "s"}`}
             onClick={(e) => e.stopPropagation()}
           >
             {row.sp_counted}
           </a>
         ) : (
-          <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics dataset">
+          <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics publication">
             0
           </span>
         )}

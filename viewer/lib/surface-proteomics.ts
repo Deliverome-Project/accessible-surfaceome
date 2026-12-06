@@ -342,8 +342,8 @@ export function letter(i: number): string {
 }
 
 /**
- * Where a protein detected in `k` counted datasets ranks among every protein
- * any counted dataset detected: the share with fewer detections, and the
+ * Where a protein detected in `k` counted publications ranks among every protein
+ * any counted publication detected: the share with fewer detections, and the
  * median count. Null when the histogram is missing or `k` is 0.
  */
 export function countedRank(

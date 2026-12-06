@@ -73,11 +73,11 @@ export default function SurfaceProteomicsPage() {
             Which proteins have published experiments actually found on the
             outside of human cells? We collected {index.n_arms} datasets from {index.n_publications} cell-surface
             proteomics papers and matched every reported protein to its UniProt
-            accession. <strong>{counted.length} datasets</strong> from{" "}
-            {countedPapers} papers pass our quality review (see &ldquo;How to interpret these datasets&rdquo;)
+            accession. <strong>{countedPapers} publications</strong> ({counted.length} datasets)
+            pass our quality review (see &ldquo;How to interpret these datasets&rdquo;)
             and count as surface evidence; together they detect{" "}
             <strong>{index.n_accessions_admitted.toLocaleString("en-US")} proteins</strong>.
-            The other {index.n_arms - counted.length} are listed for completeness
+            The other {index.n_arms - counted.length} datasets are listed for completeness
             and marked as not counted.
           </p>
           <p className={styles.lede}>
@@ -246,11 +246,13 @@ export default function SurfaceProteomicsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt>Counted datasets</dt>
+                  <dt>Counted publications</dt>
                   <dd>
-                    For a protein, how many of the {counted.length} counted datasets detected
-                    it. Many independent detections on intact cells is strong evidence
-                    that the protein is surface-exposed in at least some cell types.
+                    For a protein, how many of the {countedPapers} unique counted publications
+                    detected it (counting each paper once even when it contributes several
+                    arms). Independent detections across multiple papers on intact cells are
+                    strong evidence that the protein is surface-exposed in at least some cell
+                    types.
                   </dd>
                 </div>
               </dl>
