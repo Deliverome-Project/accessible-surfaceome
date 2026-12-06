@@ -344,6 +344,7 @@ def build_rdm_metadata(
     return {
         "resource_type": {"id": "dataset"},
         "title": RECORD_TITLE,
+        "publisher": "Zenodo",
         "version": version,
         "publication_date": publication_date,
         "creators": COMPENDIUM_CREATORS,

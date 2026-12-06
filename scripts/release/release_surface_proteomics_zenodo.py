@@ -89,8 +89,9 @@ from _surface_proteomics_zenodo_docs import (  # noqa: E402, F401  # ty: ignore[
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 
-# Set this once v1.0.0 is published on Zenodo so future runs can omit --concept-id.
-CONCEPT_RECID: str | None = None
+# Concept record ID for the Deliverome Human Cell-Surface Proteomics Compendium
+# (concept DOI 10.5281/zenodo.24885567). Future versions can omit --concept-id.
+CONCEPT_RECID: str | None = "24885567"
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$")
 
 

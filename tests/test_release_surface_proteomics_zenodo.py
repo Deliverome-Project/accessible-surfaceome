@@ -191,6 +191,7 @@ def test_build_rdm_metadata_has_cc0_funders_and_related_dois(tmp_path: Path) -> 
         version="1.0.0", publication_date="2026-12-06", studies=studies
     )
     assert meta["resource_type"] == {"id": "dataset"}
+    assert meta["publisher"] == "Zenodo"
     assert meta["rights"] == [{"id": "cc0-1.0"}]
     assert len(meta["funding"]) == 3
     assert [c["person_or_org"]["family_name"] for c in meta["creators"]] == [
