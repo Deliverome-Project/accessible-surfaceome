@@ -15,7 +15,7 @@ import type { CatalogRow } from "./surfaceome";
 
 const DIR = path.join(process.cwd(), "public", "data", "surface-proteomics");
 
-/** Base accession → number of counted datasets detecting it (only > 0). */
+/** Base accession → number of unique counted publications detecting it (only > 0). */
 export function countedByAccession(): Map<string, number> {
   const out = new Map<string, number>();
   const indexPath = path.join(DIR, "studies.json");
@@ -27,8 +27,11 @@ export function countedByAccession(): Map<string, number> {
       readFileSync(path.join(DIR, "presence", `${String(i).padStart(2, "0")}.json`), "utf8"),
     ) as PresenceShard;
     for (const [acc, e] of Object.entries(shard)) {
-      const n = e.a.filter((j) => counted.has(j)).length;
-      if (n) out.set(acc, n);
+      const pubs = new Set<string>();
+      for (const j of e.a) {
+        if (counted.has(j)) pubs.add(index.arms[j].publication);
+      }
+      if (pubs.size) out.set(acc, pubs.size);
     }
   }
   return out;
@@ -64,11 +67,11 @@ export function countedTotals(includeOther: boolean): {
   };
 }
 
-/** Number of counted datasets, for column headers and tooltips. */
+/** Number of unique counted publications, for column headers and tooltips. */
 export function nCountedDatasets(): number {
   const indexPath = path.join(DIR, "studies.json");
   if (!existsSync(indexPath)) return 0;
-  return (JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex).n_admitted_arms;
+  return (JSON.parse(readFileSync(indexPath, "utf8")) as StudyIndex).n_admitted_publications;
 }
 
 /** Attach `sp_counted` to catalog rows, joined on base UniProt accession. */

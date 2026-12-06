@@ -116,19 +116,19 @@ const CHOICES: { key: Choice; label: string; desc: (nCounted: number) => string 
     key: "consensus",
     label: "Consensus list",
     desc: (n) =>
-      `Every protein any of the ${n} counted datasets detected, ranked by how many found it.`,
+      `Every protein any of the ${n} counted publications detected, ranked by how many publications found it.`,
   },
   {
     key: "novel",
     label: "New candidates",
     desc: () =>
-      `Detected on intact cells by at least ${DISCOVERY_MIN} counted datasets, listed by at most one of the five surfaceome databases, and enriched over background (surface preference +10 or more). All three are adjustable.`,
+      `Detected on intact cells by at least ${DISCOVERY_MIN} counted publications, listed by at most one of the five surfaceome databases, and enriched over background (surface preference +10 or more). All three are adjustable.`,
   },
   {
     key: "review",
     label: "Possible misses",
     desc: () =>
-      `Detected by at least ${DISCOVERY_MIN} counted datasets and enriched over background (surface preference +10 or more), but our deep dive rates them Low confidence, Uncertain or Not surface: a review list for our own calls.`,
+      `Detected by at least ${DISCOVERY_MIN} counted publications and enriched over background (surface preference +10 or more), but our deep dive rates them Low confidence, Uncertain or Not surface: a review list for our own calls.`,
   },
   {
     key: "compare",
@@ -203,6 +203,10 @@ export function StudiesExplorer({ index }: Props) {
   const nOther = useMemo(() => arms.filter((a) => a.status === "perturbed").length, [arms]);
   const nCountableOther = useMemo(() => countableOtherConditions(arms).length, [arms]);
   const countedIdx = useMemo(() => arms.flatMap((a, i) => (counts(a) ? [i] : [])), [arms, counts]);
+  const countedPubCount = useMemo(
+    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
+    [countedIdx, arms],
+  );
   const [query, setQuery] = useState("");
   // Catalog-style chips: nothing checked = no filter; checked values OR together.
   const [statuses, setStatuses] = useState<Set<ArmStatus>>(() => new Set());
@@ -581,7 +585,7 @@ export function StudiesExplorer({ index }: Props) {
             <ul className={styles.tipList}>
               {CHOICES.filter((c) => VIEWS.includes(c.key as View)).map((c) => (
                 <li key={c.key}>
-                  <strong>{c.label}:</strong> {c.desc(countedIdx.length)}
+                  <strong>{c.label}:</strong> {c.desc(countedPubCount)}
                 </li>
               ))}
             </ul>
@@ -600,7 +604,7 @@ export function StudiesExplorer({ index }: Props) {
           ))}
         </div>
         <p className={styles.startDesc}>
-          {CHOICES.find((c) => c.key === (active ?? "compare"))?.desc(countedIdx.length)}
+          {CHOICES.find((c) => c.key === (active ?? "compare"))?.desc(countedPubCount)}
         </p>
         {nOther > 0 ? (
           <p className={styles.otherNote} data-on={includeOther ? "true" : "false"}>
@@ -1025,6 +1029,10 @@ function SelectionPanel({
   }, [selKey]);
 
   const counted = useMemo(() => new Set(countedIdx), [countedIdx]);
+  const countedPubCount = useMemo(
+    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
+    [countedIdx, arms],
+  );
   const proteins = useMemo<Protein[]>(() => {
     if (!presence) return [];
     const sel = new Set(selected);
@@ -1032,6 +1040,10 @@ function SelectionPanel({
     for (const [acc, e] of Object.entries(presence)) {
       const hit = e.a.filter((i) => sel.has(i));
       if (!hit.length) continue;
+      const countedPubs = new Set<string>();
+      for (const i of e.a) {
+        if (counted.has(i)) countedPubs.add(arms[i].publication);
+      }
       out.push({
         acc,
         symbol: e.s,
@@ -1040,14 +1052,14 @@ function SelectionPanel({
         votes: e.v ?? null,
         tier: tierOf(e),
         arms: new Set(hit),
-        nCounted: e.a.filter((i) => counted.has(i)).length,
+        nCounted: countedPubs.size,
         q: selected.length === 1 ? (e.q?.[String(selected[0])] ?? null) : null,
         pref: surfacePreference(e.p),
         prefRaw: e.p,
       });
     }
     return out;
-  }, [presence, selected, counted]);
+  }, [presence, selected, counted, arms]);
 
   const combos = useMemo(() => {
     if (selected.length < 2 || selected.length > MAX_UPSET) return [];
@@ -1111,6 +1123,7 @@ function SelectionPanel({
             (view === "novel" || view === "review"
               ? (b.pref.mean ?? -999) - (a.pref.mean ?? -999)
               : 0) ||
+            (consensus ? b.nCounted - a.nCounted : 0) ||
             b.arms.size - a.arms.size ||
             b.nCounted - a.nCounted ||
             Number(!a.symbol) - Number(!b.symbol) ||
@@ -1147,7 +1160,7 @@ function SelectionPanel({
       "uniprot_acc",
       "db_votes_of_5",
       "surfaceome_tier",
-      "n_counted_datasets_detected",
+      "n_counted_publications_detected",
       "surface_pref_vs_procan",
       "surface_pref_vs_membrane",
       ...(single && arms[selected[0]].quant_unit
@@ -1216,7 +1229,7 @@ function SelectionPanel({
       <p className={styles.summary}>
         {view === "novel" ? (
           <>
-            Proteins detected on intact cells by at least {minCounted} counted dataset
+            Proteins detected on intact cells by at least {minCounted} counted publication
             {minCounted === 1 ? "" : "s"}, listed as surface by at most {maxDb} of the five
             surfaceome databases (UniProt, GO, SURFY, CSPA, HPA)
             {minPref == null ? "" : `, and ranking at least ${minPref > 0 ? "+" : ""}${minPref} points higher in surface preps than in the whole proteome and membrane preps`}
@@ -1228,7 +1241,7 @@ function SelectionPanel({
           </>
         ) : view === "review" ? (
           <>
-            Proteins detected on intact cells by at least {minCounted} counted dataset
+            Proteins detected on intact cells by at least {minCounted} counted publication
             {minCounted === 1 ? "" : "s"}
             {minPref == null ? "" : ` and ranking at least ${minPref > 0 ? "+" : ""}${minPref} points higher in surface preps than in the whole proteome and membrane preps`}
             , that our deep dive rated Low confidence, Uncertain or Not surface. Sorted by surface
@@ -1239,8 +1252,9 @@ function SelectionPanel({
         ) : consensus ? (
           <>
             <strong>{proteins.length.toLocaleString("en-US")}</strong> proteins were detected by at
-            least one of the {selected.length} counted datasets, ranked by how many of them
-            found each one, so the proteins most experiments agree on come first.
+            least one of the {countedPubCount} counted publications ({selected.length} datasets),
+            ranked by how many unique publications found each one, so the proteins most studies
+            agree on come first.
           </>
         ) : single ? (
           <>
@@ -1430,16 +1444,16 @@ function SelectionPanel({
           <input
             type="number"
             min={1}
-            max={countedIdx.length}
+            max={countedPubCount}
             value={minCounted}
             onChange={(e) => {
-              const v = Math.max(1, Math.min(countedIdx.length, Number(e.target.value) || 1));
+              const v = Math.max(1, Math.min(countedPubCount, Number(e.target.value) || 1));
               setMinCounted(v);
               setLimit(PAGE);
             }}
-            aria-label="Minimum number of counted datasets"
+            aria-label="Minimum number of counted publications"
           />
-          counted dataset{minCounted === 1 ? "" : "s"}
+          counted publication{minCounted === 1 ? "" : "s"}
         </label>
         {view === "novel" ? (
           <>
@@ -1531,7 +1545,7 @@ function SelectionPanel({
               {pHeader("name", "Name")}
               {pHeader("votes", "DB votes", true, tooltips.db_votes)}
               {pHeader("tier", "Surfaceome tier")}
-              {pHeader("counted", `Counted datasets (of ${countedIdx.length})`)}
+              {pHeader("counted", `Counted publications (of ${countedPubCount})`)}
               {pHeader(
                 "pref",
                 "Surface pref.",
