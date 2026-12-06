@@ -12,7 +12,7 @@ import type { StudyArm } from "../lib/surface-proteomics";
 const LIST = { name: "Deliverome_surface_proteomics_studies_sweep-v12.xlsx", url: "https://drive.google.com/file/d/X/view" };
 const arm = (o: Partial<StudyArm>) => ({ repository: null, repository_ids: [], ...o }) as unknown as StudyArm;
 
-test("a dataset links its workbook tab and its raw-data deposit", () => {
+test("a dataset links its raw-data deposit without linking the legacy study workbook", () => {
   const html = renderToStaticMarkup(
     <ArmSources
       arm={arm({
@@ -27,8 +27,8 @@ test("a dataset links its workbook tab and its raw-data deposit", () => {
       studyList={LIST}
     />,
   );
-  assert.match(html, /href="https:\/\/drive.google.com\/file\/d\/X\/view"/);
-  assert.match(html, /tab “sucam-2026”/);
+  assert.doesNotMatch(html, /drive\.google\.com/);
+  assert.doesNotMatch(html, /Study list/);
   assert.match(html, /href="https:\/\/www.ebi.ac.uk\/pride\/archive\/projects\/PXD068779"/);
   assert.match(html, /raw files/);
 });

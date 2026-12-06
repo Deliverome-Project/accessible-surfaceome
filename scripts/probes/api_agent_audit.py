@@ -12,7 +12,8 @@ Three layers of checks:
 1. **Worker platform hostname** (``workers.dev``, outside zone Bot Fight Mode):
    always deterministic from CI — verifies ``/robots.txt``, ``/llms.txt``,
    ``/``, ``/v1``, ``HEAD`` support, and case-insensitive ``.md`` lookup.
-2. **Custom domains** (``api.deliverome.org``, ``surfaceome.deliverome.org``):
+2. **Custom domains** (``api.deliverome.org``, ``surfaceome.deliverome.org``,
+   ``data.deliverome.org``):
    verifies live root discovery paths, ``HEAD``, bot User-Agents (``GPTBot``,
    ``ClaudeBot``), and ``/llms.txt`` / ``/surfaceome-api.skill.md``. Any 5xx
    (including 526), 404, 405, or ``Disallow: /`` ALWAYS fails. With
@@ -45,6 +46,7 @@ import httpx
 WORKER_PLATFORM = "https://surfaceome-api.beccajcarlson.workers.dev"
 API_ORIGIN = "https://api.deliverome.org"
 SITE_ORIGIN = "https://surfaceome.deliverome.org"
+DATA_ORIGIN = "https://data.deliverome.org"
 EXPECTED_ROUTE_PATTERN = "api.deliverome.org/*"
 EXPECTED_WORKER_SCRIPT = "surfaceome-api"
 SAMPLE_GENE = "KLK2"
@@ -135,6 +137,17 @@ def validate_llms_txt(resp: httpx.Response) -> str | None:
     return None
 
 
+def validate_data_llms_txt(resp: httpx.Response) -> str | None:
+    if resp.status_code != 200:
+        return f"expected HTTP 200, got {resp.status_code}"
+    ct = (resp.headers.get("content-type") or "").lower()
+    if "text/plain" not in ct and "text/markdown" not in ct:
+        return f"expected text/plain or text/markdown, got {ct!r}"
+    if "data.deliverome.org" not in resp.text:
+        return "missing reference to data.deliverome.org"
+    return None
+
+
 def validate_v1_index(resp: httpx.Response) -> str | None:
     if resp.status_code != 200:
         return f"expected HTTP 200, got {resp.status_code}"
@@ -188,11 +201,13 @@ def build_probes(
     worker_base: str = WORKER_PLATFORM,
     api_origin: str = API_ORIGIN,
     site_origin: str = SITE_ORIGIN,
+    data_origin: str = DATA_ORIGIN,
     gene: str = SAMPLE_GENE,
 ) -> list[Probe]:
     wb = worker_base.rstrip("/")
     api = api_origin.rstrip("/")
     site = site_origin.rstrip("/")
+    data = data_origin.rstrip("/")
     gene_lower = gene.lower()
 
     probes: list[Probe] = [
@@ -270,6 +285,16 @@ def build_probes(
             validate_markdown_ok,
         ),
         Probe("site: GET /sitemap.xml", "GET", f"{site}/sitemap.xml", "custom", validate_xml_ok),
+        Probe("data: GET /robots.txt", "GET", f"{data}/robots.txt", "custom", validate_robots_txt),
+        Probe(
+            "data: HEAD /robots.txt",
+            "HEAD",
+            f"{data}/robots.txt",
+            "custom",
+            validate_head_ok("text/plain"),
+        ),
+        Probe("data: GET /llms.txt", "GET", f"{data}/llms.txt", "custom", validate_data_llms_txt),
+        Probe("data: GET /sitemap.xml", "GET", f"{data}/sitemap.xml", "custom", validate_xml_ok),
     ]
 
     for bot_name, bot_ua in BOT_USER_AGENTS:

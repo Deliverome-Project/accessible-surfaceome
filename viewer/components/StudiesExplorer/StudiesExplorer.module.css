@@ -950,11 +950,15 @@
 }
 
 /* The chemistry pill wraps inside the study table: "GLYCOPROTEIN CAPTURE" on one
-   line held that column at 198px. */
+   line held that column at 198px. Target all descendants (not just `> *`) because
+   StatusPill wraps itself in HoverTip when `title` is set, otherwise the inner
+   `.pill` keeps `white-space: nowrap` and overflows into the Sample column. */
 .chemCell {
   max-width: 8.5rem;
 }
 
-.chemCell > * {
+.chemCell * {
   white-space: normal;
+  max-width: 100%;
+  line-height: 1.25;
 }

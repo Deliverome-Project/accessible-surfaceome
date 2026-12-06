@@ -231,11 +231,9 @@ export function PaperLinks({ arm }: { arm: StudyArm }) {
   );
 }
 
-/** One dataset's own sources: its tab in the shared study workbook, and
- *  where its raw instrument files are (from the S3E8 raw-data audit). */
+/** One dataset's own raw-data and repository links (from the S3E8 raw-data audit). */
 export function ArmSources({
   arm,
-  studyList,
 }: {
   arm: StudyArm;
   studyList?: { name: string; url: string };
@@ -245,16 +243,6 @@ export function ArmSources({
   const rawHref = raw?.url ?? (accs.length ? repositoryUrl(accs[0]) : null);
   return (
     <div className={styles.paperLinks}>
-      {studyList && arm.sheet_tab ? (
-        <a
-          href={studyList.url}
-          target="_blank"
-          rel="noreferrer"
-          title={`Opens ${studyList.name}; this dataset is on the tab named ${arm.sheet_tab}`}
-        >
-          Study list, tab “{arm.sheet_tab}”
-        </a>
-      ) : null}
       {raw ? (
         raw.flag === "raw_not_deposited" || raw.flag === "accession_invalid" || !accs.length ? (
           <span className={styles.sub}>{RAW_FLAG_LABEL[raw.flag]}</span>
