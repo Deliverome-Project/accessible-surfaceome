@@ -14,6 +14,7 @@ on:
     paths:
       - "viewer/**"
       - ".github/workflows/viewer-build.yml"
+      - "scripts/ci/viewer_browser_smoke.py"
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(viewer/|\.github/workflows/viewer-build\.yml$)'; then
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(viewer/|\.github/workflows/viewer-build\.yml$|scripts/ci/viewer_browser_smoke\.py$)'; then
             echo "viewer=true" >> "$GITHUB_OUTPUT"
           else
             echo "viewer=false" >> "$GITHUB_OUTPUT"
@@ -41,7 +42,7 @@ jobs:
   viewer-build:
     needs: changes
     if: needs.changes.outputs.viewer == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: viewer
@@ -100,3 +101,17 @@ jobs:
         env:
           SURFACEOME_API_BASE: local
         run: npm run build
+
+      - name: set up Python + uv for browser smoke test
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14"
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+
+      - name: browser smoke test (Playwright against viewer/out)
+        working-directory: .
+        run: |
+          uv sync --frozen --only-group dev
+          uv run --frozen playwright install --with-deps --only-shell chromium
+          uv run --frozen python scripts/ci/viewer_browser_smoke.py --out-dir viewer/out

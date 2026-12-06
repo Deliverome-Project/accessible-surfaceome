@@ -34,6 +34,7 @@ import {
   CELL_GROUP_LABEL,
   CELL_GROUP_ORDER,
   formatQuant,
+  formatStudyPct,
   ordinalPct,
   type CellGroup,
   PREF_LABEL,
@@ -1545,7 +1546,7 @@ function SelectionPanel({
               {pHeader("name", "Name")}
               {pHeader("votes", "DB votes", true, tooltips.db_votes)}
               {pHeader("tier", "Surfaceome tier")}
-              {pHeader("counted", `Counted publications (of ${countedPubCount})`)}
+              {pHeader("counted", `% of studies (of ${countedPubCount})`)}
               {pHeader(
                 "pref",
                 "Surface pref.",
@@ -1606,8 +1607,13 @@ function SelectionPanel({
                 <td>
                   <TierPill tier={p.tier} />
                 </td>
-                <td className={styles.countedCell}>
-                  <span className={styles.countedNum}>{p.nCounted}</span>
+                <td
+                  className={styles.countedCell}
+                  title={`${p.nCounted} of ${countedPubCount} counted publications (${formatStudyPct(p.nCounted, countedPubCount)})`}
+                >
+                  <span className={styles.countedNum}>
+                    {formatStudyPct(p.nCounted, countedPubCount)}
+                  </span>
                   <Bar value={p.nCounted / Math.max(1, countedIdx.length)} />
                 </td>
                 {/* Left-aligned like Proteins: the cell is a widget, not a bare
