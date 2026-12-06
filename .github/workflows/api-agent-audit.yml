@@ -9,6 +9,8 @@ name: API agent discovery audit
 #   - lowercase `/v1/genes/{symbol}.md` resolves cleanly
 #   - `surfaceome.deliverome.org/robots.txt`, `/llms.txt`,
 #     `/surfaceome-api.skill.md`, and `/sitemap.xml` stay reachable
+#   - `data.deliverome.org/robots.txt`, `/llms.txt`, and `/sitemap.xml`
+#     stay reachable and open to crawlers and AI agents
 #   - when CLOUDFLARE_API_TOKEN + CLOUDFLARE_ZONE_ID are configured, the live
 #     Cloudflare zone route `api.deliverome.org/*` -> `surfaceome-api` is
 #     verified directly via the Cloudflare API.

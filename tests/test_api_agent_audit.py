@@ -87,3 +87,25 @@ def test_validate_cf_routes_payload() -> None:
         "result": [{"pattern": "api.deliverome.org/surfaceome/*", "script": "surfaceome-api"}],
     }
     assert mod.validate_cf_routes_payload(narrow) is not None
+
+
+def test_validate_data_llms_txt_and_data_probes() -> None:
+    mod = _load_mod()
+    ok = httpx.Response(
+        200,
+        headers={"Content-Type": "text/plain; charset=utf-8"},
+        text="# Deliverome Open Data\nhttps://data.deliverome.org/\n",
+    )
+    assert mod.validate_data_llms_txt(ok) is None
+
+    bad = httpx.Response(
+        200,
+        headers={"Content-Type": "text/plain; charset=utf-8"},
+        text="# Wrong site\n",
+    )
+    assert mod.validate_data_llms_txt(bad) is not None
+
+    urls = {p.url for p in mod.build_probes()}
+    assert "https://data.deliverome.org/robots.txt" in urls
+    assert "https://data.deliverome.org/llms.txt" in urls
+    assert "https://data.deliverome.org/sitemap.xml" in urls
