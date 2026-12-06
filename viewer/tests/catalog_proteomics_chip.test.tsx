@@ -58,12 +58,13 @@ test("Proteomics row chip colors by surface-vs-background preference verdict", (
         row: baseRow({ sp_counted: 73, sp_pref: c.pref, sp_pref_mean: c.mean }),
         isSelected: false,
         onSelect: () => {},
-        style: {},
+        n_proteomics_datasets: 88,
       }),
     );
     assert.match(html, new RegExp(`proteomicsChip[^"]*${c.expectedClass}`));
     assert.match(html, c.expectedTitle);
-    assert.match(html, />73<\/a>/);
+    assert.match(html, /73 of 88/);
+    assert.match(html, />83%<\/a>/);
   }
 });
 

@@ -488,6 +488,7 @@ export function CatalogTable({
                     virtualStart={item.start}
                     isSelected={isSelected}
                     onSelect={handleSelectSymbol}
+                    n_proteomics_datasets={n_proteomics_datasets}
                   />
                 );
               })

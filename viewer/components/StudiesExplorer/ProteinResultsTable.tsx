@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   formatQuant,
+  formatStudyPct,
   ordinalPct,
   shortCitation,
   type StudyArm,
@@ -74,7 +75,7 @@ export function ProteinResultsTable({
               {pHeader("name", "Name")}
               {pHeader("votes", "DB votes", true, tooltips.db_votes)}
               {pHeader("tier", "Surfaceome tier")}
-              {pHeader("counted", `Counted publications (of ${countedCount})`)}
+              {pHeader("counted", `% of studies (of ${countedCount})`)}
               {pHeader(
                 "pref",
                 "Surface pref.",
@@ -130,8 +131,13 @@ export function ProteinResultsTable({
                 <td>
                   <TierPill tier={p.tier} />
                 </td>
-                <td className={styles.countedCell}>
-                  <span className={styles.countedNum}>{p.nCounted}</span>
+                <td
+                  className={styles.countedCell}
+                  title={`${p.nCounted} of ${countedCount} counted publications (${formatStudyPct(p.nCounted, countedCount)})`}
+                >
+                  <span className={styles.countedNum}>
+                    {formatStudyPct(p.nCounted, countedCount)}
+                  </span>
                   <Bar value={p.nCounted / Math.max(1, countedCount)} />
                 </td>
                 {/* Left-aligned like Proteins: the cell is a widget, not a bare

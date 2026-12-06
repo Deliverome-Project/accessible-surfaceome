@@ -1363,7 +1363,7 @@
   text-decoration-thickness: 2px;
 }
 
-/* Surface-proteomics count chip: number = counted datasets, color = surface-vs-background preference. */
+/* Surface-proteomics share chip: % of counted publications, color = surface-vs-background preference. */
 .proteomicsCell {
   justify-content: center;
   text-align: center;
@@ -1374,7 +1374,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.9rem;
+  min-width: 2.55rem;
   padding: 0.1rem 0.42rem;
   border-radius: var(--radius-pill);
   font-size: 0.78rem;
