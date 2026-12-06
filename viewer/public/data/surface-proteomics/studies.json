@@ -4542,12 +4542,12 @@
    ],
    "cell_group": "blood_cancer",
    "raw_data": {
-    "flag": "processed_only",
-    "repository": "PRIDE",
+    "flag": "raw_public",
+    "repository": "Deliverome R2",
     "accessions": [
      "PXD052910"
     ],
-    "url": "https://www.ebi.ac.uk/pride/archive/projects/PXD052910"
+    "url": "https://data.deliverome.org/surface-proteomics/werner-jmml-cd34-2025/index.html"
    },
    "sheet_tab": "werner-jmml-cd34-2025",
    "quant_unit": "spectral counts",
