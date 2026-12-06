@@ -391,6 +391,10 @@ def main() -> None:
     if raw and no_raw:
         raise SystemExit(f"no raw-data audit row for: {', '.join(no_raw)}")
     index = {a["id"]: i for i, a in enumerate(arms)}
+    aliases.setdefault(
+        "kuffa-crcpolar-2026",
+        ["kuffa-crcpolar-peptide-2026", "kuffa-crcpolar-protein-2026"],
+    )
     aliases = {k: [c for c in v if c in index] for k, v in aliases.items()}
     aliases = {k: v for k, v in aliases.items() if v}
     logger.info("excluded %d whole-lysate arms: %s", len(excluded), ", ".join(excluded))

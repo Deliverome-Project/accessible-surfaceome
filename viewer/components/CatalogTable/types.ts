@@ -278,7 +278,7 @@ export function buildCatalogTsv(rows: CatalogRow[]): string {
     "sonnet_ncbi_verdict", "sonnet_ncbi_reason",
     "opus_ncbi_verdict", "opus_ncbi_reason",
     "has_deep_dive",
-    "n_counted_surface_proteomics_datasets",
+    "n_counted_surface_proteomics_publications",
   ];
   const body: TsvCell[][] = rows.map((r) => [
     r.symbol,

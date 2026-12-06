@@ -380,7 +380,7 @@ def write_downloads(
                 "name",
                 "surfaceome_tier",
                 "db_votes_of_5",
-                "n_counted_datasets",
+                "n_counted_publications",
                 "surface_pct_median",
                 "membrane_fraction_pct_median",
                 "procan_whole_proteome_pct",
@@ -400,7 +400,7 @@ def write_downloads(
                     e.get("n", ""),
                     e.get("t", "not_deep_dived" if not e["d"] else ""),
                     e.get("v", ""),
-                    sum(1 for i in counted if i in hit),
+                    len({arms[i]["publication"] for i in counted if i in hit}),
                     *[
                         ("" if x is None else x)
                         for x in (e.get("p") or [None, None, None])
@@ -435,9 +435,10 @@ def counted_hist(
     presence: dict[str, set[int]], arms: list[dict[str, Any]]
 ) -> list[int]:
     counted = {i for i, a in enumerate(arms) if a["admitted"]}
-    hist = [0] * (len(counted) + 1)
+    n_pubs = len({arms[i]["publication"] for i in counted})
+    hist = [0] * (n_pubs + 1)
     for idx in presence.values():
-        k = len(idx & counted)
+        k = len({arms[i]["publication"] for i in (idx & counted)})
         if k:
             hist[k] += 1
     return hist
@@ -450,9 +451,10 @@ def cohort_hists(
     tiers: dict[str, str],
 ) -> dict[str, list[int]]:
     counted = {i for i, a in enumerate(arms) if a["admitted"]}
-    out: dict[str, list[int]] = defaultdict(lambda: [0] * (len(counted) + 1))
+    n_pubs = len({arms[i]["publication"] for i in counted})
+    out: dict[str, list[int]] = defaultdict(lambda: [0] * (n_pubs + 1))
     for acc in deep:
-        k = len(presence.get(acc, set()) & counted)
+        k = len({arms[i]["publication"] for i in (presence.get(acc, set()) & counted)})
         out["all"][k] += 1
         if acc in tiers:
             out[tiers[acc]][k] += 1

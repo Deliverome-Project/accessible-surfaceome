@@ -153,14 +153,14 @@ export function SelectionPanel({
         votes: e.v ?? null,
         tier: tierOf(e),
         arms: new Set(hit),
-        nCounted: e.a.filter((i) => counted.has(i)).length,
+        nCounted: new Set(e.a.filter((i) => counted.has(i)).map((i) => arms[i].publication)).size,
         q: selected.length === 1 ? (e.q?.[String(selected[0])] ?? null) : null,
         pref: surfacePreference(e.p),
         prefRaw: e.p,
       });
     }
     return out;
-  }, [presence, selected, counted]);
+  }, [presence, selected, counted, arms]);
 
   const combos = useMemo<ComboRow[]>(() => {
     if (selected.length < 2 || selected.length > MAX_UPSET) return [];
@@ -216,6 +216,10 @@ export function SelectionPanel({
         p.symbol.toUpperCase().includes(f) ||
         p.name.toUpperCase().includes(f)),
   );
+  const countedPubCount = useMemo(
+    () => new Set(countedIdx.map((i) => arms[i].publication)).size,
+    [countedIdx, arms],
+  );
   // Default order: most-detected first, so the strongest surface evidence leads.
   const shown =
     sortKey === null
@@ -225,8 +229,9 @@ export function SelectionPanel({
             (view === "novel" || view === "review"
               ? (b.pref.mean ?? -999) - (a.pref.mean ?? -999)
               : 0) ||
-            b.arms.size - a.arms.size ||
-            b.nCounted - a.nCounted ||
+            (consensus
+              ? b.nCounted - a.nCounted || b.arms.size - a.arms.size
+              : b.arms.size - a.arms.size || b.nCounted - a.nCounted) ||
             Number(!a.symbol) - Number(!b.symbol) ||
             (a.symbol || a.acc).localeCompare(b.symbol || b.acc),
         )
@@ -326,7 +331,7 @@ export function SelectionPanel({
         single={single}
         consensus={consensus}
         selected={selected}
-        countedCount={countedIdx.length}
+        countedCount={countedPubCount}
         filter={filter}
         setFilter={setFilter}
         mode={mode}
@@ -374,7 +379,7 @@ export function SelectionPanel({
       <ProteinResultsTable
         arms={arms}
         selected={selected}
-        countedCount={countedIdx.length}
+        countedCount={countedPubCount}
         shown={shown}
         limit={limit}
         setLimit={setLimit}

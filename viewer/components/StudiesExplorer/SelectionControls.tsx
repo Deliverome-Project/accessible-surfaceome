@@ -34,7 +34,7 @@ export function downloadProteinsCsv({
     "uniprot_acc",
     "db_votes_of_5",
     "surfaceome_tier",
-    "n_counted_datasets_detected",
+    "n_counted_publications_detected",
     "surface_pref_vs_procan",
     "surface_pref_vs_membrane",
     ...(single && arms[selected[0]].quant_unit
@@ -111,7 +111,7 @@ export function SelectionHeader({
       <p className={styles.summary}>
         {view === "novel" ? (
           <>
-            Proteins detected on intact cells by at least {minCounted} counted dataset
+            Proteins detected on intact cells in at least {minCounted} counted publication
             {minCounted === 1 ? "" : "s"}, listed as surface by at most {maxDb} of the five
             surfaceome databases (UniProt, GO, SURFY, CSPA, HPA)
             {minPref == null
@@ -125,7 +125,7 @@ export function SelectionHeader({
           </>
         ) : view === "review" ? (
           <>
-            Proteins detected on intact cells by at least {minCounted} counted dataset
+            Proteins detected on intact cells in at least {minCounted} counted publication
             {minCounted === 1 ? "" : "s"}
             {minPref == null
               ? ""
@@ -137,9 +137,10 @@ export function SelectionHeader({
           </>
         ) : consensus ? (
           <>
-            <strong>{proteinsCount.toLocaleString("en-US")}</strong> proteins were detected by at
-            least one of the {selected.length} counted datasets, ranked by how many of them
-            found each one, so the proteins most experiments agree on come first.
+            <strong>{proteinsCount.toLocaleString("en-US")}</strong> proteins were detected across{" "}
+            {new Set(selected.map((i) => arms[i].publication)).size} unique counted publications ({selected.length}{" "}
+            datasets), ranked by how many publications found each one, so the proteins most
+            independent studies agree on come first.
           </>
         ) : single ? (
           <>
@@ -267,9 +268,9 @@ export function SelectionControls({
             setMinCounted(v);
             setLimit(PAGE);
           }}
-          aria-label="Minimum number of counted datasets"
+          aria-label="Minimum number of counted publications"
         />
-        counted dataset{minCounted === 1 ? "" : "s"}
+        counted publication{minCounted === 1 ? "" : "s"}
       </label>
       {view === "novel" ? (
         <label className={styles.minCount}>

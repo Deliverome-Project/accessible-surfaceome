@@ -214,9 +214,9 @@ export function FilterPanel({
               <div className={styles.filterChips}>
                 {(
                   [
-                    { k: "ge1", label: "≥1 dataset" },
-                    { k: "ge3", label: "≥3 datasets" },
-                    { k: "ge10", label: "≥10 datasets" },
+                    { k: "ge1", label: "≥1 paper" },
+                    { k: "ge3", label: "≥3 papers" },
+                    { k: "ge10", label: "≥10 papers" },
                     { k: "none", label: "none" },
                   ] as const
                 ).map(({ k, label }) => {
@@ -237,7 +237,7 @@ export function FilterPanel({
                 })}
               </div>
               <span className={styles.filterHint}>
-                Detected on intact cells by this many of the counted datasets
+                Detected on intact cells in this many counted publications
                 {n_proteomics_datasets ? ` (of ${n_proteomics_datasets})` : ""}.{" "}
                 <a href="/surface-proteomics/">About the data</a>. Click an active chip to clear.
               </span>
