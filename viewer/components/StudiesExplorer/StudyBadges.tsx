@@ -258,6 +258,27 @@ export function ArmSources({
       {raw ? (
         raw.flag === "raw_not_deposited" || raw.flag === "accession_invalid" || !accs.length ? (
           <span className={styles.sub}>{RAW_FLAG_LABEL[raw.flag]}</span>
+        ) : raw.repository === "Deliverome R2" && rawHref ? (
+          <>
+            <span className={styles.sub}>
+              <a href={rawHref} target="_blank" rel="noreferrer">
+                Deliverome R2
+              </a>
+              : {RAW_FLAG_LABEL[raw.flag]}
+            </span>
+            {arm.repository_ids.length ? (
+              <span className={styles.sub}>
+                {repositoryUrl(arm.repository_ids[0]) ? (
+                  <a href={repositoryUrl(arm.repository_ids[0])!} target="_blank" rel="noreferrer">
+                    {arm.repository ? `${arm.repository} ` : ""}
+                    {arm.repository_ids.join(", ")}
+                  </a>
+                ) : (
+                  `${arm.repository ? `${arm.repository} ` : ""}${arm.repository_ids.join(", ")}`
+                )}
+              </span>
+            ) : null}
+          </>
         ) : (
           <span className={styles.sub}>
             {rawHref ? (

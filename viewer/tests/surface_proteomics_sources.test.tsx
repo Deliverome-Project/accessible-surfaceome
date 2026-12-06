@@ -41,6 +41,27 @@ test("no deposit reads as not deposited, without a link", () => {
   assert.doesNotMatch(html, /<a /);
 });
 
+test("Deliverome R2 raw-data mirror links both Deliverome R2 and the original repository", () => {
+  const html = renderToStaticMarkup(
+    <ArmSources
+      arm={arm({
+        sheet_tab: "werner-jmml-cd34-2025",
+        repository: "PRIDE",
+        repository_ids: ["PXD052910"],
+        raw_data: {
+          flag: "raw_public",
+          repository: "Deliverome R2",
+          accessions: ["PXD052910"],
+          url: "https://data.deliverome.org/surface-proteomics/werner-jmml-cd34-2025/index.html",
+        },
+      })}
+      studyList={LIST}
+    />,
+  );
+  assert.match(html, /href="https:\/\/data\.deliverome\.org\/surface-proteomics\/werner-jmml-cd34-2025\/index\.html"[^>]*>Deliverome R2<\/a>: raw files/);
+  assert.match(html, /href="https:\/\/proteomecentral\.proteomexchange\.org\/cgi\/GetDataset\?ID=PXD052910"[^>]*>PRIDE PXD052910<\/a>/);
+});
+
 test("surface overlap and reference are defined", () => {
   const ov = renderToStaticMarkup(<>{tooltips.surface_overlap}</>);
   assert.match(ov, /Canonical or Likely/);
