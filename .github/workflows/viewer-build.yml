@@ -42,7 +42,7 @@ jobs:
   viewer-build:
     needs: changes
     if: needs.changes.outputs.viewer == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: viewer
