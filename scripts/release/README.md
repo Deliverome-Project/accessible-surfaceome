@@ -105,6 +105,57 @@ the way to review the README text and the tarball.
 The sections below describe `publish-archive.py`, which predates numbered
 releases.
 
+## Surface-proteomics compendium release (standalone Zenodo dataset)
+
+The Deliverome Human Cell-Surface Proteomics Compendium ships as its own
+standalone CC0 1.0 Zenodo dataset record (independent versioning from the LLM
+atlas data record `10.5281/zenodo.20805383`, cross-linked via
+`related_identifiers`). Creators are Rebecca J. Carlson and L. Robert
+Hollingsworth (with ORCIDs and Deliverome Bio, Inc. affiliation), carrying the
+same funders as the atlas via the InvenioRDM API.
+
+Every staged deposit carries nine checksum-verified files:
+
+| File | Source |
+|---|---|
+| `Deliverome_surface_proteomics_studies.xlsx` | S3 (`processed://sprint3/s3e8-cross-method-surfaceome/study-list/...`), Google Drive fallback, or `--workbook` — hard-verified against `studies.json["study_list"]["sha256"]` |
+| `surface_proteomics_datasets.tsv` | `viewer/public/data/surface-proteomics/` |
+| `surface_proteomics_matrix.tsv` | `viewer/public/data/surface-proteomics/` |
+| `surface_proteomics_methods.tsv` | `viewer/public/data/surface-proteomics/` |
+| `studies.json` | `viewer/public/data/surface-proteomics/` |
+| `methods.json` | `viewer/public/data/surface-proteomics/` |
+| `surface_proteomics_presence_shards.tar.gz` | Deterministic archive of `presence/00.json`–`31.json` |
+| `README.md` | Generated from `studies.json` + staged sizes/SHA-256s |
+| `SHA256SUMS` | `sha256sum -c` manifest of the eight files above |
+
+The script always stops at a **DRAFT** (never auto-publishes):
+
+```bash
+# 1. Dry-run: stage locally, verify workbook SHA-256 & SHA256SUMS, inspect README.md
+uv run --locked python scripts/release/release_surface_proteomics_zenodo.py \
+  --version 1.0.0
+
+# 2. Rehearse against Zenodo Sandbox (reads ZENODO_SANDBOX_TOKEN)
+uv run --locked python scripts/release/release_surface_proteomics_zenodo.py \
+  --version 1.0.0 --new --sandbox --execute
+
+# 3. Create the v1.0.0 production draft (reads ZENODO_TOKEN), then review & click Publish
+uv run --locked python scripts/release/release_surface_proteomics_zenodo.py \
+  --version 1.0.0 --new --execute
+
+# 4. Subsequent releases (v1.1.0+) under the published concept record ID
+uv run --locked python scripts/release/release_surface_proteomics_zenodo.py \
+  --version 1.1.0 --concept-id <concept_recid> --execute
+
+# 5. Re-sync files/metadata onto an already-open draft in-place
+uv run --locked python scripts/release/release_surface_proteomics_zenodo.py \
+  --version 1.0.0 --deposit-id <draft_id> --execute
+```
+
+Once v1.0.0 is published on Zenodo, record the concept record ID in
+`CONCEPT_RECID` inside `scripts/release/release_surface_proteomics_zenodo.py` so
+subsequent releases don't need `--concept-id`.
+
 ## Architecture: three Zenodo record series + per-figure SWHIDs
 
 Long-term citable storage for the project splits across four channels:
