@@ -194,6 +194,13 @@ export function letter(i: number): string {
   return s;
 }
 
+/** Percentage of counted publications detecting a protein (e.g. "83%", "<1%", "0%"). */
+export function formatStudyPct(count: number, total: number): string {
+  if (count <= 0 || total <= 0) return "0%";
+  const pct = Math.round((100 * count) / total);
+  return pct === 0 ? "<1%" : `${pct}%`;
+}
+
 /**
  * Where a protein detected in `k` counted publications ranks among every protein
  * any counted publication detected: the share with fewer detections, and the

@@ -5,7 +5,7 @@ import type { CatalogRow } from "../../lib/surfaceome";
 import { prettyEnum } from "../../lib/enums";
 import { isQueuedDeepDive } from "../../lib/queued-deep-dives";
 import { effectiveEvidenceGrade } from "../../lib/catalog-presets";
-import { PREF_LABEL, STUDIES_PATH } from "../../lib/surface-proteomics";
+import { formatStudyPct, PREF_LABEL, STUDIES_PATH } from "../../lib/surface-proteomics";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { tooltips } from "../../lib/tooltips";
 import {
@@ -43,9 +43,11 @@ function spChipClass(pref: CatalogRow["sp_pref"]): string {
   return styles.spNeutral;
 }
 
-function spChipTitle(row: CatalogRow): string {
+function spChipTitle(row: CatalogRow, total?: number): string {
   const n = row.sp_counted ?? 0;
-  const base = `Detected in ${n} counted surface-proteomics publication${n === 1 ? "" : "s"}`;
+  const base = total
+    ? `Detected in ${formatStudyPct(n, total)} of counted surface-proteomics publications (${n} of ${total})`
+    : `Detected in ${n} counted surface-proteomics publication${n === 1 ? "" : "s"}`;
   if (!row.sp_pref) return `${base} · no quantitative background comparison yet — click to see studies`;
   const mean = row.sp_pref_mean;
   const delta = mean != null ? ` (${mean > 0 ? `+${mean}` : mean} percentile pts vs background)` : "";
@@ -153,13 +155,14 @@ export function CatalogTableHeader({
         sortDir={sortDir}
         onClick={onSort}
         align="center"
-        title="Unique counted surface-proteomics publications that detected it (sort)"
+        title="Share of counted surface-proteomics publications that detected it (sort)"
         info={
           <>
-            How many of the {n_proteomics_datasets ?? "counted"} published intact-cell
-            surface-proteomics publications that pass our review detected this protein (each
-            paper counts once even when it contributes several arms). Experimental surface
-            evidence, independent of the five databases. Click a number to see the studies.{" "}
+            Percentage of the {n_proteomics_datasets ?? "counted"} published intact-cell
+            surface-proteomics publications that pass our review detecting this protein (each
+            paper counts once even when it contributes several arms; hover a chip for exact
+            counts). Experimental surface evidence, independent of the five databases. Click a
+            chip to see the studies.{" "}
             <br />
             <br />
             Chip color shows surface-vs-background rank preference (not study count):{" "}
@@ -262,6 +265,7 @@ export function CatalogRowView({
   virtualStart,
   isSelected,
   onSelect,
+  n_proteomics_datasets,
 }: {
   row: CatalogRow;
   measureRef?: (el: HTMLDivElement | null) => void;
@@ -269,6 +273,7 @@ export function CatalogRowView({
   virtualStart?: number;
   isSelected: boolean;
   onSelect: (symbol: string) => void;
+  n_proteomics_datasets?: number;
 }) {
   const symbolStack = (
     <span className={styles.symbolStack}>
@@ -381,15 +386,15 @@ export function CatalogRowView({
           <a
             href={row.deep_dive ? `/${row.symbol}/#section-expression` : STUDIES_PATH}
             className={`${styles.proteomicsChip} ${spChipClass(row.sp_pref)}`}
-            title={spChipTitle(row)}
-            aria-label={spChipTitle(row)}
+            title={spChipTitle(row, n_proteomics_datasets)}
+            aria-label={spChipTitle(row, n_proteomics_datasets)}
             onClick={(e) => e.stopPropagation()}
           >
-            {row.sp_counted}
+            {n_proteomics_datasets ? formatStudyPct(row.sp_counted, n_proteomics_datasets) : row.sp_counted}
           </a>
         ) : (
           <span className={styles.dim} aria-label="Not detected by any counted surface-proteomics publication">
-            0
+            {n_proteomics_datasets ? "0%" : 0}
           </span>
         )}
       </div>
