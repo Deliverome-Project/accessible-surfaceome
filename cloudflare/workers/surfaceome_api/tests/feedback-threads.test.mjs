@@ -470,3 +470,46 @@ test("deleting a root comment with replies tombstones it in place and cleans up 
     cleanup();
   }
 });
+
+test("BRIEF-* Resend emails coalesce bursts to 1 per reviewer per 6h while still alerting for private notes and distinct colleagues", async () => {
+  const { env, emails, cleanup } = makeFixture();
+  try {
+    const base = "https://api.deliverome.org/surfaceome";
+    const post = (payload, ip = "4.4.4.4") =>
+      handleFeedbackSubmit(
+        new Request(`${base}/v1/feedback/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+          body: JSON.stringify({
+            gene: "BRIEF-V1-LIBRARY",
+            subject: "Burst note",
+            turnstile_token: "ok",
+            ...payload,
+          }),
+        }),
+        env,
+        new URL(`${base}/v1/feedback/submit`),
+      );
+
+    // Same reviewer posts 3 public comments in a burst -> all 3 publish, only 1 email sent.
+    const r1 = await post({ name: "Reviewer A", comment: "Note 1", public_requested: true });
+    const { session_token: sess } = await r1.json();
+    await post({ name: "Reviewer A", comment: "Note 2", public_requested: true, session_token: sess });
+    await post({ name: "Reviewer A", comment: "Note 3", public_requested: true, session_token: sess });
+    assert.equal(emails.length, 1);
+
+    const pub = await (await handleFeedbackPublic(env, new URL(`${base}/v1/feedback/public?gene=BRIEF-V1-LIBRARY`))).json();
+    assert.equal(pub.notes.length, 3);
+
+    // Same reviewer sends 2 private notes -> first private note sends 1 email, second is quieted.
+    await post({ name: "Reviewer A", comment: "Private 1", public_requested: false, session_token: sess });
+    await post({ name: "Reviewer A", comment: "Private 2", public_requested: false, session_token: sess });
+    assert.equal(emails.length, 2);
+
+    // Distinct colleague on the same office NAT IP still gets their own 1 alert.
+    await post({ name: "Reviewer B", comment: "Colleague note", public_requested: true });
+    assert.equal(emails.length, 3);
+  } finally {
+    cleanup();
+  }
+});

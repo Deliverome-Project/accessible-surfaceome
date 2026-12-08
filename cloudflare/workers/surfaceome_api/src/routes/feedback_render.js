@@ -8,6 +8,23 @@ export const DELETED_SUBMITTER_NAME = "[deleted]";
 export const DELETED_AUTHOR_PLACEHOLDER = "[Comment deleted by author]";
 export const DELETED_MOD_PLACEHOLDER = "[Comment removed by moderator]";
 const BRIEF_SESSION_TTL_SEC = 24 * 60 * 60;
+const BRIEF_EMAIL_COOLDOWN_SEC = 6 * 60 * 60;
+
+// Coalesce burst Resend alerts on BRIEF-* pages to at most 1 email per reviewer per 6h
+// (keyed by gene + ipHash + normalized name, with a separate slot for private notes).
+export async function claimBriefEmailSlot(kv, { gene, ipHash, name, isPrivate }) {
+  if (!kv) return true;
+  const norm = String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 32) || "anon";
+  const scope = isPrivate ? "priv" : "pub";
+  const key = `briefemail:${scope}:${String(gene).toUpperCase()}:${ipHash}:${norm}`;
+  try {
+    if (await kv.get(key)) return false;
+    await kv.put(key, "1", { expirationTtl: BRIEF_EMAIL_COOLDOWN_SEC });
+    return true;
+  } catch {
+    return true;
+  }
+}
 
 // Issue an HMAC-signed 24h verified-browser token after a successful Turnstile solve
 // on a BRIEF-* review page so reviewers don't re-run Turnstile on every comment/reply.
@@ -206,6 +223,11 @@ export function feedbackEmailHtml({ rec, base, approvePublicUrl, discardUrl, par
           ? "Reply directly to this e-mail to respond to the submitter (their address is set as Reply-To)."
           : "No e-mail was provided by the submitter."}
       </p>
+      ${String(rec.gene_symbol || "").toUpperCase().startsWith("BRIEF-")
+        ? `<p style="color:#80706a;font-size:0.82em;margin-top:0.5em">
+             Further ${rec.public_requested ? "public comments" : "private notes"} from this reviewer over the next 6 hours are saved in D1 without extra e-mails to protect your inbox and Resend quota.
+           </p>`
+        : ""}
     </div>
   `;
 }

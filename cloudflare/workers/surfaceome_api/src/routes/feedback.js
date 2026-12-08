@@ -9,6 +9,7 @@ import { checkRateLimit } from "../lib/cache.js";
 import {
   DELETED_AUTHOR_PLACEHOLDER,
   DELETED_MOD_PLACEHOLDER,
+  claimBriefEmailSlot,
   escapeHtml,
   feedbackEmailHtml,
   isMissingThreadColumn,
@@ -216,41 +217,50 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
 
   await (autoPublish ? Promise.all([insertPrivate(), insertPublic()]) : insertPrivate());
 
-  // Email notify maintainer.
-  const prefix = url.pathname.startsWith("/surfaceome/") ? "/surfaceome" : "";
-  const base = `${url.protocol}//${url.host}${prefix}`;
-  const approvePublicUrl =
-    `${base}/v1/feedback/moderate?id=${encodeURIComponent(id)}` +
-    `&action=public&t=${encodeURIComponent(await hmacSign(env.MAGIC_LINK_SECRET, id + ":public"))}`;
-  const discardUrl =
-    `${base}/v1/feedback/moderate?id=${encodeURIComponent(id)}` +
-    `&action=discard&t=${encodeURIComponent(await hmacSign(env.MAGIC_LINK_SECRET, id + ":discard"))}`;
-
-  // Fire Resend email in background via ctx.waitUntil so comment submission returns
-  // immediately after D1 writes (~100ms) instead of blocking ~1s on the email API.
-  const emailPromise = sendFeedbackEmail({
-    apiKey: env.RESEND_API_KEY,
-    from: env.MAINTAINER_EMAIL,
-    to: env.MAINTAINER_EMAIL,
-    replyTo: email || undefined,
-    subject,
-    html: feedbackEmailHtml({
-      rec: {
-        gene_symbol: gene, submitter_name: name, submitter_email: email,
-        subject, comment, public_requested: publicRequested,
-        section_id: sectionId, section_title: sectionTitle, parent_id: parentId,
-        quote_exact: quoteExact, quote_prefix: quotePrefix, quote_suffix: quoteSuffix,
-        referrer: String(body.referrer ?? ""),
-        user_agent: String(body.user_agent ?? ""),
-        site_version: String(body.site_version ?? ""),
-      },
-      base, approvePublicUrl, discardUrl, parentNote, autoPublished: autoPublish,
-    }),
+  // Email notify maintainer (coalesced to 1 email per reviewer per 6h on BRIEF-* pages
+  // to stay well within Resend quotas during comment bursts; all rows are always saved in D1).
+  const shouldEmail = !isBrief || await claimBriefEmailSlot(env.FEEDBACK_RATELIMIT, {
+    gene,
+    ipHash,
+    name,
+    isPrivate: publicRequested === 0,
   });
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(emailPromise);
-  } else {
-    await emailPromise;
+  if (shouldEmail) {
+    const prefix = url.pathname.startsWith("/surfaceome/") ? "/surfaceome" : "";
+    const base = `${url.protocol}//${url.host}${prefix}`;
+    const approvePublicUrl =
+      `${base}/v1/feedback/moderate?id=${encodeURIComponent(id)}` +
+      `&action=public&t=${encodeURIComponent(await hmacSign(env.MAGIC_LINK_SECRET, id + ":public"))}`;
+    const discardUrl =
+      `${base}/v1/feedback/moderate?id=${encodeURIComponent(id)}` +
+      `&action=discard&t=${encodeURIComponent(await hmacSign(env.MAGIC_LINK_SECRET, id + ":discard"))}`;
+
+    // Fire Resend email in background via ctx.waitUntil so comment submission returns
+    // immediately after D1 writes (~100ms) instead of blocking ~1s on the email API.
+    const emailPromise = sendFeedbackEmail({
+      apiKey: env.RESEND_API_KEY,
+      from: env.MAINTAINER_EMAIL,
+      to: env.MAINTAINER_EMAIL,
+      replyTo: email || undefined,
+      subject,
+      html: feedbackEmailHtml({
+        rec: {
+          gene_symbol: gene, submitter_name: name, submitter_email: email,
+          subject, comment, public_requested: publicRequested,
+          section_id: sectionId, section_title: sectionTitle, parent_id: parentId,
+          quote_exact: quoteExact, quote_prefix: quotePrefix, quote_suffix: quoteSuffix,
+          referrer: String(body.referrer ?? ""),
+          user_agent: String(body.user_agent ?? ""),
+          site_version: String(body.site_version ?? ""),
+        },
+        base, approvePublicUrl, discardUrl, parentNote, autoPublished: autoPublish,
+      }),
+    });
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(emailPromise);
+    } else {
+      await emailPromise;
+    }
   }
 
   return json(
