@@ -108,7 +108,7 @@ test("BRIEF-* public comments publish live immediately, support threaded replies
         headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.2.3.4" },
         body: JSON.stringify({
           gene: "BRIEF-V1-LIBRARY",
-          name: "Jennie (Amgen)",
+          name: "Reviewer A",
           email: "",
           subject: "v1 Brief — Open decisions",
           comment: "Consider EF1a vs EFS in primary T cells too.",
@@ -161,8 +161,8 @@ test("BRIEF-* public comments publish live immediately, support threaded replies
         headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.2.3.6" },
         body: JSON.stringify({
           gene: "BRIEF-V1-LIBRARY",
-          name: "Maria",
-          subject: "Reply to Jennie (Amgen)",
+          name: "Reviewer B",
+          subject: "Reply to Reviewer A",
           comment: "Great point — we are testing primary cells next sprint!",
           parent_id: parentId,
           public_requested: true,
@@ -174,7 +174,7 @@ test("BRIEF-* public comments publish live immediately, support threaded replies
     );
     assert.equal(rReply.status, 200);
     const { id: replyId, edit_token: replyEditToken } = await rReply.json();
-    assert.match(emails[2].html, /Replying to Jennie \(Amgen\)/);
+    assert.match(emails[2].html, /Replying to Reviewer A/);
 
     // 4. Author edits their own comment with edit_token; wrong token is rejected 403.
     const badEdit = await handleFeedbackEdit(
