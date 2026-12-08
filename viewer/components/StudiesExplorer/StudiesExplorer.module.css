@@ -949,12 +949,21 @@
   cursor: pointer;
 }
 
-/* The chemistry pill wraps inside the study table: "GLYCOPROTEIN CAPTURE" on one
-   line held that column at 198px. */
+/* The chemistry pill wraps cleanly between words inside the study table:
+   10.5rem fits the longest single words (GLYCOPEPTIDE, BIOTINYLATION,
+   FRACTIONATION) on one line without breaking mid-word. Target only the
+   pill span (whether bare or wrapped in HoverTip's `[data-infotip]`), never
+   the `[role="tooltip"]` popover. */
 .chemCell {
-  max-width: 8.5rem;
+  max-width: 10.5rem;
 }
 
-.chemCell > * {
+.chemCell > span:not([data-infotip]),
+.chemCell [data-infotip] > span:first-child {
   white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.25;
+  border-radius: 6px;
+  padding: 0.24rem 0.5rem;
 }
