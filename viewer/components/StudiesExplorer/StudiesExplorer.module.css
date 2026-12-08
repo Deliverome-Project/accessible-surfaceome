@@ -949,16 +949,22 @@
   cursor: pointer;
 }
 
-/* The chemistry pill wraps inside the study table: "GLYCOPROTEIN CAPTURE" on one
-   line held that column at 198px. Target all descendants (not just `> *`) because
-   StatusPill wraps itself in HoverTip when `title` is set, otherwise the inner
-   `.pill` keeps `white-space: nowrap` and overflows into the Sample column. */
+/* The chemistry pill wraps cleanly between words inside the study table
+   (never mid-word on "GLYCOPEPTIDE" / "BIOTINYLATION" / "FRACTIONATION").
+   Target only the pill span itself — not the sibling `[role="tooltip"]`
+   popover inside `[data-infotip]` — and use a 6px radius so two-line pills
+   read as tidy tags rather than oversized capsules. */
 .chemCell {
-  max-width: 8.5rem;
+  max-width: 10.5rem;
 }
 
-.chemCell * {
+.chemCell > span:not([data-infotip]),
+.chemCell [data-infotip] > span:first-child {
   white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
   max-width: 100%;
   line-height: 1.25;
+  border-radius: 6px;
+  padding: 0.24rem 0.5rem;
 }
