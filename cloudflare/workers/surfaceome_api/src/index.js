@@ -120,7 +120,7 @@ async function routeRequest(request, env, ctx) {
     // POST is allowed ONLY on feedback submit/moderate, usage events, and L1 review.
     if (request.method === "POST") {
       if (path === "/v1/feedback/submit") {
-        return handleFeedbackSubmit(request, env, url);
+        return handleFeedbackSubmit(request, env, url, ctx);
       }
       if (path === "/v1/feedback/edit") {
         return handleFeedbackEdit(request, env);

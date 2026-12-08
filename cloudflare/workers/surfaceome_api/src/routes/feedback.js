@@ -80,7 +80,7 @@ async function fetchPublicNoteById(env, id) {
   }
 }
 
-export async function handleFeedbackSubmit(request, env, url) {
+export async function handleFeedbackSubmit(request, env, url, ctx = null) {
   // Parse + validate body.
   let body;
   try {
@@ -216,7 +216,9 @@ export async function handleFeedbackSubmit(request, env, url) {
     `${base}/v1/feedback/moderate?id=${encodeURIComponent(id)}` +
     `&action=discard&t=${encodeURIComponent(await hmacSign(env.MAGIC_LINK_SECRET, id + ":discard"))}`;
 
-  await sendFeedbackEmail({
+  // Fire Resend email in background via ctx.waitUntil so comment submission returns
+  // immediately after D1 writes (~100ms) instead of blocking ~1s on the email API.
+  const emailPromise = sendFeedbackEmail({
     apiKey: env.RESEND_API_KEY,
     from: env.MAINTAINER_EMAIL,
     to: env.MAINTAINER_EMAIL,
@@ -235,6 +237,11 @@ export async function handleFeedbackSubmit(request, env, url) {
       base, approvePublicUrl, discardUrl, parentNote, autoPublished: autoPublish,
     }),
   });
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(emailPromise);
+  } else {
+    await emailPromise;
+  }
 
   return json({ ok: true, id, edit_token: editToken, published: autoPublish }, { status: 200, ttl: 0 });
 }
