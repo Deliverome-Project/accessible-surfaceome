@@ -89,17 +89,62 @@ export async function sendFeedbackEmail({ apiKey, from, to, replyTo, subject, ht
   }
 }
 
+const SECTION_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const THREAD_COLS = [
+  "section_id", "section_title", "parent_id",
+  "quote_exact", "quote_prefix", "quote_suffix",
+];
+
+function sanitizeQuote(s, maxLen) {
+  const cleaned = String(s ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+  return cleaned || null;
+}
+
+function isMissingThreadColumn(err) {
+  const msg = String(err?.message ?? err).toLowerCase();
+  return (msg.includes("no such column") || msg.includes("no column named"))
+    && THREAD_COLS.some((c) => msg.includes(c));
+}
+
 // Compose the email body sent to the maintainer.
-export function feedbackEmailHtml({ rec, base, approvePublicUrl, discardUrl }) {
+export function feedbackEmailHtml({ rec, base, approvePublicUrl, discardUrl, parentNote = null, autoPublished = false }) {
+  const visibility = autoPublished
+    ? "Public (live on the review page — click Remove below if moderation is needed)"
+    : rec.public_requested
+      ? "Public requested (will appear on the page once you click Approve)"
+      : "Private (Deliverome team only — do not publish)";
+  const sectionRow = rec.section_title || rec.section_id
+    ? `<p><strong>Section:</strong> ${escapeHtml(rec.section_title || rec.section_id)}</p>`
+    : "";
+  const quoteRow = rec.quote_exact
+    ? `<p style="background:#fff9e6;border-left:3px solid #c99700;padding:0.55em 0.9em;margin:0.75em 0;color:#3d321c;font-style:italic">
+         &ldquo;${escapeHtml(rec.quote_exact)}&rdquo;
+       </p>`
+    : "";
+  const parentRow = parentNote
+    ? `<p style="background:#fbfaf8;border-left:3px solid #922038;padding:0.6em 0.9em;margin:0.8em 0;color:#6f5d5a">
+         <strong>Replying to ${escapeHtml(parentNote.submitter_name)}:</strong><br/>
+         ${escapeHtml(String(parentNote.comment ?? "").slice(0, 280))}
+       </p>`
+    : "";
+  const emailDisplay = rec.submitter_email
+    ? `&lt;${escapeHtml(rec.submitter_email)}&gt;`
+    : "(no e-mail provided)";
   const additional = `
     <p><strong>Additional information</strong></p>
     <ul style="line-height: 1.5">
+      <li>Visibility: <strong>${escapeHtml(visibility)}</strong></li>
       <li>Referred from: <code>${escapeHtml(rec.referrer || "—")}</code></li>
       <li>User browser: <code>${escapeHtml(rec.user_agent || "—")}</code></li>
       <li>Website version: <code>${escapeHtml(rec.site_version || "—")}</code></li>
     </ul>
   `;
-  const publicBtn = rec.public_requested
+  const publicBtn = rec.public_requested && !autoPublished
     ? `<a href="${approvePublicUrl}"
           style="background:#922038;color:#fff;padding:0.7em 1.2em;
                  border-radius:999px;text-decoration:none;
@@ -107,15 +152,19 @@ export function feedbackEmailHtml({ rec, base, approvePublicUrl, discardUrl }) {
          Approve as public
        </a>`
     : "";
+  const discardLabel = autoPublished ? "Remove from page" : "Discard";
   return `
     <div style="font-family:system-ui,sans-serif;color:#1f1718;
                 max-width:640px;margin:0 auto;line-height:1.55">
       <h2 style="margin-top:0">New feedback for ${escapeHtml(rec.gene_symbol)}</h2>
       <p style="color:#6f5d5a;margin:0 0 1em">
         From <strong>${escapeHtml(rec.submitter_name)}</strong>
-        &lt;${escapeHtml(rec.submitter_email)}&gt;
+        ${emailDisplay}
       </p>
       <p><strong>Subject:</strong> ${escapeHtml(rec.subject)}</p>
+      ${sectionRow}
+      ${quoteRow}
+      ${parentRow}
       <p style="white-space:pre-wrap;border-left:3px solid #e5ded3;
                 padding-left:1em;color:#1f1718">
         ${escapeHtml(rec.comment)}
@@ -126,15 +175,31 @@ export function feedbackEmailHtml({ rec, base, approvePublicUrl, discardUrl }) {
         <a href="${discardUrl}"
            style="color:#6f5d5a;text-decoration:underline;
                   display:inline-block;padding:0.7em 0">
-          Discard
+          ${discardLabel}
         </a>
       </p>
       <p style="color:#80706a;font-size:0.85em;margin-top:2em">
-        Reply directly to this e-mail to respond to the submitter
-        (their address is set as Reply-To).
+        ${rec.submitter_email
+          ? "Reply directly to this e-mail to respond to the submitter (their address is set as Reply-To)."
+          : "No e-mail was provided by the submitter."}
       </p>
     </div>
   `;
+}
+
+async function fetchPublicNoteById(env, id) {
+  try {
+    return await env.DB.prepare(
+      `SELECT id, gene_symbol, submitter_name, comment, section_id, section_title, parent_id
+       FROM feedback_public WHERE id = ?`,
+    ).bind(id).first();
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+    const legacy = await env.DB.prepare(
+      `SELECT id, gene_symbol, submitter_name, comment FROM feedback_public WHERE id = ?`,
+    ).bind(id).first();
+    return legacy ? { ...legacy, section_id: null, section_title: null, parent_id: null } : null;
+  }
 }
 
 export async function handleFeedbackSubmit(request, env, url) {
@@ -151,11 +216,31 @@ export async function handleFeedbackSubmit(request, env, url) {
   const name = String(body.name ?? "").trim();
   if (name.length < 1 || name.length > 80) return badRequest("invalid_name");
   const email = String(body.email ?? "").trim();
-  if (!looksLikeEmail(email)) return badRequest("invalid_email");
+  if (email && !looksLikeEmail(email)) return badRequest("invalid_email");
   const subject = String(body.subject ?? "").trim();
   if (subject.length < 1 || subject.length > 200) return badRequest("invalid_subject");
   const comment = String(body.comment ?? "").trim();
   if (comment.length < 1 || comment.length > 4000) return badRequest("invalid_comment");
+
+  let sectionId = String(body.section_id ?? "").trim() || null;
+  if (sectionId && !SECTION_ID_RE.test(sectionId)) return badRequest("invalid_section");
+  let sectionTitle = String(body.section_title ?? "").trim().slice(0, 160) || null;
+  const parentId = String(body.parent_id ?? "").trim() || null;
+  if (parentId && !UUID_RE.test(parentId)) return badRequest("invalid_parent");
+  const quoteExact = sanitizeQuote(body.quote_exact, 400);
+  const quotePrefix = quoteExact ? sanitizeQuote(body.quote_prefix, 80) : null;
+  const quoteSuffix = quoteExact ? sanitizeQuote(body.quote_suffix, 80) : null;
+
+  // Validate reply target against approved public comments for this same gene/document.
+  let parentNote = null;
+  if (parentId) {
+    parentNote = await fetchPublicNoteById(env, parentId);
+    if (!parentNote || String(parentNote.gene_symbol).toLowerCase() !== gene.toLowerCase()) {
+      return badRequest("invalid_parent");
+    }
+    if (!sectionId && parentNote.section_id) sectionId = parentNote.section_id;
+    if (!sectionTitle && parentNote.section_title) sectionTitle = parentNote.section_title;
+  }
 
   // Turnstile.
   const tToken = String(body.turnstile_token ?? "");
@@ -164,32 +249,84 @@ export async function handleFeedbackSubmit(request, env, url) {
   if (!ok) return badRequest("turnstile_failed");
 
   // Rate-limit by IP-hash (per day salt = today's UTC date).
+  // Review brief pages allow 60 inline comments/hr per IP (so a thorough reviewer can
+  // annotate freely in one sitting while Turnstile + IP caps still block spam bots).
   const day = new Date().toISOString().slice(0, 10);
   const ipHash = await sha256Hex(`${remoteIp ?? "0"}|${day}`);
-  const under = await checkRateLimit(env.FEEDBACK_RATELIMIT, ipHash);
+  const isBrief = gene.toUpperCase().startsWith("BRIEF-");
+  const under = await checkRateLimit(
+    env.FEEDBACK_RATELIMIT,
+    ipHash,
+    isBrief ? { prefix: "briefrl", max: 60 } : { prefix: "rl", max: 5 },
+  );
   if (!under) {
     return json({ error: "rate_limited" }, { status: 429, ttl: 0 });
   }
 
-  // Insert.
+  // Insert (resilient if feedback_threads_v1_private.sql has not been applied yet).
   const id = crypto.randomUUID();
   const approveToken = await hmacSign(env.MAGIC_LINK_SECRET, id);
+  const editToken = await hmacSign(env.MAGIC_LINK_SECRET, `${id}:edit`);
   const publicRequested = body.public_requested ? 1 : 0;
-  await env.FEEDBACK_DB.prepare(
-    `INSERT INTO feedback (
-       id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
-       subject, comment, public_requested, referrer, user_agent,
-       site_version, ip_hash, approve_token
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
-    id, gene,
-    String(body.uniprot_acc ?? "") || null,
-    name, email, subject, comment, publicRequested,
-    String(body.referrer ?? "") || null,
-    String(body.user_agent ?? "") || null,
-    String(body.site_version ?? "") || null,
-    ipHash, approveToken,
-  ).run();
+  // Review brief public comments go live immediately so reviewers can reply to each other
+  // in real time (with 1-click "Remove from page" post-moderation in maintainer email).
+  const autoPublish = isBrief && publicRequested === 1;
+  const initialStatus = autoPublish ? "approved_public" : "pending";
+  const uniprotAcc = String(body.uniprot_acc ?? "") || null;
+  const referrer = String(body.referrer ?? "") || null;
+  const userAgent = String(body.user_agent ?? "") || null;
+  const siteVersion = String(body.site_version ?? "") || null;
+  try {
+    await env.FEEDBACK_DB.prepare(
+      `INSERT INTO feedback (
+         id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
+         subject, comment, public_requested, status, referrer, user_agent,
+         site_version, ip_hash, approve_token,
+         section_id, section_title, parent_id,
+         quote_exact, quote_prefix, quote_suffix
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
+      initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
+      sectionId, sectionTitle, parentId,
+      quoteExact, quotePrefix, quoteSuffix,
+    ).run();
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+    await env.FEEDBACK_DB.prepare(
+      `INSERT INTO feedback (
+         id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
+         subject, comment, public_requested, status, referrer, user_agent,
+         site_version, ip_hash, approve_token
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
+      initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
+    ).run();
+  }
+
+  if (autoPublish) {
+    const sanitized = sanitizeComment(comment);
+    try {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO feedback_public
+           (id, gene_symbol, submitter_name, comment,
+            section_id, section_title, parent_id,
+            quote_exact, quote_prefix, quote_suffix)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        id, gene, name, sanitized,
+        sectionId, sectionTitle, parentId,
+        quoteExact, quotePrefix, quoteSuffix,
+      ).run();
+    } catch (err) {
+      if (!isMissingThreadColumn(err)) throw err;
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO feedback_public (id, gene_symbol, submitter_name, comment)
+         VALUES (?, ?, ?, ?)`,
+      ).bind(id, gene, name, sanitized).run();
+    }
+  }
 
   // Email notify maintainer.
   const prefix = url.pathname.startsWith("/surfaceome/") ? "/surfaceome" : "";
@@ -205,21 +342,23 @@ export async function handleFeedbackSubmit(request, env, url) {
     apiKey: env.RESEND_API_KEY,
     from: env.MAINTAINER_EMAIL,
     to: env.MAINTAINER_EMAIL,
-    replyTo: email,
+    replyTo: email || undefined,
     subject,
     html: feedbackEmailHtml({
       rec: {
         gene_symbol: gene, submitter_name: name, submitter_email: email,
         subject, comment, public_requested: publicRequested,
+        section_id: sectionId, section_title: sectionTitle, parent_id: parentId,
+        quote_exact: quoteExact, quote_prefix: quotePrefix, quote_suffix: quoteSuffix,
         referrer: String(body.referrer ?? ""),
         user_agent: String(body.user_agent ?? ""),
         site_version: String(body.site_version ?? ""),
       },
-      base, approvePublicUrl, discardUrl,
+      base, approvePublicUrl, discardUrl, parentNote, autoPublished: autoPublish,
     }),
   });
 
-  return json({ ok: true, id }, { status: 200, ttl: 0 });
+  return json({ ok: true, id, edit_token: editToken, published: autoPublish }, { status: 200, ttl: 0 });
 }
 
 // HTML confirmation page (no JS — either shows the outcome or a POST confirm form).
@@ -285,9 +424,27 @@ export async function verifyModerateRequest(env, { id, action, t }) {
     };
   }
 
-  const row = await env.FEEDBACK_DB.prepare(
-    "SELECT id, gene_symbol, submitter_name, comment, status FROM feedback WHERE id = ?",
-  ).bind(id).first();
+  let row;
+  try {
+    row = await env.FEEDBACK_DB.prepare(
+      `SELECT id, gene_symbol, submitter_name, comment, status,
+              section_id, section_title, parent_id,
+              quote_exact, quote_prefix, quote_suffix
+       FROM feedback WHERE id = ?`,
+    ).bind(id).first();
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+    const legacy = await env.FEEDBACK_DB.prepare(
+      "SELECT id, gene_symbol, submitter_name, comment, status FROM feedback WHERE id = ?",
+    ).bind(id).first();
+    row = legacy
+      ? {
+          ...legacy,
+          section_id: null, section_title: null, parent_id: null,
+          quote_exact: null, quote_prefix: null, quote_suffix: null,
+        }
+      : null;
+  }
   if (!row) {
     return {
       error: htmlResponse(
@@ -299,7 +456,8 @@ export async function verifyModerateRequest(env, { id, action, t }) {
       ),
     };
   }
-  if (row.status !== "pending") {
+  // Allow discarding even an already-published row (post-moderation takedown for BRIEF-*).
+  if (row.status !== "pending" && !(action === "discard" && row.status === "approved_public")) {
     return {
       error: htmlResponse(
         moderateHtmlPage({
@@ -355,13 +513,16 @@ export async function handleFeedbackModeratePost(request, env, url) {
   const { row } = checked;
 
   if (action === "discard") {
+    await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(id).run();
     await env.FEEDBACK_DB.prepare(
       "UPDATE feedback SET status = 'discarded', moderated_at = datetime('now') WHERE id = ?",
     ).bind(id).run();
     return htmlResponse(
       moderateHtmlPage({
-        title: "Discarded",
-        message: `The submission about ${row.gene_symbol} from ${row.submitter_name} has been discarded.`,
+        title: row.status === "approved_public" ? "Removed from page" : "Discarded",
+        message: row.status === "approved_public"
+          ? `${row.submitter_name}'s comment on ${row.gene_symbol} has been removed from the public page.`
+          : `The submission about ${row.gene_symbol} from ${row.submitter_name} has been discarded.`,
         accent: "#6f5d5a",
       }),
     );
@@ -369,17 +530,32 @@ export async function handleFeedbackModeratePost(request, env, url) {
 
   // action === 'public' — copy sanitized subset to public DB, then mark approved.
   const sanitized = sanitizeComment(row.comment);
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO feedback_public (id, gene_symbol, submitter_name, comment)
-     VALUES (?, ?, ?, ?)`,
-  ).bind(row.id, row.gene_symbol, row.submitter_name, sanitized).run();
+  try {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO feedback_public
+         (id, gene_symbol, submitter_name, comment,
+          section_id, section_title, parent_id,
+          quote_exact, quote_prefix, quote_suffix)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      row.id, row.gene_symbol, row.submitter_name, sanitized,
+      row.section_id ?? null, row.section_title ?? null, row.parent_id ?? null,
+      row.quote_exact ?? null, row.quote_prefix ?? null, row.quote_suffix ?? null,
+    ).run();
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO feedback_public (id, gene_symbol, submitter_name, comment)
+       VALUES (?, ?, ?, ?)`,
+    ).bind(row.id, row.gene_symbol, row.submitter_name, sanitized).run();
+  }
   await env.FEEDBACK_DB.prepare(
     "UPDATE feedback SET status = 'approved_public', moderated_at = datetime('now') WHERE id = ?",
   ).bind(id).run();
   return htmlResponse(
     moderateHtmlPage({
       title: "Approved & published",
-      message: `${row.submitter_name}'s note on ${row.gene_symbol} is now visible on the gene page.`,
+      message: `${row.submitter_name}'s note on ${row.gene_symbol} is now visible on the page.`,
     }),
   );
 }
@@ -391,12 +567,92 @@ export async function handleFeedbackPublic(env, url) {
   if (!gene || !/^[A-Za-z0-9-]{1,30}$/.test(gene)) {
     return badRequest("invalid_gene");
   }
-  const rows = await env.DB.prepare(
-    `SELECT id, submitter_name, comment, approved_at
-     FROM feedback_public
-     WHERE gene_symbol = ? COLLATE NOCASE
-     ORDER BY approved_at DESC
-     LIMIT 50`,
-  ).bind(gene).all();
-  return json({ gene, notes: rows.results }, { ttl: CACHE_TTL_SHORT });
+  let rows;
+  try {
+    rows = await env.DB.prepare(
+      `SELECT id, submitter_name, comment, approved_at,
+              section_id, section_title, parent_id,
+              quote_exact, quote_prefix, quote_suffix
+       FROM feedback_public
+       WHERE gene_symbol = ? COLLATE NOCASE
+       ORDER BY approved_at ASC
+       LIMIT 200`,
+    ).bind(gene).all();
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+    rows = await env.DB.prepare(
+      `SELECT id, submitter_name, comment, approved_at
+       FROM feedback_public
+       WHERE gene_symbol = ? COLLATE NOCASE
+       ORDER BY approved_at DESC
+       LIMIT 200`,
+    ).bind(gene).all();
+  }
+  // Review briefs publish live immediately, so bypass edge cache (ttl: 0) for instant updates.
+  const isBrief = gene.toUpperCase().startsWith("BRIEF-");
+  return json({ gene, notes: rows.results }, { ttl: isBrief ? 0 : CACHE_TTL_SHORT });
+}
+
+// Author self-service edit using the per-comment HMAC edit_token returned on submit.
+export async function handleFeedbackEdit(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("invalid_json");
+  }
+  const id = String(body.id ?? "").trim();
+  const editToken = String(body.edit_token ?? "").trim();
+  const comment = String(body.comment ?? "").trim();
+  if (!UUID_RE.test(id)) return badRequest("invalid_id");
+  if (!editToken) return json({ error: "unauthorized" }, { status: 403, ttl: 0 });
+  if (comment.length < 1 || comment.length > 4000) return badRequest("invalid_comment");
+
+  const expected = await hmacSign(env.MAGIC_LINK_SECRET, `${id}:edit`);
+  if (!timingSafeEqualStr(expected, editToken)) {
+    return json({ error: "unauthorized" }, { status: 403, ttl: 0 });
+  }
+
+  const row = await env.FEEDBACK_DB.prepare(
+    "SELECT id, status FROM feedback WHERE id = ?",
+  ).bind(id).first();
+  if (!row || row.status === "discarded" || row.status === "deleted_by_author") {
+    return json({ error: "not_found" }, { status: 404, ttl: 0 });
+  }
+
+  const sanitized = sanitizeComment(comment);
+  await env.FEEDBACK_DB.prepare(
+    "UPDATE feedback SET comment = ? WHERE id = ?",
+  ).bind(comment, id).run();
+  if (row.status === "approved_public") {
+    await env.DB.prepare(
+      "UPDATE feedback_public SET comment = ? WHERE id = ?",
+    ).bind(sanitized, id).run();
+  }
+  return json({ ok: true, id, comment: sanitized }, { status: 200, ttl: 0 });
+}
+
+// Author self-service delete using the per-comment HMAC edit_token returned on submit.
+export async function handleFeedbackDelete(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("invalid_json");
+  }
+  const id = String(body.id ?? "").trim();
+  const editToken = String(body.edit_token ?? "").trim();
+  if (!UUID_RE.test(id)) return badRequest("invalid_id");
+  if (!editToken) return json({ error: "unauthorized" }, { status: 403, ttl: 0 });
+
+  const expected = await hmacSign(env.MAGIC_LINK_SECRET, `${id}:edit`);
+  if (!timingSafeEqualStr(expected, editToken)) {
+    return json({ error: "unauthorized" }, { status: 403, ttl: 0 });
+  }
+
+  await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(id).run();
+  await env.FEEDBACK_DB.prepare(
+    "UPDATE feedback SET status = 'deleted_by_author', moderated_at = datetime('now') WHERE id = ?",
+  ).bind(id).run();
+  return json({ ok: true, id }, { status: 200, ttl: 0 });
 }

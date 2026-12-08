@@ -612,6 +612,12 @@ CREATE TABLE IF NOT EXISTS feedback (
     site_version     TEXT,                                      -- git SHA at build time
     ip_hash          TEXT,                                      -- SHA-256(CF-Connecting-IP + day-salt)
     approve_token    TEXT NOT NULL,                             -- HMAC base64url; lives in magic-link
+    section_id       TEXT,                                      -- optional section anchor on review/paper pages
+    section_title    TEXT,                                      -- human-readable section heading
+    parent_id        TEXT,                                      -- optional parent feedback_public.id for threaded replies
+    quote_exact      TEXT,                                      -- W3C TextQuoteSelector exact highlighted passage
+    quote_prefix     TEXT,                                      -- W3C TextQuoteSelector preceding context
+    quote_suffix     TEXT,                                      -- W3C TextQuoteSelector following context
     created_at       TEXT NOT NULL DEFAULT (datetime('now')),
     moderated_at     TEXT                                       -- set when a magic link is clicked
 );
@@ -621,6 +627,9 @@ CREATE INDEX IF NOT EXISTS idx_feedback_gene
 
 CREATE INDEX IF NOT EXISTS idx_feedback_status
     ON feedback(status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_parent
+    ON feedback(parent_id);
 
 -- ---------------------------------------------------------------------------
 -- Per-run intermediates (private — A1/A2 ledgers, raw builder outputs,
