@@ -46,6 +46,8 @@ import {
   handleV1Index,
 } from "./routes/meta.js";
 import {
+  handleFeedbackDelete,
+  handleFeedbackEdit,
   handleFeedbackModerate,
   handleFeedbackModeratePost,
   handleFeedbackPublic,
@@ -119,6 +121,12 @@ async function routeRequest(request, env, ctx) {
     if (request.method === "POST") {
       if (path === "/v1/feedback/submit") {
         return handleFeedbackSubmit(request, env, url);
+      }
+      if (path === "/v1/feedback/edit") {
+        return handleFeedbackEdit(request, env);
+      }
+      if (path === "/v1/feedback/delete") {
+        return handleFeedbackDelete(request, env);
       }
       if (path === "/v1/feedback/moderate") {
         return handleFeedbackModeratePost(request, env, url);

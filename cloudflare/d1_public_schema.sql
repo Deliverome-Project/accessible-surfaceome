@@ -631,14 +631,23 @@ CREATE INDEX IF NOT EXISTS idx_bindome_site_designs
 
 CREATE TABLE IF NOT EXISTS feedback_public (
     id              TEXT PRIMARY KEY,                          -- same id as private feedback row
-    gene_symbol     TEXT NOT NULL,                             -- e.g. "SRC"
+    gene_symbol     TEXT NOT NULL,                             -- e.g. "SRC" or "BRIEF-V1-LIBRARY"
     submitter_name  TEXT NOT NULL,                             -- attribution; e-mail never published
     comment         TEXT NOT NULL,                             -- sanitized at insert time
+    section_id      TEXT,                                      -- optional section anchor on review/paper pages
+    section_title   TEXT,                                      -- human-readable section heading
+    parent_id       TEXT,                                      -- optional parent feedback_public.id for threaded replies
+    quote_exact     TEXT,                                      -- W3C TextQuoteSelector exact highlighted passage
+    quote_prefix    TEXT,                                      -- W3C TextQuoteSelector preceding context
+    quote_suffix    TEXT,                                      -- W3C TextQuoteSelector following context
     approved_at     TEXT NOT NULL DEFAULT (datetime('now'))    -- both moderation timestamp and public-mirror write time
 );
 
 CREATE INDEX IF NOT EXISTS idx_feedback_public_gene
     ON feedback_public(gene_symbol, approved_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_public_parent
+    ON feedback_public(parent_id);
 
 
 -- ---------------------------------------------------------------------------

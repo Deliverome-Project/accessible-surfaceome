@@ -5,3 +5,12 @@
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem var(--space-3); margin-bottom: var(--space-1); }
 .title { margin: 0; font-size: 1.25rem; }
 .lede { color: var(--muted); margin: 0; font-size: 0.82rem; }
+.briefLink {
+  margin-left: 0.35rem;
+  color: var(--accent, #922038);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(146, 32, 56, 0.35);
+  white-space: nowrap;
+}
+.briefLink:hover { border-bottom-color: currentColor; }

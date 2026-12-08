@@ -64,7 +64,14 @@ export function WelcomeCard({
       <p className={styles.welcomeLede}>
         Each of the {totalMembers.toLocaleString()} members in the Deliverome surfaceome v1 library carries a proposed
         extracellular <strong>SpyTag003 + ALFA</strong> tag site, a folded 3D model, a topology strip, and known
-        binding/contact sites.
+        binding/contact sites.{" "}
+        <a
+          href="https://deliverome.org/review/v1-library/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read the full v1 library design brief &amp; open decisions ↗
+        </a>
       </p>
       <ol className={styles.welcomeSteps}>
         <li>

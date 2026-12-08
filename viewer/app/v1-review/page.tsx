@@ -24,6 +24,15 @@ export default function V1ReviewPage() {
           <h1 className={`h-data ${styles.title}`}>v1 library review</h1>
           <p className={styles.lede}>
             <strong>Residue numbers are each member&rsquo;s own</strong> (isoforms/orthologs differ from canonical).
+            {" "}
+            <a
+              href="https://deliverome.org/review/v1-library/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.briefLink}
+            >
+              Read full v1 design brief &amp; comment ↗
+            </a>
           </p>
         </header>
         <L1Review />
