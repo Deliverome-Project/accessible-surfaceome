@@ -1,6 +1,87 @@
-// HTML escaping, comment sanitization, Resend delivery, and email/moderation templates
+// HTML escaping, comment sanitization, Resend delivery, session tokens, and templates
 // for /v1/feedback/* endpoints. Kept separate from feedback.js so route handlers stay
 // compact and under the repo's 600-line file-size ratchet.
+
+import { hmacSign, timingSafeEqualStr } from "../lib/crypto.js";
+
+export const DELETED_SUBMITTER_NAME = "[deleted]";
+export const DELETED_AUTHOR_PLACEHOLDER = "[Comment deleted by author]";
+export const DELETED_MOD_PLACEHOLDER = "[Comment removed by moderator]";
+const BRIEF_SESSION_TTL_SEC = 24 * 60 * 60;
+
+// Issue an HMAC-signed 24h verified-browser token after a successful Turnstile solve
+// on a BRIEF-* review page so reviewers don't re-run Turnstile on every comment/reply.
+export async function makeBriefSessionToken(secret, nowMs = Date.now()) {
+  if (!secret) return null;
+  const exp = Math.floor(nowMs / 1000) + BRIEF_SESSION_TTL_SEC;
+  const sig = await hmacSign(secret, `brief-session:${exp}`);
+  return { token: `${exp}.${sig}`, expiresAt: exp * 1000 };
+}
+
+export async function verifyBriefSessionToken(token, secret, nowMs = Date.now()) {
+  if (typeof token !== "string" || !secret) return false;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return false;
+  const expStr = token.slice(0, dot);
+  if (!/^\d{9,12}$/.test(expStr)) return false;
+  const exp = Number(expStr);
+  if (exp < Math.floor(nowMs / 1000)) return false;
+  const expected = await hmacSign(secret, `brief-session:${exp}`);
+  return timingSafeEqualStr(expected, token.slice(dot + 1));
+}
+
+const THREAD_COLS = [
+  "section_id", "section_title", "parent_id",
+  "quote_exact", "quote_prefix", "quote_suffix",
+];
+
+export function isMissingThreadColumn(err) {
+  const msg = String(err?.message ?? err).toLowerCase();
+  return (msg.includes("no such column") || msg.includes("no column named"))
+    && THREAD_COLS.some((c) => msg.includes(c));
+}
+
+export async function removeOrTombstonePublicNote(env, id, placeholder) {
+  let parentId = null;
+  let childCount = 0;
+  try {
+    const [selfRow, kidsRow] = await Promise.all([
+      env.DB.prepare("SELECT parent_id FROM feedback_public WHERE id = ?").bind(id).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM feedback_public WHERE parent_id = ?").bind(id).first(),
+    ]);
+    parentId = selfRow?.parent_id ?? null;
+    childCount = Number(kidsRow?.n ?? 0);
+  } catch (err) {
+    if (!isMissingThreadColumn(err)) throw err;
+  }
+
+  if (childCount > 0) {
+    await env.DB.prepare(
+      "UPDATE feedback_public SET submitter_name = ?, comment = ? WHERE id = ?",
+    ).bind(DELETED_SUBMITTER_NAME, placeholder, id).run();
+    return { tombstoned: true, comment: placeholder, parentCleaned: null };
+  }
+
+  await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(id).run();
+
+  // If this was the final reply under an already-deleted parent tombstone, remove the empty tombstone.
+  let parentCleaned = null;
+  if (parentId) {
+    try {
+      const [pRow, remRow] = await Promise.all([
+        env.DB.prepare("SELECT id, submitter_name FROM feedback_public WHERE id = ?").bind(parentId).first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM feedback_public WHERE parent_id = ?").bind(parentId).first(),
+      ]);
+      if (pRow && pRow.submitter_name === DELETED_SUBMITTER_NAME && Number(remRow?.n ?? 0) === 0) {
+        await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(parentId).run();
+        parentCleaned = parentId;
+      }
+    } catch (err) {
+      if (!isMissingThreadColumn(err)) throw err;
+    }
+  }
+  return { tombstoned: false, comment: null, parentCleaned };
+}
 
 export function sanitizeComment(s) {
   return String(s ?? "")
