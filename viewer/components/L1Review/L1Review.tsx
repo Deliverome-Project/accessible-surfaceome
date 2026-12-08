@@ -80,6 +80,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   // the name field.
   const [identityOpen, setIdentityOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const detailRef = useRef<HTMLDivElement | null>(null);
+  const mobileScrolledMemberRef = useRef<string | null>(null);
   const editName = useCallback(() => {
     setIdentityOpen(true);
     window.setTimeout(() => {
@@ -381,6 +383,35 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + pad;
   }, [current?.member_id]);
 
+  // On stacked mobile layouts (<=900px), wait until the selected member's detail mounts
+  // (so document height is no longer clamped to the loading placeholder), then scroll the
+  // member header cleanly below the sticky Shell nav.
+  const loadedMemberId =
+    current && detail?.members.some((m) =>
+      current.design_id ? m.design_id === current.design_id : m.member_id === current.member_id,
+    )
+      ? current.member_id
+      : null;
+  useEffect(() => {
+    if (!loadedMemberId || mobileScrolledMemberRef.current === loadedMemberId) return;
+    mobileScrolledMemberRef.current = loadedMemberId;
+    if (typeof window === "undefined" || !window.matchMedia("(max-width: 900px)").matches) return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = detailRef.current;
+      if (!el) return;
+      const stickyH = document.querySelector("header")?.getBoundingClientRect().height ?? 100;
+      const targetTop = stickyH + 12;
+      const top = el.getBoundingClientRect().top;
+      if (top < targetTop - 8 || top > window.innerHeight * 0.45) {
+        window.scrollTo({
+          top: Math.max(0, window.scrollY + top - targetTop),
+          behavior: "smooth",
+        });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [loadedMemberId]);
+
   // A detail from a newer load than the index means a load landed while the page was
   // open: refresh the index so both describe the same library.
   const detailLoad = detail?.load?.load_version;
@@ -503,7 +534,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
           setKeyHelpOpen={setKeyHelpOpen}
         />
 
-        <div className={styles.detail}>
+        <div ref={detailRef} className={styles.detail}>
           {current ? (
             <>
               <DetailHeader
