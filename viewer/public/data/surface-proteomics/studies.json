@@ -1411,7 +1411,7 @@
    ],
    "cell_group": "other_normal",
    "raw_data": {
-    "flag": "raw_private_or_embargoed",
+    "flag": "raw_public",
     "repository": "MassIVE",
     "accessions": [
      "MSV000103688"
@@ -1461,7 +1461,7 @@
    ],
    "cell_group": "other_normal",
    "raw_data": {
-    "flag": "raw_private_or_embargoed",
+    "flag": "raw_public",
     "repository": "MassIVE",
     "accessions": [
      "MSV000103688"
@@ -1511,7 +1511,7 @@
    ],
    "cell_group": "other_normal",
    "raw_data": {
-    "flag": "raw_private_or_embargoed",
+    "flag": "raw_public",
     "repository": "MassIVE",
     "accessions": [
      "MSV000103688"
@@ -1561,7 +1561,7 @@
    ],
    "cell_group": "other_normal",
    "raw_data": {
-    "flag": "raw_private_or_embargoed",
+    "flag": "raw_public",
     "repository": "MassIVE",
     "accessions": [
      "MSV000103688"
@@ -1611,7 +1611,7 @@
    ],
    "cell_group": "other_normal",
    "raw_data": {
-    "flag": "raw_private_or_embargoed",
+    "flag": "raw_public",
     "repository": "MassIVE",
     "accessions": [
      "MSV000103688"
@@ -6441,7 +6441,12 @@
    "repository_ids": [],
    "cell_group": "immune",
    "raw_data": {
-    "flag": "raw_not_deposited"
+    "flag": "raw_public",
+    "repository": "MassIVE",
+    "accessions": [
+     "MSV000092573"
+    ],
+    "url": "https://massive.ucsd.edu/ProteoSAFe/QueryMSV?id=MSV000092573"
    },
    "sheet_tab": "udeshi-2024",
    "quant_unit": "log2 TMT reporter abundance",
@@ -10731,7 +10736,12 @@
    "repository_ids": [],
    "cell_group": "solid_cancer",
    "raw_data": {
-    "flag": "raw_not_deposited"
+    "flag": "raw_public",
+    "repository": "MassIVE",
+    "accessions": [
+     "MSV000087024"
+    ],
+    "url": "https://massive.ucsd.edu/ProteoSAFe/QueryMSV?id=MSV000087024"
    },
    "sheet_tab": "sun-mcf7-xlink-gao-2021"
   },
@@ -12263,7 +12273,12 @@
    "repository_ids": [],
    "cell_group": "blood_cancer",
    "raw_data": {
-    "flag": "raw_not_deposited"
+    "flag": "raw_public",
+    "repository": "MassIVE",
+    "accessions": [
+     "MSV000083006/PXD011298"
+    ],
+    "url": "https://massive.ucsd.edu/ProteoSAFe/QueryMSV?id=MSV000083006"
    },
    "sheet_tab": "leung-2019"
   },
@@ -13493,7 +13508,12 @@
    "repository_ids": [],
    "cell_group": "stem_stromal",
    "raw_data": {
-    "flag": "raw_not_deposited"
+    "flag": "raw_public",
+    "repository": "MassIVE",
+    "accessions": [
+     "MSV000080215"
+    ],
+    "url": "https://massive.ucsd.edu/ProteoSAFe/QueryMSV?id=MSV000080215"
    },
    "sheet_tab": "hepatic-endoderm-2017"
   },
@@ -13711,7 +13731,12 @@
    "repository_ids": [],
    "cell_group": "solid_cancer",
    "raw_data": {
-    "flag": "raw_not_deposited"
+    "flag": "raw_public",
+    "repository": "PeptideAtlas",
+    "accessions": [
+     "PASS00913"
+    ],
+    "url": "http://www.peptideatlas.org/PASS/PASS00913"
    },
    "sheet_tab": "xiao-mcf7-2017"
   },
