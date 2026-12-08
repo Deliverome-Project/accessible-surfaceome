@@ -9,10 +9,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 HGNC_TSV = REPO_ROOT / "data" / "external" / "hgnc" / "hgnc_complete_set.tsv"
 
-SNAPSHOT = "2026-12-05-abundance-v11"
+SNAPSHOT = "2026-12-07-abundance-v12"
 # Non-baseline states of the sweep's inputs (senescent, infected, knockout, treated cells),
 # one shown-not-counted arm each; built by the analysis repo's perturbed_arms.py from SNAPSHOT.
-PERTURBED_SNAPSHOT = "2026-12-05-perturbed-v9"
+PERTURBED_SNAPSHOT = "2026-12-07-perturbed-v10"
 PROCESSED_PREFIX = "sprint3/s3e8-cross-method-surfaceome"
 ANALYSIS_DIR = "analysis/sprint3/s3e8-cross-method-surfaceome"
 METHOD_AUDIT_PATH = f"{ANALYSIS_DIR}/method_audit.json"
@@ -89,6 +89,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "perna-2017",
         "haverland-2017",
         "kasap-myeloma-csc-2025",
+        "thorup-kms12-nge-2025",
+        "thorup-kms12-wgahrp-2025",
         "werner-jmml-cd34-2025",
         "marhelava-ball-pdx-2025",
         "xu-thp1-trafficking-2024",
@@ -156,6 +158,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "vilen-sia-2022",
         "sbiosite-2023",
         "fielding-a549-pmp-2022",
+        "thorup-a549-nge-2025",
+        "thorup-a549-wgahrp-2025",
         "capdeville-daoy-2022",
         "gangras-shsy5y-2022",
         "lazar-skbr3shaving-2022",
@@ -297,6 +301,7 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "taggi-bbb-2025",
         "thorup-nge",
         "thorup-wgahrp",
+        "thorup-endo-nge-2025",
         "hunter-hfff-pmp-2024",
         "deng-2024",
         "cellsurfer-2023",
