@@ -66,6 +66,7 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "zhou-rs411-2026",
         "george-aml-2026",
         "sanchez-jurkat-2026",
+        "floyd-jurkat-wgahrp-2026",
         "ho-k562-csc-2026",
         "ho-k562-conaey-2026",
         "ho-k562-wgaey-2026",
