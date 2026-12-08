@@ -556,6 +556,18 @@ span.insertSuggested { pointer-events: none; }
 }
 .welcomeTitle { margin: 0 0 0.45rem; font-size: 1.15rem; font-weight: var(--fw-semibold, 600); color: var(--ink); }
 .welcomeLede { margin: 0 0 0.85rem; color: var(--ink-soft); font-size: 0.9rem; line-height: 1.5; }
+.welcomeLede a {
+  color: var(--accent-fill);
+  font-weight: var(--fw-semibold);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-fill) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.welcomeLede a:hover,
+.welcomeLede a:focus-visible {
+  color: var(--accent-deep);
+  text-decoration-color: currentColor;
+}
 .welcomeSteps { margin: 0 0 1rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.88rem; color: var(--ink); line-height: 1.45; }
 .welcomeSteps code { font-family: var(--font-mono); font-size: 0.8rem; padding: 0.05rem 0.3rem; border-radius: 3px; background: var(--bg); border: 1px solid var(--line-soft); }
 .welcomeActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
