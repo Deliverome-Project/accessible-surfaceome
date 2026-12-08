@@ -7,21 +7,29 @@ import { hmacSign, sha256Hex, timingSafeEqualStr } from "../lib/crypto.js";
 import { checkRateLimit } from "../lib/cache.js";
 
 import {
+  DELETED_AUTHOR_PLACEHOLDER,
+  DELETED_MOD_PLACEHOLDER,
   escapeHtml,
   feedbackEmailHtml,
+  isMissingThreadColumn,
   looksLikeEmail,
+  makeBriefSessionToken,
   moderateHtmlPage,
+  removeOrTombstonePublicNote,
   sanitizeComment,
   sendFeedbackEmail,
+  verifyBriefSessionToken,
 } from "./feedback_render.js";
 
 export {
   escapeHtml,
   feedbackEmailHtml,
   looksLikeEmail,
+  makeBriefSessionToken,
   moderateHtmlPage,
   sanitizeComment,
   sendFeedbackEmail,
+  verifyBriefSessionToken,
 };
 
 // Verify a Cloudflare Turnstile token against the siteverify endpoint.
@@ -45,10 +53,6 @@ export async function verifyTurnstile(token, secret, remoteIp) {
 
 const SECTION_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const THREAD_COLS = [
-  "section_id", "section_title", "parent_id",
-  "quote_exact", "quote_prefix", "quote_suffix",
-];
 
 function sanitizeQuote(s, maxLen) {
   const cleaned = String(s ?? "")
@@ -57,12 +61,6 @@ function sanitizeQuote(s, maxLen) {
     .trim()
     .slice(0, maxLen);
   return cleaned || null;
-}
-
-function isMissingThreadColumn(err) {
-  const msg = String(err?.message ?? err).toLowerCase();
-  return (msg.includes("no such column") || msg.includes("no column named"))
-    && THREAD_COLS.some((c) => msg.includes(c));
 }
 
 async function fetchPublicNoteById(env, id) {
@@ -120,18 +118,22 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
     if (!sectionTitle && parentNote.section_title) sectionTitle = parentNote.section_title;
   }
 
-  // Turnstile.
+  // Turnstile (or 24h verified-browser session token on BRIEF-* pages).
+  const isBrief = gene.toUpperCase().startsWith("BRIEF-");
   const tToken = String(body.turnstile_token ?? "");
   const remoteIp = request.headers.get("CF-Connecting-IP") ?? null;
-  const ok = await verifyTurnstile(tToken, env.TURNSTILE_SECRET_KEY, remoteIp);
-  if (!ok) return badRequest("turnstile_failed");
+  const sessionOk = isBrief
+    && await verifyBriefSessionToken(body.session_token, env.MAGIC_LINK_SECRET);
+  if (!sessionOk) {
+    const ok = await verifyTurnstile(tToken, env.TURNSTILE_SECRET_KEY, remoteIp);
+    if (!ok) return badRequest("turnstile_failed");
+  }
 
   // Rate-limit by IP-hash (per day salt = today's UTC date).
   // Review brief pages allow 60 inline comments/hr per IP (so a thorough reviewer can
   // annotate freely in one sitting while Turnstile + IP caps still block spam bots).
   const day = new Date().toISOString().slice(0, 10);
   const ipHash = await sha256Hex(`${remoteIp ?? "0"}|${day}`);
-  const isBrief = gene.toUpperCase().startsWith("BRIEF-");
   const under = await checkRateLimit(
     env.FEEDBACK_RATELIMIT,
     ipHash,
@@ -143,8 +145,11 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
 
   // Insert (resilient if feedback_threads_v1_private.sql has not been applied yet).
   const id = crypto.randomUUID();
-  const approveToken = await hmacSign(env.MAGIC_LINK_SECRET, id);
-  const editToken = await hmacSign(env.MAGIC_LINK_SECRET, `${id}:edit`);
+  const [approveToken, editToken, briefSession] = await Promise.all([
+    hmacSign(env.MAGIC_LINK_SECRET, id),
+    hmacSign(env.MAGIC_LINK_SECRET, `${id}:edit`),
+    isBrief ? makeBriefSessionToken(env.MAGIC_LINK_SECRET) : Promise.resolve(null),
+  ]);
   const publicRequested = body.public_requested ? 1 : 0;
   // Review brief public comments go live immediately so reviewers can reply to each other
   // in real time (with 1-click "Remove from page" post-moderation in maintainer email).
@@ -154,36 +159,39 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
   const referrer = String(body.referrer ?? "") || null;
   const userAgent = String(body.user_agent ?? "") || null;
   const siteVersion = String(body.site_version ?? "") || null;
-  try {
-    await env.FEEDBACK_DB.prepare(
-      `INSERT INTO feedback (
-         id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
-         subject, comment, public_requested, status, referrer, user_agent,
-         site_version, ip_hash, approve_token,
-         section_id, section_title, parent_id,
-         quote_exact, quote_prefix, quote_suffix
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
-      initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
-      sectionId, sectionTitle, parentId,
-      quoteExact, quotePrefix, quoteSuffix,
-    ).run();
-  } catch (err) {
-    if (!isMissingThreadColumn(err)) throw err;
-    await env.FEEDBACK_DB.prepare(
-      `INSERT INTO feedback (
-         id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
-         subject, comment, public_requested, status, referrer, user_agent,
-         site_version, ip_hash, approve_token
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
-      initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
-    ).run();
-  }
 
-  if (autoPublish) {
+  const insertPrivate = async () => {
+    try {
+      await env.FEEDBACK_DB.prepare(
+        `INSERT INTO feedback (
+           id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
+           subject, comment, public_requested, status, referrer, user_agent,
+           site_version, ip_hash, approve_token,
+           section_id, section_title, parent_id,
+           quote_exact, quote_prefix, quote_suffix
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
+        initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
+        sectionId, sectionTitle, parentId,
+        quoteExact, quotePrefix, quoteSuffix,
+      ).run();
+    } catch (err) {
+      if (!isMissingThreadColumn(err)) throw err;
+      await env.FEEDBACK_DB.prepare(
+        `INSERT INTO feedback (
+           id, gene_symbol, uniprot_acc, submitter_name, submitter_email,
+           subject, comment, public_requested, status, referrer, user_agent,
+           site_version, ip_hash, approve_token
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        id, gene, uniprotAcc, name, email, subject, comment, publicRequested,
+        initialStatus, referrer, userAgent, siteVersion, ipHash, approveToken,
+      ).run();
+    }
+  };
+
+  const insertPublic = async () => {
     const sanitized = sanitizeComment(comment);
     try {
       await env.DB.prepare(
@@ -204,7 +212,9 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
          VALUES (?, ?, ?, ?)`,
       ).bind(id, gene, name, sanitized).run();
     }
-  }
+  };
+
+  await (autoPublish ? Promise.all([insertPrivate(), insertPublic()]) : insertPrivate());
 
   // Email notify maintainer.
   const prefix = url.pathname.startsWith("/surfaceome/") ? "/surfaceome" : "";
@@ -243,7 +253,17 @@ export async function handleFeedbackSubmit(request, env, url, ctx = null) {
     await emailPromise;
   }
 
-  return json({ ok: true, id, edit_token: editToken, published: autoPublish }, { status: 200, ttl: 0 });
+  return json(
+    {
+      ok: true,
+      id,
+      edit_token: editToken,
+      published: autoPublish,
+      session_token: briefSession?.token ?? null,
+      session_expires_at: briefSession?.expiresAt ?? null,
+    },
+    { status: 200, ttl: 0 },
+  );
 }
 
 export async function verifyModerateRequest(env, { id, action, t }) {
@@ -372,7 +392,7 @@ export async function handleFeedbackModeratePost(request, env, url) {
 
   if (action === "discard") {
     if (row.status === "approved_public") {
-      await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(id).run();
+      await removeOrTombstonePublicNote(env, id, DELETED_MOD_PLACEHOLDER);
     }
     await env.FEEDBACK_DB.prepare(
       "UPDATE feedback SET status = 'discarded', moderated_at = datetime('now') WHERE id = ?",
@@ -510,9 +530,20 @@ export async function handleFeedbackDelete(request, env) {
     return json({ error: "unauthorized" }, { status: 403, ttl: 0 });
   }
 
-  await env.DB.prepare("DELETE FROM feedback_public WHERE id = ?").bind(id).run();
-  await env.FEEDBACK_DB.prepare(
-    "UPDATE feedback SET status = 'deleted_by_author', moderated_at = datetime('now') WHERE id = ?",
-  ).bind(id).run();
-  return json({ ok: true, id }, { status: 200, ttl: 0 });
+  const [removal] = await Promise.all([
+    removeOrTombstonePublicNote(env, id, DELETED_AUTHOR_PLACEHOLDER),
+    env.FEEDBACK_DB.prepare(
+      "UPDATE feedback SET status = 'deleted_by_author', moderated_at = datetime('now') WHERE id = ?",
+    ).bind(id).run(),
+  ]);
+  return json(
+    {
+      ok: true,
+      id,
+      tombstoned: removal.tombstoned,
+      comment: removal.comment,
+      parent_cleaned: removal.parentCleaned,
+    },
+    { status: 200, ttl: 0 },
+  );
 }

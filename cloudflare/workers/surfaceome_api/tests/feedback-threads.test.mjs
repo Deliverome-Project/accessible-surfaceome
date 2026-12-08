@@ -311,3 +311,162 @@ test("gracefully degrades on legacy un-migrated D1 schema", async () => {
     cleanup();
   }
 });
+
+test("BRIEF-* session_token lets verified browsers skip Turnstile on subsequent comments and rejects forged/expired tokens", async () => {
+  const { env, cleanup } = makeFixture();
+  let turnstileCalls = 0;
+  const wrappedFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("turnstile/v0/siteverify")) turnstileCalls += 1;
+    return wrappedFetch(url, init);
+  };
+  try {
+    const base = "https://api.deliverome.org/surfaceome";
+    // 1. First comment verifies Turnstile and returns a 24h session_token.
+    const r1 = await handleFeedbackSubmit(
+      new Request(`${base}/v1/feedback/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "2.2.2.2" },
+        body: JSON.stringify({
+          gene: "BRIEF-V1-LIBRARY",
+          name: "Reviewer A",
+          subject: "First comment",
+          comment: "Initial review note.",
+          public_requested: true,
+          turnstile_token: "ok",
+        }),
+      }),
+      env,
+      new URL(`${base}/v1/feedback/submit`),
+    );
+    assert.equal(r1.status, 200);
+    const j1 = await r1.json();
+    assert.ok(j1.session_token, "expected signed session_token");
+    assert.ok(j1.session_expires_at > Date.now());
+    assert.equal(turnstileCalls, 1);
+
+    // 2. Second comment uses session_token with NO turnstile_token -> zero siteverify calls!
+    const r2 = await handleFeedbackSubmit(
+      new Request(`${base}/v1/feedback/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "2.2.2.2" },
+        body: JSON.stringify({
+          gene: "BRIEF-V1-LIBRARY",
+          name: "Reviewer A",
+          subject: "Second comment",
+          comment: "Follow-up note without Turnstile.",
+          public_requested: true,
+          session_token: j1.session_token,
+        }),
+      }),
+      env,
+      new URL(`${base}/v1/feedback/submit`),
+    );
+    assert.equal(r2.status, 200);
+    assert.equal(turnstileCalls, 1, "should not call siteverify when session_token is valid");
+
+    // 3. Forged session_token without Turnstile is rejected 400 turnstile_failed.
+    const rBad = await handleFeedbackSubmit(
+      new Request(`${base}/v1/feedback/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "2.2.2.2" },
+        body: JSON.stringify({
+          gene: "BRIEF-V1-LIBRARY",
+          name: "Reviewer A",
+          subject: "Forged",
+          comment: "Should fail.",
+          public_requested: true,
+          session_token: "9999999999.forged",
+        }),
+      }),
+      env,
+      new URL(`${base}/v1/feedback/submit`),
+    );
+    assert.equal(rBad.status, 400);
+  } finally {
+    cleanup();
+  }
+});
+
+test("deleting a root comment with replies tombstones it in place and cleans up once last reply is deleted", async () => {
+  const { env, cleanup } = makeFixture();
+  try {
+    const base = "https://api.deliverome.org/surfaceome";
+    const rRoot = await handleFeedbackSubmit(
+      new Request(`${base}/v1/feedback/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "3.3.3.3" },
+        body: JSON.stringify({
+          gene: "BRIEF-V1-LIBRARY",
+          name: "Reviewer A",
+          subject: "Root",
+          comment: "Root comment with anchor.",
+          section_id: "decisions",
+          quote_exact: "anchored text",
+          public_requested: true,
+          turnstile_token: "ok",
+        }),
+      }),
+      env,
+      new URL(`${base}/v1/feedback/submit`),
+    );
+    const { id: rootId, edit_token: rootEdit, session_token: sess } = await rRoot.json();
+
+    const rReply = await handleFeedbackSubmit(
+      new Request(`${base}/v1/feedback/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "3.3.3.4" },
+        body: JSON.stringify({
+          gene: "BRIEF-V1-LIBRARY",
+          name: "Reviewer B",
+          subject: "Reply",
+          comment: "Important reply that should remain anchored.",
+          parent_id: rootId,
+          public_requested: true,
+          session_token: sess,
+        }),
+      }),
+      env,
+      new URL(`${base}/v1/feedback/submit`),
+    );
+    const { id: replyId, edit_token: replyEdit } = await rReply.json();
+
+    // Delete root while reply exists -> tombstoned in place, quote & reply preserved!
+    const dRoot = await handleFeedbackDelete(
+      new Request(`${base}/v1/feedback/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rootId, edit_token: rootEdit }),
+      }),
+      env,
+    );
+    const dRootJson = await dRoot.json();
+    assert.equal(dRoot.status, 200);
+    assert.equal(dRootJson.tombstoned, true);
+
+    const mid = await (await handleFeedbackPublic(env, new URL(`${base}/v1/feedback/public?gene=BRIEF-V1-LIBRARY`))).json();
+    assert.equal(mid.notes.length, 2);
+    assert.equal(mid.notes[0].submitter_name, "[deleted]");
+    assert.equal(mid.notes[0].quote_exact, "anchored text");
+    assert.equal(mid.notes[1].parent_id, rootId);
+
+    // Delete the final reply -> both reply and empty parent tombstone are removed!
+    const dReply = await handleFeedbackDelete(
+      new Request(`${base}/v1/feedback/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: replyId, edit_token: replyEdit }),
+      }),
+      env,
+    );
+    const dReplyJson = await dReply.json();
+    assert.equal(dReply.status, 200);
+    assert.equal(dReplyJson.tombstoned, false);
+    assert.equal(dReplyJson.parent_cleaned, rootId);
+
+    const after = await (await handleFeedbackPublic(env, new URL(`${base}/v1/feedback/public?gene=BRIEF-V1-LIBRARY`))).json();
+    assert.equal(after.notes.length, 0);
+  } finally {
+    cleanup();
+  }
+});
