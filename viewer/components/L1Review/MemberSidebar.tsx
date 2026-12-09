@@ -201,19 +201,20 @@ export function MemberSidebar({
                 <div className={styles.memberTabs}>
                   {g.members.map((m) => {
                     const on = current?.member_id === m.member_id;
+                    const baseLabel = l1MemberRoleLabel(m);
+                    const sameRole = g.members.filter((x) => l1MemberRoleLabel(x) === baseLabel);
+                    const roleIdx = sameRole.length > 1 ? sameRole.findIndex((x) => x.member_id === m.member_id) + 1 : 0;
+                    const label = roleIdx > 0 ? `${baseLabel} ${roleIdx}` : baseLabel;
                     return (
                       <button
                         key={m.member_id}
                         type="button"
                         ref={on ? activeRowRef : undefined}
                         className={on ? styles.memberTabOn : styles.memberTab}
-                        title={`${m.member_id} · ${m.candidate_set ?? ""} · ${m.species ?? ""}`}
+                        title={`${m.gene_symbol} · ${label}${m.ordered_length_aa ? ` · ${m.ordered_length_aa} aa` : ""}`}
                         onClick={() => onSelect(m)}
                       >
-                        {l1MemberRoleLabel(m)}
-                        {on && m.member_id !== primary.member_id ? (
-                          <span className={styles.mono}>· {m.member_id}</span>
-                        ) : null}
+                        {label}
                         {(verdicts.get(m.design_id ?? "") ?? []).map((r) => {
                           const staleWhy = reviewStaleReason(r, m, currentLoadVersion);
                           const dotCls = staleWhy
