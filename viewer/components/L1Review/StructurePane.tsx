@@ -119,11 +119,17 @@ export function StructurePane({
   const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
   const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
   const hasAgentAlt = sites.some((s) => s.is_primary === false && s.site_source === "agent_proposer");
+  const hasAnyAlt = hasRankerAlt || hasAgentAlt;
   const curatedPos = new Set<number>();
   if (curatedAligned && curatedGene) {
     for (const c of curatedGene.sites) for (const p of c.positions ?? []) curatedPos.add(p);
   }
-  const visContacts = visibleContacts(member.contacts ?? [], showHidden);
+  const allMemberContacts = member.contacts ?? [];
+  const hasAnyContacts = curatedPos.size + allMemberContacts.length > 0;
+  const hasHiddenContacts = allMemberContacts.some(
+    (c) => c.ion_site || c.additive_only || c.confidence_tier === "hidden",
+  );
+  const visContacts = visibleContacts(allMemberContacts, showHidden);
   const litHighN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier === "high").length;
   const litLowerN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier !== "high").length;
   const uniprotN = visContacts.filter((c) => c.source === "uniprot_binding").length;
@@ -200,109 +206,115 @@ export function StructurePane({
           ) : null}
           {!models.some((m) => m.kind === "tagged") ? <span className={styles.muted}>No tagged refold yet.</span> : null}
         </div>
-        <div className={styles.structureControls} aria-label="Structure overlays">
-          {canOverlay ? (
-            <span className={styles.ctrlGroup}>
-              <label
-                className={showOverlay ? styles.ctrlOn : styles.ctrl}
-                style={{ color: "#475569", borderColor: showOverlay ? "#475569" : undefined }}
-              >
-                <input
-                  type="checkbox"
-                  style={{ accentColor: "#475569" }}
-                  checked={showOverlay}
-                  onChange={(e) => setShowOverlay(e.target.checked)}
-                />
-                Native overlay
-              </label>
-              <InfoTip align="end" label="About native overlay">
-                Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by core Kabsch Cα alignment over confident shared native residues (pLDDT ≥ 70 with iterative outlier trimming, so flexible termini never drag the folded core).
-              </InfoTip>
-            </span>
-          ) : null}
-          <span className={styles.ctrlGroup}>
-            <label
-              className={showAlts ? styles.ctrlOn : styles.ctrl}
-              style={{ color: COLORS.ranker, borderColor: showAlts ? COLORS.ranker : undefined }}
-            >
-              <input
-                type="checkbox"
-                style={{ accentColor: COLORS.ranker }}
-                checked={showAlts}
-                onChange={(e) => setShowAlts(e.target.checked)}
-              />
-              Alternatives
-            </label>
-            <InfoTip align="end" label="About alternative sites">
-              Candidate tag sites proposed by the ranker (magenta) and agent proposer (burnt orange) that were not chosen as the primary pick.
-            </InfoTip>
-          </span>
-          {renderableExternal.length > 0 ? (
-            <span className={styles.ctrlGroup}>
-              <label
-                className={showExternalTags ? styles.ctrlOn : styles.ctrl}
-                style={{ color: COLORS.litTag, borderColor: showExternalTags ? COLORS.litTag : undefined }}
-              >
-                <input
-                  type="checkbox"
-                  style={{ accentColor: COLORS.litTag }}
-                  checked={showExternalTags}
-                  onChange={(e) => setShowExternalTags(e.target.checked)}
-                />
-                Lit &amp; Tedman tags
-              </label>
-              <InfoTip align="end" label="About literature and Tedman tag sites">
-                Published extracellular tag insertion sites from literature (emerald) and Tedman GPCR N-terminal HA controls (red) aligned to the human canonical sequence.
-              </InfoTip>
-            </span>
-          ) : null}
-          {segments || homomerMarksAligned ? (
-            <>
+        {canOverlay || hasAnyAlt || renderableExternal.length > 0 || hasAnyContacts ? (
+          <div className={styles.structureControls} aria-label="Structure overlays">
+            {canOverlay ? (
               <span className={styles.ctrlGroup}>
                 <label
-                  className={showContacts ? styles.ctrlOn : styles.ctrl}
-                  style={{ color: COLORS.curated, borderColor: showContacts ? COLORS.curated : undefined }}
+                  className={showOverlay ? styles.ctrlOn : styles.ctrl}
+                  style={{ color: "#475569", borderColor: showOverlay ? "#475569" : undefined }}
                 >
                   <input
                     type="checkbox"
-                    style={{ accentColor: COLORS.curated }}
-                    checked={showContacts}
-                    onChange={(e) => setShowContacts(e.target.checked)}
+                    style={{ accentColor: "#475569" }}
+                    checked={showOverlay}
+                    onChange={(e) => setShowOverlay(e.target.checked)}
                   />
-                  Contacts
+                  Native overlay
                 </label>
-                <InfoTip align="end" label="About contact sites">
-                  Extracellular ligand/partner contact residues from curated PDB/PDBe structures (violet), UniProt binding sites (indigo), and agent-extracted literature (teal/cyan).
+                <InfoTip align="end" label="About native overlay">
+                  Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by core Kabsch Cα alignment over confident shared native residues (pLDDT ≥ 70 with iterative outlier trimming, so flexible termini never drag the folded core).
                 </InfoTip>
               </span>
-              {showContacts ? (
-                <span className={styles.ctrlGroup}>
-                  <label
-                    className={showHidden ? styles.ctrlOn : styles.ctrl}
-                    style={{ color: COLORS.litHigh, borderColor: showHidden ? COLORS.litHigh : undefined }}
-                  >
-                    <input
-                      type="checkbox"
-                      style={{ accentColor: COLORS.litHigh }}
-                      checked={showHidden}
-                      onChange={(e) => setShowHidden(e.target.checked)}
-                    />
-                    Ions &amp; additives
-                  </label>
-                  <InfoTip align="end" label="About ions and crystallization additives">
-                    Include metal/ion coordination sites (e.g. Ca²⁺, Zn²⁺) and crystallization buffer additives (e.g. PEG, glycerol, lipids). Hidden by default so real ligand/protein interfaces stay clear.
-                  </InfoTip>
-                </span>
-              ) : null}
-            </>
-          ) : (
-            (() => {
-              const nativeIdx = models.findIndex((m) => m.kind === "native");
-              const keyHint = nativeIdx >= 0 && nativeIdx < 9 ? ` (key ${nativeIdx + 1})` : "";
-              return <span className={styles.muted}>contacts: native{keyHint}</span>;
-            })()
-          )}
-        </div>
+            ) : null}
+            {hasAnyAlt ? (
+              <span className={styles.ctrlGroup}>
+                <label
+                  className={showAlts ? styles.ctrlOn : styles.ctrl}
+                  style={{ color: COLORS.ranker, borderColor: showAlts ? COLORS.ranker : undefined }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ accentColor: COLORS.ranker }}
+                    checked={showAlts}
+                    onChange={(e) => setShowAlts(e.target.checked)}
+                  />
+                  Alternatives
+                </label>
+                <InfoTip align="end" label="About alternative sites">
+                  Candidate tag sites proposed by the ranker (magenta) and agent proposer (burnt orange) that were not chosen as the primary pick.
+                </InfoTip>
+              </span>
+            ) : null}
+            {renderableExternal.length > 0 ? (
+              <span className={styles.ctrlGroup}>
+                <label
+                  className={showExternalTags ? styles.ctrlOn : styles.ctrl}
+                  style={{ color: COLORS.litTag, borderColor: showExternalTags ? COLORS.litTag : undefined }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ accentColor: COLORS.litTag }}
+                    checked={showExternalTags}
+                    onChange={(e) => setShowExternalTags(e.target.checked)}
+                  />
+                  Lit &amp; Tedman tags
+                </label>
+                <InfoTip align="end" label="About literature and Tedman tag sites">
+                  Published extracellular tag insertion sites from literature (emerald) and Tedman GPCR N-terminal HA controls (red) aligned to the human canonical sequence.
+                </InfoTip>
+              </span>
+            ) : null}
+            {hasAnyContacts ? (
+              segments || homomerMarksAligned ? (
+                <>
+                  <span className={styles.ctrlGroup}>
+                    <label
+                      className={showContacts ? styles.ctrlOn : styles.ctrl}
+                      style={{ color: COLORS.curated, borderColor: showContacts ? COLORS.curated : undefined }}
+                    >
+                      <input
+                        type="checkbox"
+                        style={{ accentColor: COLORS.curated }}
+                        checked={showContacts}
+                        onChange={(e) => setShowContacts(e.target.checked)}
+                      />
+                      Contacts
+                    </label>
+                    <InfoTip align="end" label="About contact sites">
+                      Extracellular ligand/partner contact residues from curated PDB/PDBe structures (violet), UniProt binding sites (indigo), and agent-extracted literature (teal/cyan).
+                    </InfoTip>
+                  </span>
+                  {showContacts && hasHiddenContacts ? (
+                    <span className={styles.ctrlGroup}>
+                      <label
+                        className={showHidden ? styles.ctrlOn : styles.ctrl}
+                        style={{ color: COLORS.litHigh, borderColor: showHidden ? COLORS.litHigh : undefined }}
+                      >
+                        <input
+                          type="checkbox"
+                          style={{ accentColor: COLORS.litHigh }}
+                          checked={showHidden}
+                          onChange={(e) => setShowHidden(e.target.checked)}
+                        />
+                        Ions &amp; additives
+                      </label>
+                      <InfoTip align="end" label="About ions and crystallization additives">
+                        Include metal/ion coordination sites (e.g. Ca²⁺, Zn²⁺) and crystallization buffer additives (e.g. PEG, glycerol, lipids). Hidden by default so real ligand/protein interfaces stay clear.
+                      </InfoTip>
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                (() => {
+                  const nativeIdx = models.findIndex((m) => m.kind === "native");
+                  const keyHint = nativeIdx >= 0 && nativeIdx < 9 ? ` (key ${nativeIdx + 1})` : "";
+                  return <span className={styles.muted}>contacts: native{keyHint}</span>;
+                })()
+              )
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {url ? (
         <L1Structure3D

@@ -1416,23 +1416,34 @@ test("memberUrlParam uses uppercase gene symbols for reference/single members an
     candidate_set: "human_isoform",
     primary_site_signature: "l1-p9999-a1:300::tag",
   };
+  const mouseMember: L1IndexMember = {
+    ...m("l1-p9998", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p9998",
+    species: "mouse",
+    candidate_set: "ortholog",
+    primary_site_signature: "l1-p9998-a1:300::tag",
+  };
   const soleIso: L1IndexMember = {
     ...m("l1-p3359", "FCGR2C", "N after SP", "single-pass type I", ["built"]),
     design_id: "l1-p3359",
     candidate_set: "human_isoform",
     primary_site_signature: "l1-p3359-nsp-47:47:igk:tag",
   };
-  const all = [refMember, isoMember, soleIso];
+  const all = [refMember, isoMember, mouseMember, soleIso];
 
   assert.equal(memberPickCount(refMember), 2);
   assert.equal(memberPickCount(soleIso), 1);
   assert.equal(memberUrlParam(refMember, all), "KCNC3");
-  assert.equal(memberUrlParam(isoMember, all), "l1-p9999");
+  assert.equal(memberUrlParam(isoMember, all), "KCNC3-iso");
+  assert.equal(memberUrlParam(mouseMember, all), "KCNC3-mouse");
   assert.equal(memberUrlParam(soleIso, all), "FCGR2C");
 
-  // Uppercase, lowercase, and legacy design_id URLs all resolve cleanly.
+  // Clean gene-prefixed slugs, -ortho alias, and legacy design_id URLs all resolve cleanly.
   assert.equal(resolveMemberParam("KCNC3", all)?.design_id, "l1-p0997");
   assert.equal(resolveMemberParam("kcnc3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("KCNC3-iso", all)?.design_id, "l1-p9999");
+  assert.equal(resolveMemberParam("KCNC3-mouse", all)?.design_id, "l1-p9998");
+  assert.equal(resolveMemberParam("KCNC3-ortho", all)?.design_id, "l1-p9998");
   assert.equal(resolveMemberParam("l1-p0997", all)?.design_id, "l1-p0997");
   assert.equal(resolveMemberParam("l1-p9999", all)?.design_id, "l1-p9999");
   assert.equal(resolveMemberParam("FCGR2C", all)?.design_id, "l1-p3359");
