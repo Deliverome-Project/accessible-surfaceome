@@ -21,10 +21,43 @@ export default function V1ReviewPage() {
     <Shell>
       <section className={styles.page}>
         <header className={styles.head}>
-          <h1 className={`h-data ${styles.title}`}>v1 library review</h1>
-          <p className={styles.lede}>
-            <strong>Residue numbers are each member&rsquo;s own</strong> (isoforms/orthologs differ from canonical).
-          </p>
+          <div className={styles.headMain}>
+            <h1 className={`h-data ${styles.title}`}>v1 library review</h1>
+            <p className={styles.lede}>
+              <strong>Residue numbers are each member&rsquo;s own</strong> (isoforms/orthologs differ from canonical).
+            </p>
+          </div>
+          <a
+            href="https://deliverome.org/review/v1-library/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.briefLink}
+          >
+            <svg
+              className={styles.briefIcon}
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 2.25h5.5L13 5.75v8a.75.75 0 0 1-.75.75h-8.5A.75.75 0 0 1 3 13.75V3A.75.75 0 0 1 3.75 2.25H4Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M9.25 2.5v3.5H12.75M5.5 8.5h5M5.5 11h3.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Read full v1 design brief &amp; comment</span>
+            <span className={styles.briefArrow} aria-hidden="true">↗</span>
+          </a>
         </header>
         <L1Review />
       </section>

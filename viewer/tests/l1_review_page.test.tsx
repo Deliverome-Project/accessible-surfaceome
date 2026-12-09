@@ -8,10 +8,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { RefoldFlagBanner, ReviewPanel, SiteCard, SpMetricsBox, structureTabLabel } from "../components/L1Review/L1Review";
+import {
+  DesignContextCard,
+  ExternalTagSitesTable,
+  L1IndexStatus,
+  L1Review,
+  RefoldFlagBanner,
+  ReviewPanel,
+  SiteCard,
+  SpMetricsBox,
+  WelcomeCard,
+  formatModelNote,
+  formatSpSource,
+  formatStatusDetailChips,
+  structureTabLabel,
+} from "../components/L1Review/L1Review";
 import { L1TopologyStrip } from "../components/L1Review/L1TopologyStrip";
 import {
   currentMemberModels,
+  fetchL1Index,
+  fetchL1IndexResult,
   filterIndex,
   latestVerdicts,
   modelToMemberResidue,
@@ -123,10 +139,18 @@ const twoArms = [
   site({ site_id: "l1-p0006-a2", is_primary: false, insert_after_residue: 151, residue_before: "H", residue_after: "D" }),
 ];
 
-test("a verdict's scope reads as the arm it is about, or the member as a whole", () => {
+test("a verdict's scope reads as the site it is about, or the member as a whole", () => {
   assert.equal(reviewScopeLabel(null, twoArms, 400), "the member as a whole");
-  assert.equal(reviewScopeLabel("l1-p0006-a1", twoArms, 400), "a1 — between V94 and S95");
-  assert.equal(reviewScopeLabel("l1-p0006-a2", twoArms, 400), "a2 — between H151 and D152 (alternative)");
+  // Single primary pick + alternative: omits redundant arm suffix; legacy removed site keeps raw arm fallback.
+  assert.equal(reviewScopeLabel("l1-p0006-a1", twoArms, 400), "between V94 and S95");
+  assert.equal(reviewScopeLabel("l1-p0006-a2", twoArms, 400), "between H151 and D152 (alternative)");
+  // Multi-pick member (e.g. ABCA8 with raw -a3/-a4 IDs): numbers picks sequentially as pick 1 / pick 2.
+  const abca8Sites = [
+    site({ site_id: "l1-p0001-a3", is_primary: true, rank: 1, insert_after_residue: 1014, residue_before: "E", residue_after: "S" }),
+    site({ site_id: "l1-p0001-a4", is_primary: true, rank: 2, insert_after_residue: 52, residue_before: "K", residue_after: "D" }),
+  ];
+  assert.equal(reviewScopeLabel("l1-p0001-a3", abca8Sites, 1621), "pick 1 — between E1014 and S1015");
+  assert.equal(reviewScopeLabel("l1-p0001-a4", abca8Sites, 1621), "pick 2 — between K52 and D53");
   // A row from an earlier load, whose site this load no longer carries, still names its
   // arm rather than silently reading as a verdict on the whole member.
   assert.equal(reviewScopeLabel("l1-p0006-a7", twoArms, 400), "a7");
@@ -153,7 +177,7 @@ const panel = (over: Partial<Parameters<typeof ReviewPanel>[0]> = {}) =>
   renderToStaticMarkup(
     React.createElement(ReviewPanel, {
       member: member({ sites: twoArms }), loadVersion: "l1d-3", reviews: null,
-      auth: { take: () => "ts-token", status: "ready" }, reviewer: "Becca", onEditName: () => {}, pickedResidue: null,
+      reviewer: "Becca", setReviewer: () => {}, pickedResidue: null,
       drafts: {}, setDrafts: () => {}, onSaved: () => {}, ...over,
     }),
   );
@@ -177,10 +201,10 @@ test("the verdict is three toggle buttons, and Submit waits for a choice", () =>
   assert.match(withDraft({ mode: "no", reason: "pore" }), /<textarea[^>]*rows="3"/);
 });
 
-test("a verdict asks which arm it is about, defaulting to the current pick", () => {
+test("a verdict asks which site it is about, defaulting to the current pick", () => {
   const html = withDraft({ mode: "no" });
-  assert.match(html, /a1 — between V94 and S95/);
-  assert.match(html, /a2 — between H151 and D152 \(alternative\)/);
+  assert.match(html, /between V94 and S95/);
+  assert.match(html, /between H151 and D152 \(alternative\)/);
   assert.match(html, /the member as a whole/);
   assert.match(html, /<option value="l1-p0006-a1" selected="">/);
   assert.ok(html.indexOf("the member as a whole") < html.indexOf(">Submit<"));
@@ -199,14 +223,71 @@ test("'Suggest another site' alone shows the residue field without a placement d
   assert.doesNotMatch(html, /tag site<select/);
 });
 
-test("without a name the card says so, but nothing typed is locked away", () => {
+test("without a name the card provides an inline name field directly above the verdict buttons and keeps Submit clickable once a verdict is chosen", () => {
   const html = panel({ reviewer: "   " });
-  assert.match(html, /Add your name/);
+  assert.match(html, /placeholder="Add your name"/);
+  assert.match(html, /Add your name above to submit/);
+  assert.ok(html.indexOf('placeholder="Add your name"') < html.indexOf("Site looks right"));
   assert.doesNotMatch(html, /<textarea[^>]*disabled/);
-  assert.match(panel(), /Reviewing as[\s\S]*Becca/);
+  // Submit stays enabled once a verdict is chosen so clicking it focuses the inline name input.
+  const chosenNoName = panel({
+    reviewer: "   ",
+    drafts: { "l1-p0006": { mode: "good", reason: "", alt: { residue: "", cassette: "" } } },
+  });
+  assert.doesNotMatch(chosenNoName, /disabled=""[^>]*>Submit/);
+  assert.match(panel(), /value="Becca"/);
 });
 
-test("a write sends the name and the Turnstile token in the body, and no token header", async () => {
+test("SiteCard surfaces substantive web-verified dossier summaries outside <details> while keeping boilerplate collapsed", () => {
+  const withDossier = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "web-verified agent dossier review (2026-12-07)",
+            verdict: "makes_sense",
+            driver: "disulfide (C167)",
+            summary: "Tag sits on a literature-validated ectodomain junction.",
+            web_sources: "PMID:32996060 | https://www.cell.com/iscience/fulltext/S2589-0042(25)01670-0 — double sequon",
+          },
+        },
+      }),
+      length: 528,
+    }),
+  );
+  const detailsIdx = withDossier.indexOf("<details");
+  const summaryIdx = withDossier.indexOf("Tag sits on a literature-validated ectodomain junction.");
+  assert.ok(summaryIdx > 0 && summaryIdx < detailsIdx, "web-verified summary should render above <details>");
+  assert.match(withDossier.slice(0, detailsIdx), /2 citations below/);
+  assert.match(withDossier.slice(0, detailsIdx), /disulfide \(C167\)/);
+  // Citations inside <details> preserve URLs with parentheses and omit internal bookkeeping keys.
+  const detailsPart = withDossier.slice(detailsIdx);
+  assert.match(detailsPart, /href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/32996060\/"/);
+  assert.match(detailsPart, /href="https:\/\/www\.cell\.com\/iscience\/fulltext\/S2589-0042\(25\)01670-0"/);
+  assert.doesNotMatch(detailsPart, /order verdict|arm id|construct key|segment index/);
+
+  const genericTerminal = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "terminal dossier review (verified clean)",
+            verdict: "makes_sense",
+            summary: "Passed terminal dossier review (makes_sense) and tagged refold QC with no flags.",
+          },
+        },
+      }),
+      length: 300,
+    }),
+  );
+  const termDetailsIdx = genericTerminal.indexOf("<details");
+  assert.ok(
+    !genericTerminal.slice(0, termDetailsIdx).includes("Passed terminal dossier review"),
+    "generic terminal boilerplate should stay collapsed inside <details>",
+  );
+});
+
+test("a write sends the name in the body, with no Turnstile token or token header", async () => {
   const { submitL1Review } = await import("../lib/l1-design");
   const seen: { headers: Record<string, string>; body: Record<string, unknown> }[] = [];
   const realFetch = globalThis.fetch;
@@ -215,12 +296,12 @@ test("a write sends the name and the Turnstile token in the body, and no token h
     return new Response(JSON.stringify({ ok: true, review_id: "r1", created_at: "2026-11-22T10:00:00Z" }), { status: 201 });
   }) as typeof fetch;
   try {
-    const r = await submitL1Review("https://api.test", "ts-token", { kind: "verdict", reviewer: "Ada" });
+    const r = await submitL1Review("https://api.test", { kind: "verdict", reviewer: "Ada" });
     assert.deepEqual(r, { ok: true, id: "r1", created_at: "2026-11-22T10:00:00Z" });
   } finally {
     globalThis.fetch = realFetch;
   }
-  assert.equal(seen[0].body.turnstile_token, "ts-token");
+  assert.equal("turnstile_token" in seen[0].body, false);
   assert.equal(seen[0].body.reviewer, "Ada");
   assert.ok(!Object.keys(seen[0].headers).some((h) => /review-token/i.test(h)));
 });
@@ -245,7 +326,7 @@ test("an earlier verdict on the same arm shows as superseded, not as a second op
   });
   assert.match(html, /class="superseded"/);
   assert.equal(html.match(/superseded by a later row/g)!.length, 1);
-  assert.match(html, /a1 — between V94 and S95/);
+  assert.match(html, /between V94 and S95/);
   // The list is every reviewer's rows, which is what makes answering someone possible;
   // it used to be headed "Your review".
   assert.match(html, /every reviewer/);
@@ -339,21 +420,26 @@ test("a member's tab is named for the proteoform it encodes, falling back to can
   assert.equal(l1MemberTabLabel({ candidate_set: "isoform", species: "human" }), "Isoform");
 });
 
-test("every current pick gets a flag, ordered along the sequence and labelled by arm", async () => {
+test("every current pick gets a flag, ordered along the sequence and numbered sequentially", async () => {
   const { insertFlags, armLabel, armColor } = await import("../components/L1Review/L1TopologyStrip");
-  const arm = (id: string, r: number, primary = true): L1Site =>
-    site({ site_id: id, insert_after_residue: r, is_primary: primary, residue_before: "H", residue_after: "D" });
+  const arm = (id: string, r: number, primary = true, rank = 1): L1Site =>
+    site({ site_id: id, insert_after_residue: r, is_primary: primary, rank, residue_before: "H", residue_after: "D" });
   const flags = insertFlags([arm("l1-p1088-a2", 151), arm("l1-p1088-a1", 55), arm("l1-p1088-a3", 80)], 200);
-  assert.deepEqual(flags.map((f) => f.label), ["a1", "a3", "a2"]);
+  assert.deepEqual(flags.map((f) => f.label), ["pick 1", "pick 3", "pick 2"]);
   assert.deepEqual(flags.map((f) => f.insertAfterResidue), [55, 80, 151]);
-  // Multi-arm picks get distinct per-arm colours (a1 != a2 != a3).
+  // Multi-pick members get distinct sequential colours (pick 1 != pick 2 != pick 3).
   assert.equal(new Set(flags.map((f) => f.color)).size, 3);
   assert.notEqual(armColor("l1-p1088-a1"), armColor("l1-p1088-a2"));
   assert.notEqual(armColor("l1-p1088-a2"), armColor("l1-p1088-a3"));
+  // Skipped raw arm IDs (ABCA8: -a3 rank 1, -a4 rank 2) label cleanly as pick 1 / pick 2, not a3 / a4.
+  const abca8Flags = insertFlags([arm("l1-p0001-a3", 1014, true, 1), arm("l1-p0001-a4", 52, true, 2)], 1621);
+  assert.deepEqual(abca8Flags.map((f) => f.label), ["pick 2", "pick 1"]);
+  assert.equal(abca8Flags.find((f) => f.siteId === "l1-p0001-a3")?.color, "#B3243B");
+  // Single-pick member with raw -a4 ID (MS4A1) shows its residue number, never raw a4.
+  assert.equal(insertFlags([arm("l1-p1249-a4", 165)], 297)[0].label, "165");
   // Alternatives are not flagged: the strip's job is "where does THIS member's tag go".
   assert.equal(insertFlags([arm("l1-p1088-a1", 55), arm("alt", 70, false)], 200).length, 1);
-  // A site id without an arm suffix is labelled by its residue, not by the raw id —
-  // `l1-p2089-res1-igk_tag` would otherwise put 20 characters on a 6px mark.
+  // A site id without an arm suffix is labelled by its residue, not by the raw id.
   assert.equal(armLabel("l1-p2089-res1-igk_tag"), null);
   assert.equal(armLabel("l1-p1088-a2"), "a2");
   assert.equal(insertFlags([arm("l1-p2089-res1-igk_tag", 1)], 299)[0].label, "1");
@@ -517,9 +603,9 @@ test("strip flags and tag-site cards are buttons that focus an arm", async () =>
       focusSiteId: "l1-p0006-a1", onFlagClick: () => {}, suggestedResidue: 250,
     }),
   );
-  assert.match(html, /<button[^>]*title="a1 — tag insert[^"]*"[^>]*aria-pressed="true"/);
+  assert.match(html, /<button[^>]*title="tag insert between V94 and S95[^"]*"[^>]*aria-pressed="true"/);
   assert.match(html, /title="your suggested site: after residue 250"/);
-  const card = renderToStaticMarkup(React.createElement(SiteCard, { site: twoArms[0], length: 400, focused: false, onShow: () => {} }));
+  const card = renderToStaticMarkup(React.createElement(SiteCard, { site: twoArms[0], allSites: twoArms, length: 400, focused: false, onShow: () => {} }));
   assert.match(card, /<button[^>]*aria-pressed="false"[^>]*>show on structure<\/button>/);
   const clickableStrip = renderToStaticMarkup(
     React.createElement(L1TopologyStrip, {
@@ -530,21 +616,25 @@ test("strip flags and tag-site cards are buttons that focus an arm", async () =>
   assert.match(clickableStrip, /click bar to suggest a site/);
 });
 
-test("multiple fold tabs name their arm and residue so identical pLDDT/verdict tabs stay distinct", () => {
-  const foldA = { kind: "tagged" as const, site_id: "l1-p0006-a1", mean_plddt: 69.2, refold_verdict: "pass", note: null };
-  const foldB = { kind: "tagged" as const, site_id: "l1-p0006-a2", mean_plddt: 69.1, refold_verdict: "pass", note: null };
+test("multiple fold tabs name their sequential pick and residue so identical pLDDT/verdict tabs stay distinct", () => {
+  const twoPrimaries = [
+    site({ site_id: "l1-p0001-a3", is_primary: true, rank: 1, insert_after_residue: 1014 }),
+    site({ site_id: "l1-p0001-a4", is_primary: true, rank: 2, insert_after_residue: 52 }),
+  ];
+  const foldA = { kind: "tagged" as const, site_id: "l1-p0001-a3", mean_plddt: 69.2, refold_verdict: "pass", note: null };
+  const foldB = { kind: "tagged" as const, site_id: "l1-p0001-a4", mean_plddt: 69.1, refold_verdict: "pass", note: null };
   const foldNoArm = { kind: "tagged" as const, site_id: "l1-p0006-internal-94", mean_plddt: 72.0, refold_verdict: "fail", note: null };
   const foldFromNote = { kind: "tagged" as const, site_id: null, mean_plddt: 68.8, refold_verdict: "fail", note: "rung nterm; insert after 29; ALFA buried" };
   const native = { kind: "native" as const, site_id: null, mean_plddt: 84.4, refold_verdict: null, note: null };
   // Single fold stays concise.
-  assert.equal(structureTabLabel(foldA, twoArms, false), "Fold · pLDDT 69 · pass");
-  // Multi-fold disambiguates by arm and insertion residue.
-  assert.equal(structureTabLabel(foldA, twoArms, true), "Fold (a1 · 94) · pLDDT 69 · pass");
-  assert.equal(structureTabLabel(foldB, twoArms, true), "Fold (a2 · 151) · pLDDT 69 · pass");
-  // A site without an -aK suffix falls back to its insertion residue; an unlisted fold reads `insert after N` from note.
+  assert.equal(structureTabLabel(foldA, twoPrimaries, false), "Fold · pLDDT 69 · pass");
+  // Multi-fold disambiguates sequentially (pick 1 / pick 2) rather than raw a3 / a4.
+  assert.equal(structureTabLabel(foldA, twoPrimaries, true), "Fold (pick 1 · 1014) · pLDDT 69 · pass");
+  assert.equal(structureTabLabel(foldB, twoPrimaries, true), "Fold (pick 2 · 52) · pLDDT 69 · pass");
+  // A single-pick or alternative fold falls back to its insertion residue; an unlisted fold reads `insert after N` from note.
   assert.equal(structureTabLabel(foldNoArm, [site({})], true), "Fold (after 94) · pLDDT 72 · fail");
   assert.equal(structureTabLabel(foldFromNote, [], true), "Fold (after 29) · pLDDT 69 · fail");
-  assert.equal(structureTabLabel(native, twoArms, true), "Native · pLDDT 84");
+  assert.equal(structureTabLabel(native, twoPrimaries, true), "Native · pLDDT 84");
 });
 
 test("currentMemberModels keeps only current-pick folds and native, excluding earlier sweep refolds (GLP1R / ADAM15)", () => {
@@ -566,6 +656,37 @@ test("currentMemberModels keeps only current-pick folds and native, excluding ea
   assert.deepEqual(got.map((x) => x.structure_id), ["pass-24", "native"]);
 });
 
+test("currentMemberModels orders pick 1 before pick 2, deduplicates per pick, and drops non-primary alternative folds (MS4A1)", () => {
+  const mk = (
+    id: string,
+    kind: "tagged" | "native",
+    site_id: string | null,
+    refold_verdict: string | null,
+    mean_plddt: number | null,
+  ) => ({
+    structure_id: id, kind, site_id, source: "colabfold", release: null, r2_key: null, model_url: null,
+    proteoform_match: null, residue_offset: 0, is_chosen: true, mean_plddt,
+    cassette_first_model_residue: 173, cassette_last_model_residue: 223, refold_verdict, note: null,
+  });
+  // Matches MS4A1 (l1-p1249): a2 is pick 1 (rank null, sorts before a6), a6 is pick 2, v5-r2 is an alternative.
+  const ms4a1Sites = [
+    site({ site_id: "l1-p1249-a6", is_primary: true, insert_after_residue: 172, rank: null }),
+    site({ site_id: "l1-p1249-a2", is_primary: true, insert_after_residue: 297, rank: null }),
+    site({ site_id: "l1-p1249-v5-r2", is_primary: false, status: "alternative", insert_after_residue: 186, rank: 2 }),
+  ];
+  const got = currentMemberModels(
+    [
+      mk("native", "native", null, null, null),
+      mk("pick2-pass", "tagged", "l1-p1249-a6", "pass", 57.1),
+      mk("pick1-pass", "tagged", "l1-p1249-a2", "pass", 54.0),
+      mk("pick1-fail-dup", "tagged", "l1-p1249-a2", "fail", 52.7),
+      mk("alt-fail", "tagged", "l1-p1249-v5-r2", "fail", 56.5),
+    ],
+    ms4a1Sites,
+  );
+  assert.deepEqual(got.map((x) => x.structure_id), ["pick1-pass", "pick2-pass", "native"]);
+});
+
 test("verdict buttons advertise = / - / . shortcuts and SiteCard chips semicolon-delimited detail", () => {
   const goodHtml = withDraft({ mode: "good" });
   assert.match(goodHtml, /Site looks right[^<]*<kbd[^>]*>=<\/kbd>/);
@@ -574,7 +695,7 @@ test("verdict buttons advertise = / - / . shortcuts and SiteCard chips semicolon
   assert.match(goodHtml, /class="segOn segGood"/);
   assert.match(withDraft({ mode: "no" }), /class="segOn segNo"/);
   const card = renderToStaticMarkup(React.createElement(SiteCard, { site: site({}), length: 152 }));
-  assert.match(card, /<ul class="detailChips"><li>internal_loop<\/li><li>refold verdict pending<\/li><\/ul>/);
+  assert.match(card, /<ul class="detailChips"><li>internal loop<\/li><li>refold verdict pending<\/li><\/ul>/);
 });
 
 test("redacted public provenance is hidden cleanly on SiteCard and memberSp explains Igκ vs native SP", async () => {
@@ -670,8 +791,7 @@ test("ReviewPanel renders an out-of-date warning banner and badge when a standin
       sites: [movedSite],
       loadVersion: "l1d-1111111111111111",
       reviewer: "Becca",
-      onEditName: () => {},
-      auth: { status: "ready", take: () => "tok" },
+      setReviewer: () => {},
       reviews: { reviews: [staleRow], alt_tags: [] },
       onSaved: () => {},
       drafts: {},
@@ -750,4 +870,553 @@ test("L1TopologyStrip labels the N- and C-terminal ends", () => {
   );
   assert.match(html, /N · 1/);
   assert.match(html, /C · 20/);
+});
+
+// ------------------------------------------- /v1/l1-design error handling & retry
+
+const SAMPLE_INDEX_PAYLOAD = {
+  load: { load_version: "l1d-0123456789abcdef", created_at: "2026-11-24T00:00:00Z" },
+  members: [
+    m("l1-m0001", "AXL", "N after SP", "single-pass type I", ["built"]),
+  ],
+};
+
+test("fetchL1IndexResult automatically retries once after 503 or network error and succeeds on second attempt", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    // 503 -> 200
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: "l1_design_unavailable" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        });
+      }
+      return new Response(JSON.stringify(SAMPLE_INDEX_PAYLOAD), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const after503 = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 2);
+    assert.equal(after503.kind, "ok");
+    if (after503.kind === "ok") {
+      assert.equal(after503.data.load?.load_version, "l1d-0123456789abcdef");
+      assert.equal(after503.data.members.length, 1);
+    }
+
+    // Network error -> 200
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify(SAMPLE_INDEX_PAYLOAD), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const afterNet = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 2);
+    assert.equal(afterNet.kind, "ok");
+    if (afterNet.kind === "ok") {
+      assert.equal(afterNet.data.members[0].gene_symbol, "AXL");
+    }
+
+    // 429 -> 200
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response("rate limited", { status: 429 });
+      return new Response(JSON.stringify(SAMPLE_INDEX_PAYLOAD), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const after429 = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 2);
+    assert.equal(after429.kind, "ok");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("persistent 503 or network error returns error state and renders Retry button instead of unpublished copy", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ error: "l1_design_unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const res503 = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 2);
+    assert.deepEqual(res503, { kind: "error", status: 503 });
+
+    const html503 = renderToStaticMarkup(React.createElement(L1Review, { initialIndexState: res503 }));
+    assert.match(html503, /Could not load the v1 library design from the API/);
+    assert.match(html503, /HTTP 503/);
+    assert.match(html503, /<button[^>]*>Retry<\/button>/);
+    assert.doesNotMatch(html503, /No v1 library design is published on this API yet\./);
+
+    // Persistent network error (no HTTP status)
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError("network down");
+    }) as typeof fetch;
+
+    const resNet = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 2);
+    assert.deepEqual(resNet, { kind: "error" });
+
+    const htmlNet = renderToStaticMarkup(React.createElement(L1IndexStatus, { state: resNet, onRetry: () => {} }));
+    assert.match(htmlNet, /Could not load the v1 library design from the API/);
+    assert.match(htmlNet, /<button[^>]*>Retry<\/button>/);
+    assert.doesNotMatch(htmlNet, /HTTP /);
+    assert.doesNotMatch(htmlNet, /No v1 library design is published on this API yet\./);
+
+    // Non-retryable 404 fails immediately without retry; fetchL1Index stays null-compatible.
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const res404 = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 1);
+    assert.deepEqual(res404, { kind: "error", status: 404 });
+    assert.equal(await fetchL1Index("https://api.test"), null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("genuine 200 { load: null, members: [] } still renders the unpublished message without Retry", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ load: null, members: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const res = await fetchL1IndexResult("https://api.test", { retryDelayMs: 5 });
+    assert.equal(calls, 1);
+    assert.deepEqual(res, { kind: "ok", data: { load: null, members: [] } });
+
+    const html = renderToStaticMarkup(React.createElement(L1Review, { initialIndexState: res }));
+    assert.match(html, /No v1 library design is published on this API yet\./);
+    assert.doesNotMatch(html, /Could not load the v1 library design/);
+    assert.doesNotMatch(html, /<button[^>]*>Retry<\/button>/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("formatStatusDetailChips keeps parentheticals intact, strips internal date-stamped notes, and humanizes tags", () => {
+  assert.deepEqual(
+    formatStatusDetailChips("internal_loop; refold verdict pending"),
+    ["internal loop", "refold verdict pending"],
+  );
+  assert.deepEqual(
+    formatStatusDetailChips("igk_swap; igk_tag (mid_tail); tag_alone (dual_topology)"),
+    ["Igκ swap", "Igκ + tag", "tag alone (dual topology)"],
+  );
+  assert.deepEqual(
+    formatStatusDetailChips("lDDT within 15 of the site 0.493 < 0.7 (built; flag, never hold, Becca 2026-11-22); ALFA exposed"),
+    ["lDDT within 15 of the site 0.493 < 0.7", "ALFA exposed"],
+  );
+});
+
+test("formatSpSource suppresses internal design-export wrapper and formatModelNote clarifies Igκ insert after 0", () => {
+  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "DeepTMHMM v1: no SP"), "");
+  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "other reason"), "");
+  assert.equal(formatSpSource("DeepTMHMM v1 topology", null), "DeepTMHMM v1 topology");
+  assert.equal(
+    formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: "igk", insert_after_residue: 68 }),
+    "N-terminal; insert after 68 (mature N-terminus after Igκ); TM 0.94",
+  );
+  assert.equal(
+    formatModelNote("rung loop; insert after 326; TM 0.94", { leader: null, insert_after_residue: 326 }),
+    "internal loop; insert after 326; TM 0.94",
+  );
+});
+
+test("WelcomeCard gives first-time external reviewers a clear 3-step overview and start button", () => {
+  const html = renderToStaticMarkup(React.createElement(WelcomeCard, { totalMembers: 2710, onStart: () => {} }));
+  assert.match(html, /Welcome to the v1 library review/);
+  assert.match(html, /SpyTag003 \+ ALFA/);
+  assert.match(html, /Start reviewing/);
+});
+
+test("DesignContextCard explains BST2 dual-anchor strategy, refold QC metrics, nearest contact, and surface biology risks", async () => {
+  const { explainDecision, explainRungContext, extractL1GeneContext, nearestContactInfo, parseRefoldMetrics } =
+    await import("../lib/l1-design");
+
+  assert.equal(explainDecision("internal_loop"), "Internal extracellular loop");
+  assert.equal(explainDecision("igk_swap"), "Igκ leader replaces native signal peptide");
+  assert.equal(explainDecision("hold_no_passing_arm"), "Retained after manual review (no arm passed automated refold thresholds)");
+
+  const bst2Ctx = extractL1GeneContext({
+    executive_summary: {
+      one_paragraph:
+        "BST2 (CD317/tetherin) is constitutively surface-accessible as a dual-anchor Type II single-pass protein with a GPI-anchored C-terminus (a1_evi_01). Second sentence.",
+    },
+    accessibility_risks: {
+      co_receptor_requirements: { surface_expression_dependency: "required", partners: ["CD79A"], rationale: "Requires CD79A for surface trafficking (a1_evi_02)." },
+      shed_form: { present: true, severity: "moderate", sheddase_if_known: "Furin / ADAM17", mechanism: "Proteolytic cleavage of the ectodomain (a1_evi_03).", rationale: "Shed in vivo." },
+      epitope_masking: { mechanism: ["oligomerization"], severity: "moderate", rationale: "Forms parallel coiled-coil homodimers (a1_evi_04)." },
+      homo_oligomerization_prediction: { present: true, stoichiometry: 2, is_ecd_only: true, source: "Schweke 2024" },
+    },
+  });
+  assert.ok(bst2Ctx);
+  assert.doesNotMatch(bst2Ctx!.summary ?? "", /a1_evi_01/);
+  assert.equal(bst2Ctx!.coReceptor?.partners[0], "CD79A");
+  assert.equal(bst2Ctx!.shedding?.sheddase, "Furin / ADAM17");
+
+  const bst2Member = member({
+    gene_symbol: "BST2",
+    rung: "internal",
+    sites: [site({ site_id: "l1-p0188-a3", insert_after_residue: 149, status_detail: "loop best; internal_loop; order rule order_1" })],
+    contacts: [{
+      residue: 154, aa: "K", canonical_residue: 154, source: "uniprot_binding",
+      evidence_types: null, contact_classes: null, confidence_tier: "high",
+      ion_site: false, additive_only: false, in_extracellular: true, topology_state: "O",
+      ligands: "ligand", pmids: null,
+    }],
+  });
+  const strategy = explainRungContext(bst2Member, "I".repeat(20) + "M".repeat(20) + "O".repeat(140), bst2Ctx);
+  assert.match(strategy ?? "", /N-terminus is intracellular; C-terminus is GPI-anchored/);
+
+  const metrics = parseRefoldMetrics("rung nterm; TM to native 0.934; site lDDT 0.963; SpyTag003 buried (RSA 0.17); ALFA RSA 0.614");
+  assert.deepEqual(metrics.map((x) => [x.label, x.value, x.tone]), [
+    ["TM to native", "0.934", "pass"],
+    ["Site lDDT", "0.963", "pass"],
+    ["SpyTag003 RSA", "0.17", "warn"],
+    ["ALFA RSA", "0.614", "pass"],
+  ]);
+
+  const near = nearestContactInfo(149, bst2Member.contacts ?? [], new Set([180]));
+  assert.deepEqual(near, { distanceAa: 5, residue: 154, label: "UniProt binding (K154)" });
+
+  const html = renderToStaticMarkup(
+    React.createElement(DesignContextCard, {
+      member: bst2Member,
+      topology: "I".repeat(20) + "M".repeat(20) + "O".repeat(140),
+      model: { kind: "tagged", site_id: "l1-p0188-a3", mean_plddt: 71.6, note: "TM to native 0.934; SpyTag003 RSA 0.686; ALFA RSA 0.78" },
+      geneContext: bst2Ctx,
+      curatedPositions: new Set([180]),
+    }),
+  );
+  assert.match(html, /Why this strategy:/);
+  assert.match(html, /N-terminus is intracellular; C-terminus is GPI-anchored/);
+  assert.match(html, /pLDDT 71\.6/);
+  assert.match(html, /TM to native 0\.934/);
+  assert.match(html, /Nearest contact: 5 aa/);
+  assert.match(html, /Proteolytic cleavage \/ shedding/);
+  assert.match(html, /Furin \/ ADAM17/);
+  assert.match(html, /Co-receptor \/ partner/);
+  assert.match(html, /CD79A/);
+  assert.match(html, /Homo-oligomer \(2-mer\)/);
+});
+
+test("ExternalTagSitesTable renders Tedman controls and literature tag sites with alignment note", () => {
+  const sampleSites = [
+    {
+      site_id: "glp2r-tedman", gene_symbol: "GLP2R", uniprot_acc: "O95838",
+      provenance: "screen_validated" as const, det_path: null, site_kind: "terminal_n" as const,
+      insert_after_residue: null, residue_before: null, residue_after: null, topology_state: "O",
+      extracellular: true, compartment: "extracellular" as const, tag_type: "HA", tag_length_aa: 9,
+      linker: null, evidence_type: "screen", functional_impact_measured: null, confidence: "high" as const,
+      rationale: null, sources: [{ pmid: "38123456" }], plddt: null, conservation_rank: null, median_conservation: null,
+    },
+    {
+      site_id: "glp2r-lit", gene_symbol: "GLP2R", uniprot_acc: "O95838",
+      provenance: "literature_retrieved" as const, det_path: null, site_kind: "terminal_n" as const,
+      insert_after_residue: 24, residue_before: "A", residue_after: "S", topology_state: "O",
+      extracellular: true, compartment: "extracellular" as const, tag_type: "HA (YPYDVPDYA)", tag_length_aa: 9,
+      linker: null, evidence_type: "flow_cytometry", functional_impact_measured: "cAMP intact", confidence: "high" as const,
+      rationale: "N-terminal HA after SP cleavage retains surface expression.", sources: [{ doi: "10.1000/test" }],
+      plddt: null, conservation_rank: null, median_conservation: null,
+    },
+  ];
+  const alignedHtml = renderToStaticMarkup(
+    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: true }),
+  );
+  assert.match(alignedHtml, /Literature &amp; Tedman tag sites \(2\)/);
+  assert.match(alignedHtml, /Tedman control/);
+  assert.match(alignedHtml, /N-term \(after 24\)/);
+  assert.match(alignedHtml, /38123456/);
+  assert.match(alignedHtml, /DOI/);
+  assert.doesNotMatch(alignedHtml, /not drawn on this isoform\/ortholog/);
+
+  const unalignedHtml = renderToStaticMarkup(
+    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: false }),
+  );
+  assert.match(unalignedHtml, /not drawn on this isoform\/ortholog/);
+});
+
+test("renderableExternalTagSites includes literature_enriched, skips unpinned internal rows, and deduplicates overlapping ortholog pins", async () => {
+  const { renderableExternalTagSites, isL1LiteratureTagProvenance } = await import("../lib/l1-design");
+  assert.equal(isL1LiteratureTagProvenance("literature_retrieved"), true);
+  assert.equal(isL1LiteratureTagProvenance("literature_enriched"), true);
+  assert.equal(isL1LiteratureTagProvenance("deterministic_computed"), false);
+
+  const got = renderableExternalTagSites(
+    [
+      // Pinned literature_enriched internal site (human)
+      {
+        site_id: "slc2a1-55-h",
+        provenance: "literature_enriched",
+        site_kind: "internal",
+        insert_after_residue: 55,
+        extracellular: true,
+        tag_type: "2xFLAG",
+      },
+      // Duplicate ortholog row at the same residue (e.g., cyno SLC2A1 @55) -> deduplicated
+      {
+        site_id: "slc2a1-55-c",
+        provenance: "literature_enriched",
+        site_kind: "internal",
+        insert_after_residue: 55,
+        extracellular: true,
+        tag_type: "FLAG",
+      },
+      // Unpinned internal literature note (even if extracellular=true) -> must NOT draw at residue 1
+      {
+        site_id: "slc2a1-unpinned",
+        provenance: "literature_enriched",
+        site_kind: "internal",
+        insert_after_residue: null,
+        extracellular: true,
+        tag_type: "HA",
+      },
+      // Distinct validated internal site
+      {
+        site_id: "slc2a1-56",
+        provenance: "literature_enriched",
+        site_kind: "internal",
+        insert_after_residue: 56,
+        extracellular: true,
+        tag_type: "myc",
+      },
+      // Terminal N with null residue still anchors cleanly at residue 1
+      {
+        site_id: "gpcr-nterm",
+        provenance: "screen_validated",
+        site_kind: "terminal_n",
+        insert_after_residue: null,
+        extracellular: true,
+        tag_type: "HA",
+      },
+    ],
+    492,
+  );
+  assert.deepEqual(
+    got.map((x) => [x.siteId, x.residue, x.isTedman]),
+    [
+      ["slc2a1-55-h", 55, false],
+      ["slc2a1-56", 56, false],
+      ["gpcr-nterm", 1, true],
+    ],
+  );
+});
+
+test("SiteCard shows site_pct_of_published_sites as an ordinal percentile and hides duplicate raw absolute_score", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          absolute_score: 0.7633,
+          site_pct_of_published_sites: 0.8693,
+          best_region_pct_of_published_regions: 0.6434,
+          rank_score: 0.8296,
+        },
+      }),
+      length: 757,
+    }),
+  );
+  assert.match(html, /site score vs\. published sites/);
+  assert.match(html, /87th percentile \(score 0\.763\)/);
+  assert.match(html, /loop score vs\. published loops/);
+  assert.match(html, /64th percentile/);
+  assert.match(html, /within-protein rank score/);
+  assert.doesNotMatch(html, /composite site score/);
+});
+
+test("homomer PDB sequence alignment maps N/C-trimmed and internally trimmed chains onto canonical residues", async () => {
+  const { alignChainToReference, extractChainSequence, extractPdbChains } = await import("../lib/l1-design");
+  const refSeq = "MAAAAGKIVINVGGVRHETYRSTLRTLPGTKKKKWWWWYYYYFFFFGGGG";
+  // Simulate Schweke N/C-trimmed tetramer starting at canonical residue 6 (1-based).
+  const trimmed = refSeq.slice(5, 30);
+  const aa1to3: Record<string, string> = {
+    M: "MET", A: "ALA", G: "GLY", K: "LYS", I: "ILE", V: "VAL", N: "ASN",
+    R: "ARG", H: "HIS", E: "GLU", T: "THR", Y: "TYR", S: "SER", L: "LEU",
+    P: "PRO", W: "TRP", F: "PHE",
+  };
+  const mkLines = (chain: string, seq: string) =>
+    [...seq]
+      .map((aa, idx) => {
+        const resn = aa1to3[aa] ?? "ALA";
+        const resi = String(idx + 1).padStart(4, " ");
+        return `ATOM  ${String(idx + 1).padStart(5, " ")}  CA  ${resn} ${chain}${resi}       0.000   0.000   0.000  1.00 90.00           C`;
+      })
+      .join("\n");
+  const pdb = `${mkLines("A", trimmed)}\n${mkLines("B", trimmed)}\n${mkLines("C", trimmed)}\n${mkLines("D", trimmed)}`;
+  assert.deepEqual(extractPdbChains(pdb), ["A", "B", "C", "D"]);
+  const chA = extractChainSequence(pdb, "A");
+  assert.equal(chA.seq, trimmed);
+  const aligned = alignChainToReference(chA, refSeq);
+  assert.deepEqual(aligned.refRange, [6, 30]);
+  assert.equal(aligned.pdbToRef.get(1), 6);
+  assert.equal(aligned.refToPdb.get(20), 15);
+
+  // Internal disordered-loop trim (two disjoint chunks joined into PDB 1..22):
+  const internalTrim = refSeq.slice(5, 17) + refSeq.slice(28, 40);
+  const chInt = { chainId: "A", resis: [...internalTrim].map((_, i) => i + 1), seq: internalTrim };
+  const alignedInt = alignChainToReference(chInt, refSeq);
+  assert.equal(alignedInt.pdbToRef.get(1), 6);
+  assert.equal(alignedInt.pdbToRef.get(12), 17);
+  assert.equal(alignedInt.pdbToRef.get(13), 29);
+  assert.equal(alignedInt.refToPdb.get(29), 13);
+
+  // Unrelated sequence fails closed (empty maps).
+  const bad = alignChainToReference({ chainId: "A", resis: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], seq: "CCCCCCCCCC" }, refSeq);
+  assert.equal(bad.refRange, null);
+  assert.equal(bad.pdbToRef.size, 0);
+});
+
+test("StructurePane renders optional Homomer tab and refold metrics explainer InfoTip", async () => {
+  const { StructurePane } = await import("../components/L1Review/StructurePane");
+  const { insertFlags } = await import("../components/L1Review/L1TopologyStrip");
+  const s = site({ site_id: "l1-p0997-a6", insert_after_residue: 326 });
+  const taggedModel = {
+    structure_id: "l1-p0997-tagged-1",
+    kind: "tagged" as const,
+    site_id: "l1-p0997-a6",
+    source: "colabfold_tagged",
+    release: "2026-11-12",
+    r2_key: "library-colabfold-tagged/2026-11-12/v8.3d89910843baffd6.pdb",
+    model_url: null,
+    proteoform_match: "tagged_construct",
+    residue_offset: 0,
+    is_chosen: true,
+    mean_plddt: 59.6,
+    cassette_first_model_residue: 327,
+    cassette_last_model_residue: 377,
+    refold_verdict: "pass",
+    note: "rung loop; insert after 326; folded-core lDDT 0.969; folded-core TM 0.944; site lDDT 0.893; SpyTag003 RSA 0.543; ALFA RSA 0.571",
+  };
+  const homomer = {
+    uniprot_acc: "Q14003",
+    pdb_url: "https://pub-94415fd52d394bc18219b3957a97b823.r2.dev/schweke/Q14003_V1_3_c4.pdb",
+    af_model_num: 3,
+    ecd_only: false,
+    stoichiometry: 4,
+  };
+  const baseProps = {
+    member: member({ design_id: "l1-p0997", gene_symbol: "KCNC3", sites: [s], structures: [taggedModel] }),
+    sites: [s],
+    models: [taggedModel],
+    model: taggedModel,
+    setModelId: () => {},
+    tabRefs: { current: [] },
+    onTabKey: () => {},
+    url: null,
+    span: null,
+    marks: [],
+    cassette: null,
+    segments: null,
+    pick: () => {},
+    toModel: () => null,
+    focusSite: null,
+    setFocusSite: () => {},
+    resetSeq: 0,
+    topology: "",
+    modelMap: null,
+    pickLeader: null,
+    canOverlay: false,
+    showOverlay: false,
+    setShowOverlay: () => {},
+    nativeUrl: null,
+    overlayPairs: null,
+    showAlts: true,
+    setShowAlts: () => {},
+    showExternalTags: true,
+    setShowExternalTags: () => {},
+    renderableExternal: [],
+    showContacts: true,
+    setShowContacts: () => {},
+    showHidden: false,
+    setShowHidden: () => {},
+    flags: insertFlags([s], 757),
+    curatedAligned: false,
+    curatedGene: null,
+    suggested: null,
+    clearSuggested: () => {},
+    homomer,
+    homomerActive: false,
+    homomerMarksAligned: true,
+    canonicalSequence: null,
+  };
+
+  const taggedHtml = renderToStaticMarkup(React.createElement(StructurePane, baseProps));
+  assert.match(taggedHtml, /Homomer \(4-mer\)/);
+  assert.match(taggedHtml, /folded-core lDDT 0\.969/);
+  assert.match(taggedHtml, /About refold metrics/);
+
+  const homomerHtml = renderToStaticMarkup(
+    React.createElement(StructurePane, { ...baseProps, model: undefined, homomerActive: true }),
+  );
+  assert.match(homomerHtml, /Predicted homo-4-mer/);
+  assert.match(homomerHtml, /Schweke et al\. 2024/);
+  assert.match(homomerHtml, /Chain A shaded by topology with proposed tag sites/);
+});
+
+test("memberUrlParam uses uppercase gene symbols for reference/single members and resolveMemberParam stays backward-compatible", async () => {
+  const { memberPickCount, memberUrlParam, resolveMemberParam } = await import("../components/L1Review/L1Review");
+  const refMember: L1IndexMember = {
+    ...m("l1-p0997", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p0997",
+    candidate_set: "library_reference",
+    primary_site_signature: "l1-p0997-a6:326::tag|l1-p0997-a7:403::tag",
+  };
+  const isoMember: L1IndexMember = {
+    ...m("l1-p9999", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p9999",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p9999-a1:300::tag",
+  };
+  const soleIso: L1IndexMember = {
+    ...m("l1-p3359", "FCGR2C", "N after SP", "single-pass type I", ["built"]),
+    design_id: "l1-p3359",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p3359-nsp-47:47:igk:tag",
+  };
+  const all = [refMember, isoMember, soleIso];
+
+  assert.equal(memberPickCount(refMember), 2);
+  assert.equal(memberPickCount(soleIso), 1);
+  assert.equal(memberUrlParam(refMember, all), "KCNC3");
+  assert.equal(memberUrlParam(isoMember, all), "l1-p9999");
+  assert.equal(memberUrlParam(soleIso, all), "FCGR2C");
+
+  // Uppercase, lowercase, and legacy design_id URLs all resolve cleanly.
+  assert.equal(resolveMemberParam("KCNC3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("kcnc3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p0997", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p9999", all)?.design_id, "l1-p9999");
+  assert.equal(resolveMemberParam("FCGR2C", all)?.design_id, "l1-p3359");
 });

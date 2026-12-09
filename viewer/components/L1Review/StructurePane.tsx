@@ -1,0 +1,441 @@
+"use client";
+
+import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
+import {
+  l1ModelMap,
+  l1ResidueSegments,
+  modelToMember,
+  visibleContacts,
+  type CuratedContacts as CuratedContactsData,
+  type L1Member,
+  type L1Site,
+  type L1Structure,
+} from "../../lib/l1-design";
+import type { SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
+import { InfoTip } from "../InfoTip/InfoTip";
+import { L1Structure3D, type L1Mark } from "./L1Structure3D";
+import type { insertFlags } from "./L1TopologyStrip";
+import { RefoldFlagBanner } from "./SiteCards";
+import { COLORS, formatModelNote, siteColor, structureTabLabel } from "./helpers";
+import styles from "./L1Review.module.css";
+
+export const HOMOMER_TAB_ID = "__schweke_homomer__";
+
+interface RenderableExternal {
+  isTedman: boolean;
+  residue: number;
+  tagType: string;
+}
+
+export function StructurePane({
+  member,
+  sites,
+  models,
+  model,
+  setModelId,
+  tabRefs,
+  onTabKey,
+  url,
+  span,
+  marks,
+  cassette,
+  segments,
+  pick,
+  toModel,
+  focusSite,
+  setFocusSite,
+  resetSeq,
+  topology,
+  modelMap,
+  pickLeader,
+  canOverlay,
+  showOverlay,
+  setShowOverlay,
+  nativeUrl,
+  overlayPairs,
+  showAlts,
+  setShowAlts,
+  showExternalTags,
+  setShowExternalTags,
+  renderableExternal,
+  showContacts,
+  setShowContacts,
+  showHidden,
+  setShowHidden,
+  flags,
+  curatedAligned,
+  curatedGene,
+  suggested,
+  clearSuggested,
+  homomer = null,
+  homomerActive = false,
+  homomerMarksAligned = false,
+  canonicalSequence = null,
+}: {
+  member: L1Member;
+  sites: L1Site[];
+  models: L1Structure[];
+  model: L1Structure | undefined;
+  setModelId: (id: string) => void;
+  tabRefs: MutableRefObject<(HTMLButtonElement | null)[]>;
+  onTabKey: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+  url: string | null;
+  span: [number, number] | null;
+  marks: L1Mark[];
+  cassette: [number, number] | null;
+  segments: ReturnType<typeof l1ResidueSegments>;
+  pick: (resi: number) => void;
+  toModel: (r: number) => number | null;
+  focusSite: string | null;
+  setFocusSite: (id: string | null) => void;
+  resetSeq: number;
+  topology: string;
+  modelMap: ReturnType<typeof l1ModelMap>;
+  pickLeader: string | null;
+  canOverlay: boolean;
+  showOverlay: boolean;
+  setShowOverlay: (v: boolean) => void;
+  nativeUrl: string | null;
+  overlayPairs: [number, number][] | null;
+  showAlts: boolean;
+  setShowAlts: (v: boolean) => void;
+  showExternalTags: boolean;
+  setShowExternalTags: (v: boolean) => void;
+  renderableExternal: readonly RenderableExternal[];
+  showContacts: boolean;
+  setShowContacts: (v: boolean) => void;
+  showHidden: boolean;
+  setShowHidden: (v: boolean) => void;
+  flags: ReturnType<typeof insertFlags>;
+  curatedAligned: boolean;
+  curatedGene: CuratedContactsData | null;
+  suggested: number | null;
+  clearSuggested: () => void;
+  homomer?: SchwekeHomomerLoaderRow | null;
+  homomerActive?: boolean;
+  homomerMarksAligned?: boolean;
+  canonicalSequence?: string | null;
+}) {
+  const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
+  const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
+  const hasAgentAlt = sites.some((s) => s.is_primary === false && s.site_source === "agent_proposer");
+  const curatedPos = new Set<number>();
+  if (curatedAligned && curatedGene) {
+    for (const c of curatedGene.sites) for (const p of c.positions ?? []) curatedPos.add(p);
+  }
+  const visContacts = visibleContacts(member.contacts ?? [], showHidden);
+  const litHighN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier === "high").length;
+  const litLowerN = visContacts.filter((c) => c.source === "literature_agent" && c.confidence_tier !== "high").length;
+  const uniprotN = visContacts.filter((c) => c.source === "uniprot_binding").length;
+  const anyContacts = curatedPos.size + litHighN + litLowerN + uniprotN > 0;
+  const modelSite = model?.site_id ? sites.find((s) => s.site_id === model.site_id) : undefined;
+  const formattedNote = formatModelNote(model?.note, modelSite);
+
+  return (
+    <section className={styles.structurePane} aria-label="Structure">
+      <div className={styles.structureHeader}>
+        <div
+          className={styles.modelRow}
+          role="tablist"
+          aria-label="Structure view (keys 1–9; up / down when focused)"
+          onKeyDown={onTabKey}
+        >
+          <h3 className={styles.h3inline}>Structure</h3>
+          {models.map((m, i) => {
+            const on = !homomerActive && m.structure_id === model?.structure_id;
+            const tabSite = m.kind === "tagged" && m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
+            const tabColor = tabSite ? siteColor(tabSite, sites) : null;
+            return (
+              <button
+                key={m.structure_id}
+                ref={(el) => {
+                  tabRefs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                className={on ? styles.tabOn : styles.tab}
+                style={
+                  tabColor
+                    ? {
+                        borderColor: on ? tabColor : `color-mix(in srgb, ${tabColor} 45%, var(--line))`,
+                        ...(on ? { background: `color-mix(in srgb, ${tabColor} 12%, var(--bg))`, color: "var(--ink)" } : {}),
+                      }
+                    : undefined
+                }
+                onClick={() => setModelId(m.structure_id)}
+                title={`${m.kind === "tagged" ? "The ordered tagged protein, folded whole" : "The member's protein without the tag"} · ${m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold"} · key ${i + 1}`}
+              >
+                {i < 9 ? (
+                  <kbd
+                    className={styles.tabKey}
+                    style={tabColor ? { background: tabColor, borderColor: tabColor, color: "#fff" } : undefined}
+                  >
+                    {i + 1}
+                  </kbd>
+                ) : null}
+                {tabColor ? <span className={styles.swatch} style={{ background: tabColor }} aria-hidden="true" /> : null}
+                {structureTabLabel(m, sites, multiFold)}
+              </button>
+            );
+          })}
+          {homomer ? (
+            <button
+              key={HOMOMER_TAB_ID}
+              ref={(el) => {
+                tabRefs.current[models.length] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={homomerActive}
+              tabIndex={homomerActive ? 0 : -1}
+              className={homomerActive ? styles.tabOn : styles.tab}
+              onClick={() => setModelId(HOMOMER_TAB_ID)}
+              title={`Predicted homo-${homomer.stoichiometry}-mer (Schweke et al. 2024, AF2-Multimer)${models.length < 9 ? ` · key ${models.length + 1}` : ""}`}
+            >
+              {models.length < 9 ? <kbd className={styles.tabKey}>{models.length + 1}</kbd> : null}
+              Homomer ({homomer.stoichiometry}-mer)
+            </button>
+          ) : null}
+          {!models.some((m) => m.kind === "tagged") ? <span className={styles.muted}>No tagged refold yet.</span> : null}
+        </div>
+        <div className={styles.structureControls} aria-label="Structure overlays">
+          {canOverlay ? (
+            <span className={styles.ctrlGroup}>
+              <label className={showOverlay ? styles.ctrlOn : styles.ctrl}>
+                <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} />
+                Native overlay
+              </label>
+              <InfoTip align="end" label="About native overlay">
+                Superpose the native protein backbone (translucent slate ghost) onto the tagged refold by core Kabsch Cα alignment over confident shared native residues (pLDDT ≥ 70 with iterative outlier trimming, so flexible termini never drag the folded core).
+              </InfoTip>
+            </span>
+          ) : null}
+          <span className={styles.ctrlGroup}>
+            <label className={showAlts ? styles.ctrlOn : styles.ctrl}>
+              <input type="checkbox" checked={showAlts} onChange={(e) => setShowAlts(e.target.checked)} />
+              Alternatives
+            </label>
+            <InfoTip align="end" label="About alternative sites">
+              Candidate tag sites proposed by the ranker (gold) and agent proposer (burnt orange) that were not chosen as the primary pick.
+            </InfoTip>
+          </span>
+          {renderableExternal.length > 0 ? (
+            <span className={styles.ctrlGroup}>
+              <label className={showExternalTags ? styles.ctrlOn : styles.ctrl}>
+                <input
+                  type="checkbox"
+                  checked={showExternalTags}
+                  onChange={(e) => setShowExternalTags(e.target.checked)}
+                />
+                Lit &amp; Tedman tags
+              </label>
+              <InfoTip align="end" label="About literature and Tedman tag sites">
+                Published extracellular tag insertion sites from literature (emerald) and Tedman GPCR N-terminal HA controls (red) aligned to the human canonical sequence.
+              </InfoTip>
+            </span>
+          ) : null}
+          {segments || homomerMarksAligned ? (
+            <>
+              <span className={styles.ctrlGroup}>
+                <label className={showContacts ? styles.ctrlOn : styles.ctrl}>
+                  <input type="checkbox" checked={showContacts} onChange={(e) => setShowContacts(e.target.checked)} />
+                  Contacts
+                </label>
+                <InfoTip align="end" label="About contact sites">
+                  Extracellular ligand/partner contact residues from curated PDB/PDBe structures (violet), UniProt binding sites (indigo), and agent-extracted literature (teal/cyan).
+                </InfoTip>
+              </span>
+              {showContacts ? (
+                <span className={styles.ctrlGroup}>
+                  <label className={showHidden ? styles.ctrlOn : styles.ctrl}>
+                    <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+                    Ions &amp; additives
+                  </label>
+                  <InfoTip align="end" label="About ions and crystallization additives">
+                    Include metal/ion coordination sites (e.g. Ca²⁺, Zn²⁺) and crystallization buffer additives (e.g. PEG, glycerol, lipids). Hidden by default so real ligand/protein interfaces stay clear.
+                  </InfoTip>
+                </span>
+              ) : null}
+            </>
+          ) : (
+            (() => {
+              const nativeIdx = models.findIndex((m) => m.kind === "native");
+              const keyHint = nativeIdx >= 0 && nativeIdx < 9 ? ` (key ${nativeIdx + 1})` : "";
+              return <span className={styles.muted}>contacts: native{keyHint}</span>;
+            })()
+          )}
+        </div>
+      </div>
+      {url ? (
+        <L1Structure3D
+          pdbUrl={url}
+          span={span}
+          marks={marks}
+          cassette={cassette}
+          onPick={segments ? pick : undefined}
+          modelToMemberResi={segments ? (resi) => modelToMember(resi, segments) : undefined}
+          focusResi={(() => {
+            const f = sites.find((x) => x.site_id === focusSite);
+            return f?.insert_after_residue != null ? toModel(f.insert_after_residue) : null;
+          })()}
+          onReset={() => setFocusSite(null)}
+          resetSeq={resetSeq}
+          topology={topology || null}
+          map={modelMap}
+          modelLength={model?.model_length_aa ?? null}
+          nonNativeLabel={
+            pickLeader?.toLowerCase().startsWith("igk")
+              ? "Igκ leader construct residues (not this protein's own)"
+              : "added residues (not this protein's own)"
+          }
+          overlayPdbUrl={showOverlay && canOverlay ? nativeUrl : null}
+          overlayPairs={overlayPairs}
+          multimer={
+            homomerActive && homomer
+              ? {
+                  stoichiometry: homomer.stoichiometry,
+                  ecdOnly: homomer.ecd_only,
+                  canonicalSequence,
+                  marksAligned: homomerMarksAligned,
+                }
+              : null
+          }
+        />
+      ) : (
+        <p className={styles.muted}>No model for this member.</p>
+      )}
+      {/* Two fixed single-line keys (Tag sites vs. Contacts) so toggling Contacts
+          never jumps between 1 and 2 lines, and only present sources are listed. */}
+      <div className={styles.legend}>
+        <div className={styles.legendRow}>
+          <span className={styles.legendLabel}>Tag sites:</span>
+          {flags.length > 1 ? (
+            flags.map((f) => (
+              <span key={f.siteId}>
+                <i style={{ background: f.color ?? COLORS.pick }} /> {f.label}
+              </span>
+            ))
+          ) : (
+            <span>
+              <i style={{ background: COLORS.pick }} /> chosen pick
+            </span>
+          )}
+          {showAlts && hasRankerAlt ? (
+            <span title="Runner-up candidate tag site scored by the tag-site ranker (not ordered)">
+              <i style={{ background: COLORS.ranker }} /> runner-up (ranker)
+            </span>
+          ) : null}
+          {showAlts && hasAgentAlt ? (
+            <span title="Alternative candidate tag site proposed by an LLM (not ordered)">
+              <i style={{ background: COLORS.agent }} /> runner-up (LLM)
+            </span>
+          ) : null}
+          {showExternalTags && renderableExternal.some((x) => x.isTedman) ? (
+            <span title="Tedman screen-validated N-terminal HA surface-expression control">
+              <i style={{ background: COLORS.tedman }} /> Tedman ({renderableExternal.filter((x) => x.isTedman).length})
+            </span>
+          ) : null}
+          {showExternalTags && renderableExternal.some((x) => !x.isTedman) ? (
+            <span title="Published extracellular tag insertion site from the literature">
+              <i style={{ background: COLORS.litTag }} /> literature tag (
+              {renderableExternal.filter((x) => !x.isTedman).length})
+            </span>
+          ) : null}
+          <span>
+            <i style={{ background: COLORS.suggestion }} /> your suggestion
+            {suggested != null ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className={styles.clearInline}
+                  onClick={clearSuggested}
+                  aria-label="Clear suggested site"
+                >
+                  clear ×
+                </button>
+              </>
+            ) : null}
+          </span>
+        </div>
+        {segments || homomerMarksAligned ? (
+          <div className={styles.legendRow}>
+            <span className={styles.legendLabel}>Contacts (sticks):</span>
+            {!showContacts ? (
+              <span className={styles.muted}>hidden</span>
+            ) : !anyContacts ? (
+              <span className={styles.muted}>none annotated on this protein</span>
+            ) : (
+              <>
+                {curatedPos.size > 0 ? (
+                  <span title="Curated ligand/partner contact residues from PDB/PDBe structures and databases">
+                    <i style={{ background: COLORS.curated }} /> PDB / DB ({curatedPos.size})
+                  </span>
+                ) : null}
+                {litHighN > 0 ? (
+                  <span title="Paper-extracted ligand/partner contacts backed by direct structural or mutagenesis evidence">
+                    <i style={{ background: COLORS.litHigh }} /> literature, direct ({litHighN})
+                  </span>
+                ) : null}
+                {litLowerN > 0 ? (
+                  <span title="Paper-extracted contact residues inferred from homology or modeling">
+                    <i style={{ background: COLORS.litLower }} /> literature, inferred ({litLowerN})
+                  </span>
+                ) : null}
+                {uniprotN > 0 ? (
+                  <span title="UniProt-annotated ligand binding-site residues">
+                    <i style={{ background: COLORS.uniprot }} /> UniProt binding ({uniprotN})
+                  </span>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+      <RefoldFlagBanner model={model} site={modelSite} />
+      {homomerActive && homomer ? (
+        <p className={styles.modelNote}>
+          Model: Predicted homo-{homomer.stoichiometry}-mer (
+          <a href="https://pubmed.ncbi.nlm.nih.gov/38325366/" target="_blank" rel="noopener noreferrer">
+            Schweke et al. 2024
+          </a>
+          , AF2-Multimer)
+          {homomer.ecd_only ? " · ectodomain only" : ""}
+          {" · "}
+          {homomerMarksAligned
+            ? "Chain A shaded by topology with proposed tag sites; partner subunits colored distinctly to check interface clearance."
+            : "Canonical UniProt homo-oligomer shown for subunit-interface context (this member differs from canonical, so residue marks are omitted)."}
+        </p>
+      ) : formattedNote || model?.proteoform_match ? (
+        <p className={styles.modelNote}>
+          Model:{" "}
+          {model?.proteoform_match === "tagged_construct"
+            ? "Tagged ColabFold refold"
+            : model?.proteoform_match === "ours_by_construction"
+              ? "Native ColabFold model"
+              : model?.proteoform_match}
+          {model?.residue_offset ? `, member residue i = model residue i + ${model.residue_offset}` : ""}
+          {formattedNote ? ` · ${formattedNote}` : ""}
+          {model?.kind === "tagged" ? (
+            <>
+              {" "}
+              <InfoTip align="end" label="About refold metrics">
+                <strong>folded-core lDDT</strong> (≥ 0.85 passes): local fold match to the native model across confident
+                residues (pLDDT ≥ 70), excluding disordered tails.{" "}
+                <strong>folded-core TM</strong>: global rigid-body superposition over that confident core (0–1; &gt; 0.9 =
+                near-identical fold).{" "}
+                <strong>site lDDT</strong> (≥ 0.70 passes): local fold preservation within ±15 Å of the insertion site.{" "}
+                <strong>SpyTag003 / ALFA RSA</strong>: tag solvent exposure (0 = buried, 1 = fully exposed; &lt; 0.25
+                flagged).{" "}
+                <strong>pLDDT</strong> (on the tab): whole-protein AF2 confidence (0–100); long disordered tails pull
+                whole-protein pLDDT down even when the folded core is well-modeled.
+              </InfoTip>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+    </section>
+  );
+}
