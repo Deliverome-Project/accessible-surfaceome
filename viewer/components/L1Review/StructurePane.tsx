@@ -428,37 +428,29 @@ export function StructurePane({
             ) : null}
           </span>
         </div>
-        {segments || homomerMarksAligned ? (
+        {(segments || homomerMarksAligned) && showContacts && anyContacts ? (
           <div className={styles.legendRow}>
             <span className={styles.legendLabel}>Contacts (sticks):</span>
-            {!showContacts ? (
-              <span className={styles.muted}>hidden</span>
-            ) : !anyContacts ? (
-              <span className={styles.muted}>none annotated on this protein</span>
-            ) : (
-              <>
-                {curatedPos.size > 0 ? (
-                  <span title="Curated ligand/partner contact residues from PDB/PDBe structures and databases">
-                    <i style={{ background: COLORS.curated }} /> PDB / DB ({curatedPos.size})
-                  </span>
-                ) : null}
-                {litHighN > 0 ? (
-                  <span title="Paper-extracted ligand/partner contacts backed by direct structural or mutagenesis evidence">
-                    <i style={{ background: COLORS.litHigh }} /> literature, direct ({litHighN})
-                  </span>
-                ) : null}
-                {litLowerN > 0 ? (
-                  <span title="Paper-extracted contact residues inferred from homology or modeling">
-                    <i style={{ background: COLORS.litLower }} /> literature, inferred ({litLowerN})
-                  </span>
-                ) : null}
-                {uniprotN > 0 ? (
-                  <span title="UniProt-annotated ligand binding-site residues">
-                    <i style={{ background: COLORS.uniprot }} /> UniProt binding ({uniprotN})
-                  </span>
-                ) : null}
-              </>
-            )}
+            {curatedPos.size > 0 ? (
+              <span title="Curated ligand/partner contact residues from PDB/PDBe structures and databases">
+                <i style={{ background: COLORS.curated }} /> PDB / DB ({curatedPos.size})
+              </span>
+            ) : null}
+            {litHighN > 0 ? (
+              <span title="Paper-extracted ligand/partner contacts backed by direct structural or mutagenesis evidence">
+                <i style={{ background: COLORS.litHigh }} /> literature, direct ({litHighN})
+              </span>
+            ) : null}
+            {litLowerN > 0 ? (
+              <span title="Paper-extracted contact residues inferred from homology or modeling">
+                <i style={{ background: COLORS.litLower }} /> literature, inferred ({litLowerN})
+              </span>
+            ) : null}
+            {uniprotN > 0 ? (
+              <span title="UniProt-annotated ligand binding-site residues">
+                <i style={{ background: COLORS.uniprot }} /> UniProt binding ({uniprotN})
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>

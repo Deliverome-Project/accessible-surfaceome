@@ -1250,7 +1250,7 @@ test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/r
   // Clean plain-English presentation.
   assert.match(html, /assessment/);
   assert.match(html, /Tag sits in the flexible Pro-rich linker after P47\./);
-  assert.match(html, /Igκ leader replaces native signal peptide — SignalP 6 confirms/);
+  assert.doesNotMatch(html, /Igκ leader replaces native signal peptide/);
   assert.match(html, /Igκ replaces residues/);
   assert.match(html, /residues 1–42/);
   assert.match(html, /inside folded domain<\/dt><dd>no<\/dd>/);
@@ -1603,7 +1603,9 @@ test("DetailHeader hides Previous/Next arrows when only one member is in the fil
   assert.doesNotMatch(singleHtml, /Previous member/);
   assert.doesNotMatch(singleHtml, /Next member/);
   assert.doesNotMatch(singleHtml, /Copy link/);
-  assert.match(singleHtml, /1 of 1 in this view/);
+  assert.doesNotMatch(singleHtml, /1 of 1 in this view/);
+  assert.doesNotMatch(singleHtml, /library reference/);
+  assert.doesNotMatch(singleHtml, /1 construct/);
 
   const multiHtml = renderToStaticMarkup(
     React.createElement(DetailHeader, {
