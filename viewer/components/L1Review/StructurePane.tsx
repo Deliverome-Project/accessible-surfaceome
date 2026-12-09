@@ -358,7 +358,12 @@ export function StructurePane({
       <RefoldFlagBanner model={model} site={modelSite} />
       {formattedNote || model?.proteoform_match ? (
         <p className={styles.modelNote}>
-          Model: {model?.proteoform_match}
+          Model:{" "}
+          {model?.proteoform_match === "tagged_construct"
+            ? "Tagged ColabFold refold"
+            : model?.proteoform_match === "ours_by_construction"
+              ? "Native ColabFold model"
+              : model?.proteoform_match}
           {model?.residue_offset ? `, member residue i = model residue i + ${model.residue_offset}` : ""}
           {formattedNote ? ` · ${formattedNote}` : ""}
         </p>

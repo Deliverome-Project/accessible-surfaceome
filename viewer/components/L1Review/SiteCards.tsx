@@ -70,7 +70,7 @@ function parseWebSourceItem(raw: string): ParsedCitation {
   const head = sepMatch ? s.slice(0, sepMatch.index).trim() : s;
   const note = sepMatch ? s.slice(sepMatch.index + sepMatch[0].length).trim() : null;
 
-  const urlMatch = /(https?:\/\/[^\s)]+)/i.exec(head);
+  const urlMatch = /(https?:\/\/(?:\([^\s()]*\)|[^\s()])+)/i.exec(head);
   if (urlMatch) {
     const href = urlMatch[1].replace(/[.,;]+$/, "");
     let label = href;

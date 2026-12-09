@@ -327,11 +327,17 @@ export interface L1GeneContext {
   } | null;
 }
 
-/** Strip internal ledger evidence IDs like `(a1_evi_01, a2_evi_05)` from gene-record prose. */
+/** Strip internal ledger evidence IDs (e.g. `a1_evi_23`) and raw schema dumps (`is_homo_oligomer=true`) from gene-record prose. */
 function cleanGeneProse(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw
     .replace(/\s*\((?:[a-z]\d+_evi_\d+(?:\s*,\s*)?)+\)/gi, "")
+    .replace(/(?:[,;]\s*|\s+)\b[a-z]\d+_evi_\d+\b/gi, "")
+    .replace(/\bdeterministic:\s*is_homo_oligomer=true,\s*stoichiometry=(\d+);?\s*/gi, "predicted $1-mer; ")
+    .replace(/\bdeterministic:\s*(?:[a-z_]+=[a-z0-9._-]+(?:,\s*)?)+;?\s*/gi, "")
+    .replace(/\(\s*[,;:]\s*/g, "(")
+    .replace(/\s*[,;:]\s*\)/g, ")")
+    .replace(/\(\s*\)/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
   return cleaned || null;

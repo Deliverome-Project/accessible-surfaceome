@@ -205,17 +205,23 @@ export function formatModelNote(
   site: Pick<L1Site, "leader" | "insert_after_residue"> | undefined,
 ): string | null {
   if (!note) return null;
+  let out = note
+    .replace(/\brung loop\b/i, "internal loop")
+    .replace(/\brung internal\b/i, "internal loop")
+    .replace(/\brung nterm\b/i, "N-terminal")
+    .replace(/\brung cterm\b/i, "C-terminal")
+    .replace(/\brung type3\b/i, "Type III N-terminal");
   if (
     site?.leader?.toLowerCase().startsWith("igk") &&
     site.insert_after_residue != null &&
     site.insert_after_residue > 0
   ) {
-    return note.replace(
+    out = out.replace(
       /\binsert after 0\b/i,
       `insert after ${site.insert_after_residue} (mature N-terminus after Igκ)`,
     );
   }
-  return note;
+  return out;
 }
 
 /** Hide internal `"design export (...)"` provenance clutter on the N-terminus row; keep genuine fallbacks. */

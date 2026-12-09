@@ -248,7 +248,7 @@ test("SiteCard surfaces substantive web-verified dossier summaries outside <deta
             verdict: "makes_sense",
             driver: "disulfide (C167)",
             summary: "Tag sits on a literature-validated ectodomain junction.",
-            web_sources: "PMID:32996060 | https://example.org/paper",
+            web_sources: "PMID:32996060 | https://www.cell.com/iscience/fulltext/S2589-0042(25)01670-0 — double sequon",
           },
         },
       }),
@@ -260,10 +260,10 @@ test("SiteCard surfaces substantive web-verified dossier summaries outside <deta
   assert.ok(summaryIdx > 0 && summaryIdx < detailsIdx, "web-verified summary should render above <details>");
   assert.match(withDossier.slice(0, detailsIdx), /2 citations below/);
   assert.match(withDossier.slice(0, detailsIdx), /disulfide \(C167\)/);
-  // Citations inside <details> are rendered as clickable links and internal bookkeeping keys are omitted.
+  // Citations inside <details> preserve URLs with parentheses and omit internal bookkeeping keys.
   const detailsPart = withDossier.slice(detailsIdx);
   assert.match(detailsPart, /href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/32996060\/"/);
-  assert.match(detailsPart, /href="https:\/\/example\.org\/paper"/);
+  assert.match(detailsPart, /href="https:\/\/www\.cell\.com\/iscience\/fulltext\/S2589-0042\(25\)01670-0"/);
   assert.doesNotMatch(detailsPart, /order verdict|arm id|construct key|segment index/);
 
   const genericTerminal = renderToStaticMarkup(
@@ -1046,11 +1046,11 @@ test("formatSpSource suppresses internal design-export wrapper and formatModelNo
   assert.equal(formatSpSource("DeepTMHMM v1 topology", null), "DeepTMHMM v1 topology");
   assert.equal(
     formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: "igk", insert_after_residue: 68 }),
-    "rung nterm; insert after 68 (mature N-terminus after Igκ); TM 0.94",
+    "N-terminal; insert after 68 (mature N-terminus after Igκ); TM 0.94",
   );
   assert.equal(
-    formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: null, insert_after_residue: 0 }),
-    "rung nterm; insert after 0; TM 0.94",
+    formatModelNote("rung loop; insert after 326; TM 0.94", { leader: null, insert_after_residue: 326 }),
+    "internal loop; insert after 326; TM 0.94",
   );
 });
 
