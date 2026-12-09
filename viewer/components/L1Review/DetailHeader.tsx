@@ -7,7 +7,7 @@ import {
   type L1IndexMember,
 } from "../../lib/l1-design";
 import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
-import type { UrlFilters } from "./helpers";
+import { memberPickCount } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export function DetailHeader({
@@ -17,7 +17,7 @@ export function DetailHeader({
   pos,
   visibleLength,
   go,
-  update,
+  onSelect,
 }: {
   current: L1IndexMember;
   siblings: L1IndexMember[];
@@ -25,9 +25,11 @@ export function DetailHeader({
   pos: number;
   visibleLength: number;
   go: (delta: number) => void;
-  update: (patch: Partial<UrlFilters>) => void;
+  onSelect: (m: L1IndexMember) => void;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const pickCount = memberPickCount(current);
+  const cdsId = current.design_id ?? current.member_id;
 
   return (
     <div className={styles.detailHead}>
@@ -46,12 +48,20 @@ export function DetailHeader({
             title={`Open ${current.gene_symbol} in the main Surfaceome viewer`}
           >
             {current.gene_symbol}
-          </a>{" "}
-          <span className={styles.mono}>{current.member_id}</span>
-          {current.design_id && current.design_id !== current.member_id ? (
+          </a>
+          {pickCount > 0 ? (
             <>
               {" "}
-              <span className={`${styles.mono} ${styles.muted}`}>{current.design_id}</span>
+              <span
+                className={styles.badge}
+                title={
+                  pickCount === 1
+                    ? "1 ordered tagged construct for this protein"
+                    : `${pickCount} ordered tagged constructs (picks) for this protein`
+                }
+              >
+                {pickCount} {pickCount === 1 ? "construct" : "constructs"}
+              </span>
             </>
           ) : null}
           <button
@@ -72,7 +82,9 @@ export function DetailHeader({
           </button>
         </h2>
         <p className={styles.muted}>
-          {current.species} {current.candidate_set?.replace(/_/g, " ")} · {current.rung} · {current.membrane_class}
+          {current.species} {current.candidate_set?.replace(/_/g, " ")}
+          {cdsId ? <> · CDS <span className={styles.mono}>{cdsId}</span></> : null}
+          {" · "}{current.rung} · {current.membrane_class}
           {current.n_tm != null ? ` · ${current.n_tm} TM` : ""}
           {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""} ·{" "}
           <a href={`/${encodeURIComponent(current.gene_symbol)}`} target="_blank" rel="noreferrer">gene page</a>
@@ -96,7 +108,7 @@ export function DetailHeader({
                   aria-pressed={on}
                   className={on ? styles.memberTabOn : styles.memberTab}
                   title={`${m.member_id}${m.ordered_length_aa ? ` · ${m.ordered_length_aa} aa` : ""} · its own numbering`}
-                  onClick={() => update({ m: m.design_id ?? m.member_id })}
+                  onClick={() => onSelect(m)}
                 >
                   {l1MemberRoleLabel(m)}
                   {l1OrderedProteinLabel(topoFor(m)) ? (

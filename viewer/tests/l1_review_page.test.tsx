@@ -1384,3 +1384,39 @@ test("StructurePane renders optional Homomer tab and refold metrics explainer In
   assert.match(homomerHtml, /Schweke et al\. 2024/);
   assert.match(homomerHtml, /Chain A shaded by topology with proposed tag sites/);
 });
+
+test("memberUrlParam uses uppercase gene symbols for reference/single members and resolveMemberParam stays backward-compatible", async () => {
+  const { memberPickCount, memberUrlParam, resolveMemberParam } = await import("../components/L1Review/L1Review");
+  const refMember: L1IndexMember = {
+    ...m("l1-p0997", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p0997",
+    candidate_set: "library_reference",
+    primary_site_signature: "l1-p0997-a6:326::tag|l1-p0997-a7:403::tag",
+  };
+  const isoMember: L1IndexMember = {
+    ...m("l1-p9999", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p9999",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p9999-a1:300::tag",
+  };
+  const soleIso: L1IndexMember = {
+    ...m("l1-p3359", "FCGR2C", "N after SP", "single-pass type I", ["built"]),
+    design_id: "l1-p3359",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p3359-nsp-47:47:igk:tag",
+  };
+  const all = [refMember, isoMember, soleIso];
+
+  assert.equal(memberPickCount(refMember), 2);
+  assert.equal(memberPickCount(soleIso), 1);
+  assert.equal(memberUrlParam(refMember, all), "KCNC3");
+  assert.equal(memberUrlParam(isoMember, all), "l1-p9999");
+  assert.equal(memberUrlParam(soleIso, all), "FCGR2C");
+
+  // Uppercase, lowercase, and legacy design_id URLs all resolve cleanly.
+  assert.equal(resolveMemberParam("KCNC3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("kcnc3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p0997", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p9999", all)?.design_id, "l1-p9999");
+  assert.equal(resolveMemberParam("FCGR2C", all)?.design_id, "l1-p3359");
+});

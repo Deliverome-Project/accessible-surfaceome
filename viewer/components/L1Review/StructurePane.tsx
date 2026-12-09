@@ -427,7 +427,7 @@ export function StructurePane({
                 <strong>folded-core TM</strong>: global rigid-body superposition over that confident core (0–1; &gt; 0.9 =
                 near-identical fold).{" "}
                 <strong>site lDDT</strong> (≥ 0.70 passes): local fold preservation within ±15 Å of the insertion site.{" "}
-                <strong>SpyTag003 / ALFA RSA</strong>: tag solvent exposure (0 = buried, 1 = fully exposed; &lt; 0.20
+                <strong>SpyTag003 / ALFA RSA</strong>: tag solvent exposure (0 = buried, 1 = fully exposed; &lt; 0.25
                 flagged).{" "}
                 <strong>pLDDT</strong> (on the tab): whole-protein AF2 confidence (0–100); long disordered tails pull
                 whole-protein pLDDT down even when the folded core is well-modeled.

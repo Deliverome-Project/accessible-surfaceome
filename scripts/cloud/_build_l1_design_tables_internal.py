@@ -133,7 +133,9 @@ def _internal(
             confidence=r.get("confidence") or d.get("confidence") or None,
             rejected_alternative=d.get("rejected_alternative") or None,
             rationale_json={
-                **(_ranker_scores(d) if d else {}),
+                # Protein-level ranker scores from l1_internal_decisions describe the top loop
+                # pick only; never copy them onto secondary arms (loop_2 / loop_3).
+                **(_ranker_scores(d) if d and role not in ("loop_2", "loop_3") else {}),
                 "arm_id": r.get("arm_id") or None, "arm_role": role or None,
                 "construct_key": r.get("construct_key") or None,
                 # Who built the DNA: internal, so it rides in the rationale, which
