@@ -104,6 +104,7 @@ export function L1TopologyStrip({
   onFlagClick,
   onPickResidue,
   suggestedResidue,
+  reviewerName,
   onClearSuggested,
 }: {
   /** The arm being looked at: its flag is drawn emphasised. */
@@ -112,9 +113,11 @@ export function L1TopologyStrip({
   onFlagClick?: (siteId: string) => void;
   /** Clicking the topology bar itself suggests inserting a tag after that residue. */
   onPickResidue?: (residue: number) => void;
-  /** The reviewer's suggested insert residue (typed or clicked), drawn as its own flag. */
+  /** The reviewer's suggested insert residue (typed or clicked), drawn as its own flag below the bar. */
   suggestedResidue?: number | null;
-  /** Clicking the cyan "you" flag clears the suggested residue. */
+  /** Reviewer's display label for the suggested-site flag ("Becca" or "you"). */
+  reviewerName?: string | null;
+  /** Clicking the cyan suggested flag clears the suggested residue. */
   onClearSuggested?: () => void;
   /** Native residues the N-terminus line is about: the native SP, or the stretch an Igk
    *  leader replaces. Drawn as a bracket over the bands, member numbering. */
@@ -128,6 +131,8 @@ export function L1TopologyStrip({
 }) {
   const n = topology.length;
   if (!n) return null;
+  const hasSuggested = suggestedResidue != null && suggestedResidue >= 0 && suggestedResidue <= n;
+  const owner = (reviewerName ?? "").trim() || "you";
   // The cassette goes in BETWEEN residue r and r+1, so the flag belongs on the boundary,
   // not on either residue's centre: r/n of the way along. r = 0 lands it at the far left
   // edge (before residue 1), r = n at the far right.
@@ -145,7 +150,7 @@ export function L1TopologyStrip({
           {n} aa{onPickResidue ? " · click bar to suggest a site" : ""}
         </span>
       </div>
-      <div className={styles.stripBody}>
+      <div className={hasSuggested ? `${styles.stripBody} ${styles.stripBodySuggested}` : styles.stripBody}>
         <TopologyBar
           topology={topology}
           ariaLabel={`${gene} ${variantLabel} topology, ${n} residues`}
@@ -183,28 +188,31 @@ export function L1TopologyStrip({
             </button>
           );
         })}
-        {suggestedResidue != null && suggestedResidue >= 0 && suggestedResidue <= n ? (
-          onClearSuggested ? (
+        {hasSuggested ? (() => {
+          const sx = pct(suggestedResidue as number);
+          const sHeadShift = sx < 8 ? "translateX(-12%)" : sx > 92 ? "translateX(-88%)" : "translateX(-50%)";
+          const ownerPoss = owner === "you" ? "your" : `${owner}’s`;
+          return onClearSuggested ? (
             <button
               type="button"
               className={`${styles.insert} ${styles.insertSuggested}`}
-              style={{ left: `${pct(suggestedResidue)}%` }}
-              title={`your suggested site: after residue ${suggestedResidue} — click to clear`}
+              style={{ left: `${sx}%` }}
+              title={`${ownerPoss} suggested site: after residue ${suggestedResidue} — click to clear`}
               aria-label={`Clear suggested site after residue ${suggestedResidue}`}
               onClick={onClearSuggested}
             >
-              <span className={styles.insertHead}>you ×</span>
+              <span className={styles.insertHead} style={{ transform: sHeadShift }}>{owner} ×</span>
             </button>
           ) : (
             <span
               className={`${styles.insert} ${styles.insertSuggested}`}
-              style={{ left: `${pct(suggestedResidue)}%` }}
-              title={`your suggested site: after residue ${suggestedResidue}`}
+              style={{ left: `${sx}%` }}
+              title={`${ownerPoss} suggested site: after residue ${suggestedResidue}`}
             >
-              <span className={styles.insertHead}>you</span>
+              <span className={styles.insertHead} style={{ transform: sHeadShift }}>{owner}</span>
             </span>
-          )
-        ) : null}
+          );
+        })() : null}
       </div>
       <div className={styles.stripEnds}>
         <span>N · 1</span>

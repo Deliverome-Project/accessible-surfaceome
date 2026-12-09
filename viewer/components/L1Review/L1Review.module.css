@@ -251,10 +251,11 @@
 .scope select:disabled { opacity: 0.5; }
 
 .history { border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
-.history ul { margin: 0; padding-left: 1rem; font-size: 0.85rem; }
+.historyList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.84rem; }
 /* One reviewer's point per block, wrapping rather than running off the panel: reasons
    here are sentences, and the exchange is read as much as it is written. */
-.history li { margin-bottom: 0.3rem; overflow-wrap: anywhere; }
+.historyList li { overflow-wrap: anywhere; line-height: 1.4; }
+.historyNote { display: block; margin-top: 0.12rem; color: var(--ink-soft); }
 /* An earlier verdict on the same arm by the same reviewer: kept by the append-only log,
    no longer their position. Legible, but visibly not the current record. */
 .superseded { opacity: 0.55; }
@@ -446,6 +447,7 @@
 .stripTitle { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-deep); font-weight: var(--fw-medium); }
 /* Head room for the flag, which overhangs the bar on both sides. */
 .stripBody { position: relative; padding: 1.15rem 0 0.35rem; }
+.stripBodySuggested { padding-bottom: 1.65rem; }
 .stripEnds {
   display: flex; justify-content: space-between;
   font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted);
@@ -564,8 +566,16 @@ button.insert { padding: 0; cursor: pointer; font: inherit; }
 button.insert:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .insertOn { box-shadow: 0 0 0 2px var(--ink); }
 .insertOn .insertHead { outline: 2px solid var(--ink); }
-/* The reviewer's suggested site: cyan, matching COLORS.suggestion on the 3D viewer. */
-.insertSuggested, .insertSuggested .insertHead { background: #0284C7; border-color: #0369A1; color: #fff; }
+/* The reviewer's suggested site: cyan matching COLORS.suggestion, with its label hanging
+   BELOW the bar so it never obscures pick 1 / pick 2 above the bar. */
+.insertSuggested {
+  background: #0284C7; border-color: #0369A1; color: #fff;
+  bottom: auto; top: 1.1rem; height: 22px; z-index: 3;
+}
+.insertSuggested .insertHead {
+  background: #0284C7; border-color: #0369A1; color: #fff;
+  bottom: auto; top: calc(100% + 2px);
+}
 span.insertSuggested { pointer-events: none; }
 .siteShow {
   font: inherit; font-size: 0.75rem; margin-left: auto; padding: 0.14rem 0.6rem;

@@ -161,6 +161,9 @@ export function styleMonomerScene(
       { cartoon: { color: L1_CASSETTE_COLOR, thickness: 1.0 }, stick: { color: L1_CASSETTE_COLOR, radius: 0.14 } },
     );
   }
+  // Generous invisible click/hover hit-spheres along the CA backbone (2.8 Å radius ->
+  // continuous 5.6 Å tube) so clicking/hovering near a thin cartoon ribbon always lands.
+  v.addStyle({ model: 0, atom: "CA" }, { clicksphere: { radius: 2.8 } });
   const labeledResis = new Set<number>();
   for (const m of marks) {
     if (m.stick) v.addStyle({ model: 0, resi: m.resi }, { stick: { color: m.color, radius: 0.35 } });
