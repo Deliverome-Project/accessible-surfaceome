@@ -150,6 +150,16 @@
   padding: 0.5rem 0.75rem; margin-top: 0.4rem; display: flex; flex-direction: column; gap: 0.35rem;
 }
 .review .h3 { margin: 0; }
+.reviewHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem var(--space-3); }
+.inlineName { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); }
+.inlineName input {
+  font: inherit; font-size: 0.84rem; color: var(--ink);
+  padding: 0.22rem 0.5rem; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); min-width: 11.5rem;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.inlineName input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.progressNote { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .reviewIntro { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .nameButton { font: inherit; color: var(--ink); font-weight: var(--fw-medium); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }
 .nameButton:hover { text-decoration-color: currentColor; }

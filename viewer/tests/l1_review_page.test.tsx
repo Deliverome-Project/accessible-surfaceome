@@ -177,7 +177,7 @@ const panel = (over: Partial<Parameters<typeof ReviewPanel>[0]> = {}) =>
   renderToStaticMarkup(
     React.createElement(ReviewPanel, {
       member: member({ sites: twoArms }), loadVersion: "l1d-3", reviews: null,
-      reviewer: "Becca", onEditName: () => {}, pickedResidue: null,
+      reviewer: "Becca", setReviewer: () => {}, pickedResidue: null,
       drafts: {}, setDrafts: () => {}, onSaved: () => {}, ...over,
     }),
   );
@@ -223,11 +223,13 @@ test("'Suggest another site' alone shows the residue field without a placement d
   assert.doesNotMatch(html, /tag site<select/);
 });
 
-test("without a name the card says so, but nothing typed is locked away", () => {
+test("without a name the card provides an inline name field directly above the verdict buttons", () => {
   const html = panel({ reviewer: "   " });
-  assert.match(html, /Add your name/);
+  assert.match(html, /placeholder="Add your name"/);
+  assert.match(html, /Add your name above to submit/);
+  assert.ok(html.indexOf('placeholder="Add your name"') < html.indexOf("Site looks right"));
   assert.doesNotMatch(html, /<textarea[^>]*disabled/);
-  assert.match(panel(), /Reviewing as[\s\S]*Becca/);
+  assert.match(panel(), /value="Becca"/);
 });
 
 test("a write sends the name in the body, with no Turnstile token or token header", async () => {
@@ -734,7 +736,7 @@ test("ReviewPanel renders an out-of-date warning banner and badge when a standin
       sites: [movedSite],
       loadVersion: "l1d-1111111111111111",
       reviewer: "Becca",
-      onEditName: () => {},
+      setReviewer: () => {},
       reviews: { reviews: [staleRow], alt_tags: [] },
       onSaved: () => {},
       drafts: {},

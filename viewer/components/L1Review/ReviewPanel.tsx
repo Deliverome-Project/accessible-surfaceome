@@ -25,7 +25,7 @@ export function ReviewPanel({
   loadVersion,
   reviews,
   reviewer,
-  onEditName,
+  setReviewer,
   pickedResidue,
   pickSeq = 0,
   drafts,
@@ -36,8 +36,7 @@ export function ReviewPanel({
   loadVersion: string;
   reviews: L1Reviews | null;
   reviewer: string;
-  /** Opens the reviewer bar at the top of the page and focuses the name field. */
-  onEditName: () => void;
+  setReviewer: (v: string) => void;
   pickedResidue: number | null;
   /** Changes on every click on the model, so the same residue clicked twice still lands. */
   pickSeq?: number;
@@ -59,6 +58,7 @@ export function ReviewPanel({
   const [saving, setSaving] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [honeypot, setHoneypot] = useState("");
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const commentRef = useRef<HTMLTextAreaElement | null>(null);
   const residueRef = useRef<HTMLInputElement | null>(null);
   const draft = drafts[key] ?? EMPTY_DRAFT;
@@ -119,7 +119,7 @@ export function ReviewPanel({
   const fieldId = `l1-review-${key}`;
 
   function problem(): string | null {
-    if (!name) return "Add your name at the top of the page first.";
+    if (!name) return "Add your name above first.";
     if (draft.mode === "no" && !draft.reason.trim()) return "Say what is wrong in the comment.";
     if (draft.mode === "alt") {
       if (draft.alt.residue === "") return "Give the residue the tag goes after, or click one on the structure.";
@@ -132,7 +132,9 @@ export function ReviewPanel({
     const p = problem();
     if (p) {
       setMsg({ ok: false, text: p });
-      if (!name) onEditName();
+      if (!name) nameInputRef.current?.focus();
+      else if (draft.mode === "no" && !draft.reason.trim()) commentRef.current?.focus();
+      else if (draft.mode === "alt" && draft.alt.residue === "") residueRef.current?.focus();
       return;
     }
     const primarySig = l1PrimarySiteSignature(sites);
@@ -240,25 +242,27 @@ export function ReviewPanel({
     <section className={styles.review} aria-label="Review">
       {/* Not "your review": the list below carries every reviewer's rows, which is what
           makes answering someone else's point possible at all. */}
-      <h3 className={styles.h3}>Review</h3>
-      <p className={styles.reviewIntro}>
-        {name ? (
-          <>
-            Reviewing as{" "}
-            <button type="button" className={styles.nameButton} onClick={onEditName} title="Change your name">
-              {name} ▾
-            </button>{" "}
-            — your verdict on this member&apos;s tag site.
-          </>
-        ) : (
-          <>
-            <button type="button" className={styles.nameButton} onClick={onEditName}>
-              Add your name ▾
-            </button>{" "}
-            to review this member&apos;s tag site.
-          </>
-        )}
-      </p>
+      <div className={styles.reviewHead}>
+        <h3 className={styles.h3}>Review</h3>
+        <label className={styles.inlineName} htmlFor={`${fieldId}-name`}>
+          <span>Your name</span>
+          <input
+            ref={nameInputRef}
+            id={`${fieldId}-name`}
+            type="text"
+            value={reviewer}
+            maxLength={80}
+            autoComplete="name"
+            placeholder="Add your name"
+            title="Shown with each review; saved in this browser"
+            onChange={(e) => {
+              const v = e.target.value;
+              setReviewer(v);
+              store.set("l1-review-reviewer", v);
+            }}
+          />
+        </label>
+      </div>
       {staleStandingReasons.length > 0 ? (
         <p className={styles.staleBanner} role="status">
           <strong>Previous review is out of date</strong> ({staleStandingReasons.join("; ")}) — please re-review the current construct.
@@ -278,14 +282,20 @@ export function ReviewPanel({
                 aria-pressed={on}
                 className={on ? `${styles.segOn} ${tone}` : styles.seg}
                 title={`${m.label} (shortcut: ${m.key})`}
-                onClick={() => { patch({ mode: on ? "" : m.value }); setMsg(null); }}
+                onClick={() => {
+                  const next = on ? "" : m.value;
+                  patch({ mode: next });
+                  setMsg(null);
+                  if (next === "no") window.setTimeout(() => commentRef.current?.focus(), 0);
+                  else if (next === "alt") window.setTimeout(() => residueRef.current?.focus(), 0);
+                }}
               >
                 {m.label} <kbd className={styles.segKey}>{m.key}</kbd>
               </button>
             );
           })}
         </div>
-        {draft.mode === "good" || draft.mode === "no" ? (
+        {(draft.mode === "good" || draft.mode === "no") && sites.length > 1 ? (
           // A verdict on one arm rather than on the member: the r2 agent round rejects
           // arms, not members, so "a2 is in the pore, a1 and a3 are fine" needs somewhere to go.
           <label className={styles.scope}>
@@ -371,12 +381,7 @@ export function ReviewPanel({
           {saving ? "Saving…" : "Submit"}
         </button>
         {!name ? (
-          <span className={styles.help}>
-            Add your name to submit ·{" "}
-            <button type="button" className={styles.clearBtn} onClick={onEditName}>
-              Add name
-            </button>
-          </span>
+          <span className={styles.help}>Add your name above to submit</span>
         ) : (
           <span className={styles.help}>
             {draft.mode ? "⌘/Ctrl + Enter to submit" : "Choose a verdict (= / - / .) to submit"}
