@@ -213,10 +213,16 @@ export function SiteCard({
   const cleanReason = formatSiteReason(site.reason);
   const cleanRejected = formatRejectedAlternative(site.rejected_alternative);
   const decisionText = site.decision ? explainDecision(site.decision) : null;
+  const redundantIgkStrategy =
+    site.leader === "igk" &&
+    !!dossier &&
+    (site.decision ?? "").toLowerCase() === "igk_swap" &&
+    (!cleanReason || /SignalP 6 confirms the tagged construct preserves/i.test(cleanReason));
   const hideRedundantDecision =
-    !!decisionText &&
-    !!cleanReason &&
-    /^(?:internal\b|native\b)/i.test(site.decision ?? "");
+    redundantIgkStrategy ||
+    (!!decisionText && !!cleanReason && /^(?:internal\b|native\b)/i.test(site.decision ?? ""));
+  const showSelectionRow =
+    !redundantIgkStrategy && !!cleanReason && (hideRedundantDecision || !decisionText);
   const detailChips = site.status_detail
     ? formatStatusDetailChips(site.status_detail, {
         hasIgkBadge: site.leader === "igk",
@@ -354,7 +360,7 @@ export function SiteCard({
               </dd>
             </>
           ) : null}
-          {cleanReason && (hideRedundantDecision || !decisionText) ? (
+          {showSelectionRow ? (
             <>
               <dt>selection</dt>
               <dd>{cleanReason}</dd>
