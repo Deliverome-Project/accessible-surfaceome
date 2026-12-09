@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { fmt } from "./helpers";
 import styles from "./L1Review.module.css";
@@ -14,6 +15,9 @@ const INTERNAL_RATIONALE_KEYS = new Set([
   "snorkel_candidate",
   "segment_index",
   "segment_rank",
+  "worst_partner",
+  "worst_partner_tract_nt",
+  "cassette_after_construct_residue",
 ]);
 
 const RATIONALE_LABELS: Record<string, string> = {
@@ -23,9 +27,11 @@ const RATIONALE_LABELS: Record<string, string> = {
   best_region_pct_of_published_regions: "loop score vs. published loops",
   refold_verdict: "ColabFold refold",
   this_region_length: "loop length",
-  cleavage_site: "SignalP cleavage site",
-  tagged_cleavage_probability: "tagged SP cleavage prob.",
-  inside_predicted_fold: "inside predicted fold",
+  cleavage_site: "SignalP 6 cleavage site",
+  tagged_cleavage_probability: "SignalP 6 cleavage prob.",
+  igk_replaces_residues: "Igκ replaces residues",
+  inside_predicted_fold: "inside folded domain",
+  evidence: "placement basis",
   loop_evidence: "loop geometry",
   best_residue: "top-scoring residue",
   membrane_side_eligible: "extracellular eligible residues",
@@ -114,6 +120,25 @@ function formatRationaleValue(key: string, v: unknown, parent?: Record<string, u
   if (key === "this_region_length" && (typeof v === "number" || typeof v === "string")) {
     return `${v} aa`;
   }
+  if (key === "inside_predicted_fold") {
+    const s = String(v).trim().toLowerCase();
+    if (s === "0" || s === "false" || s === "no") return "no";
+    if (s === "1" || s === "true" || s === "yes") return "yes";
+  }
+  if (key === "cleavage_site" && (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v.trim())))) {
+    return `residue ${String(v).trim()}`;
+  }
+  if (key === "igk_replaces_residues" && typeof v === "string") {
+    return v.replace(/^(\d+)\s*-\s*(\d+)$/, "residues $1–$2");
+  }
+  if (key === "evidence" && typeof v === "string") {
+    const s = v.trim();
+    if (/^interval from the fallback span\b/i.test(s)) return "mature N-terminal span";
+    if (/^SignalP keeps the native cleavage; site before fold$/i.test(s)) {
+      return "SignalP 6 preserves native cleavage; site upstream of folded domain";
+    }
+    return s;
+  }
   return fmt(v);
 }
 
@@ -141,7 +166,7 @@ function LoopEvidenceList({ value }: { value: Record<string, unknown> }) {
   );
 }
 
-function DossierDetails({
+function AssessmentRows({
   adr,
   summarySurfaced,
 }: {
@@ -159,67 +184,70 @@ function DossierDetails({
   const showResolution = !!resolution && resolution !== "verified";
   if (!showSummary && !published && !citations.length && !showResolution) return null;
   return (
-    <div className={styles.kvNested}>
-      <dt>dossier details</dt>
-      <dd>
-        <dl className={styles.kv}>
-          {showSummary ? (
-            <div>
-              <dt>summary</dt>
-              <dd>{summary}</dd>
-            </div>
-          ) : null}
-          {showResolution ? (
-            <div>
-              <dt>resolution</dt>
-              <dd>{resolution}</dd>
-            </div>
-          ) : null}
-          {published ? (
-            <div>
-              <dt>published precedent</dt>
-              <dd>{published}</dd>
-            </div>
-          ) : null}
-          {citations.length ? (
-            <div>
-              <dt>citations</dt>
-              <dd>
-                <ul className={styles.citationList}>
-                  {citations.map((c, idx) => (
-                    <li key={idx}>
-                      {c.href ? (
-                        <a href={c.href} target="_blank" rel="noopener noreferrer">
-                          {c.label}
-                        </a>
-                      ) : (
-                        c.label
-                      )}
-                      {c.note ? ` — ${c.note}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </dd>
-    </div>
+    <>
+      {showSummary ? (
+        <div>
+          <dt>assessment</dt>
+          <dd>{summary}</dd>
+        </div>
+      ) : null}
+      {showResolution ? (
+        <div>
+          <dt>resolution</dt>
+          <dd>{resolution}</dd>
+        </div>
+      ) : null}
+      {published ? (
+        <div>
+          <dt>published precedent</dt>
+          <dd>{published}</dd>
+        </div>
+      ) : null}
+      {citations.length ? (
+        <div>
+          <dt>citations</dt>
+          <dd>
+            <ul className={styles.citationList}>
+              {citations.map((c, idx) => (
+                <li key={idx}>
+                  {c.href ? (
+                    <a href={c.href} target="_blank" rel="noopener noreferrer">
+                      {c.label}
+                    </a>
+                  ) : (
+                    c.label
+                  )}
+                  {c.note ? ` — ${c.note}` : ""}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      ) : null}
+    </>
   );
 }
 
 export function Rationale({
   value,
   dossierSurfaced = false,
+  hideRefoldVerdict = false,
+  trailingRows,
 }: {
   value: Record<string, unknown>;
   dossierSurfaced?: boolean;
+  hideRefoldVerdict?: boolean;
+  /** Optional aligned key/value rows (e.g. cassette, site id, source) rendered inside the same grid. */
+  trailingRows?: ReactNode;
 }) {
   const hasSitePct =
     typeof value.site_pct_of_published_sites === "number" &&
     Number.isFinite(value.site_pct_of_published_sites);
   const rawEntries = Object.entries(value).filter(
-    ([k]) => !INTERNAL_RATIONALE_KEYS.has(k) && !(hasSitePct && k === "absolute_score"),
+    ([k]) =>
+      !INTERNAL_RATIONALE_KEYS.has(k) &&
+      !(hasSitePct && k === "absolute_score") &&
+      !(hideRefoldVerdict && k === "refold_verdict"),
   );
   // Lead with the published-site percentile when available so reviewers see it first.
   const entries = hasSitePct
@@ -233,7 +261,7 @@ export function Rationale({
       {entries.map(([k, v]) => {
         if (k === "agent_dossier_review" && v && typeof v === "object" && !Array.isArray(v)) {
           return (
-            <DossierDetails
+            <AssessmentRows
               key={k}
               adr={v as Record<string, unknown>}
               summarySurfaced={dossierSurfaced}
@@ -277,6 +305,7 @@ export function Rationale({
           </div>
         );
       })}
+      {trailingRows}
     </dl>
   );
 }
