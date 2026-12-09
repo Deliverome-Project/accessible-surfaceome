@@ -653,7 +653,7 @@ span.insertSuggested { pointer-events: none; }
 .contextStrategy { margin: 0; color: var(--ink); }
 .metricStrip { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 .metricPass, .metricWarn, .metricNeutral {
-  display: inline-flex; align-items: center; padding: 0.1rem 0.5rem;
+  display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1rem 0.5rem;
   border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
