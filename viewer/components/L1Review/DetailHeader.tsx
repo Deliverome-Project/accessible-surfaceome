@@ -29,14 +29,17 @@ export function DetailHeader({
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const pickCount = memberPickCount(current);
+  const showNav = visibleLength > 1;
 
   return (
-    <div className={styles.detailHead}>
-      <button type="button" onClick={() => go(-1)} aria-label="Previous member" title="Previous member (←)">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+    <div className={showNav ? styles.detailHead : `${styles.detailHead} ${styles.detailHeadSingle}`}>
+      {showNav ? (
+        <button type="button" onClick={() => go(-1)} aria-label="Previous member" title="Previous member (←)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : null}
       <div>
         <h2 className={styles.h2}>
           <a
@@ -87,7 +90,7 @@ export function DetailHeader({
           {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""} ·{" "}
           <a href={`/${encodeURIComponent(current.gene_symbol)}`} target="_blank" rel="noreferrer">gene page</a>
           {pos >= 0 ? (
-            ` · ${pos + 1} of ${visibleLength} in this view (← → keys)`
+            showNav ? ` · ${pos + 1} of ${visibleLength} in this view (← → keys)` : ` · 1 of 1 in this view`
           ) : (
             <>
               {" "}
@@ -119,11 +122,13 @@ export function DetailHeader({
           </div>
         ) : null}
       </div>
-      <button type="button" onClick={() => go(1)} aria-label="Next member" title="Next member (→)">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {showNav ? (
+        <button type="button" onClick={() => go(1)} aria-label="Next member" title="Next member (→)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : null}
     </div>
   );
 }

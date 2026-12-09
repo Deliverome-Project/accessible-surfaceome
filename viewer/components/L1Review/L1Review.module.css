@@ -87,6 +87,7 @@
   .detail { scroll-margin-top: 7.25rem; }
 }
 .detailHead { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-3); align-items: center; margin-bottom: var(--space-2); }
+.detailHeadSingle { grid-template-columns: 1fr; }
 .detailHead p { margin: 0.1rem 0 0; font-size: 0.85rem; }
 .chipSub { color: var(--muted); font-size: 0.78rem; margin-left: 0.3rem; }
 .memberTabOn .chipSub { color: rgba(255, 255, 255, 0.85); }

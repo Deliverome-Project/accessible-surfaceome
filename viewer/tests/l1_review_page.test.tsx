@@ -1449,3 +1449,87 @@ test("explainRungContext explains why long-C-tail internal multipass proteins li
   const text = explainRungContext(kcnc3, topo, null);
   assert.match(text ?? "", /No C-terminal snorkel backup: the cytoplasmic C-tail extends 220 aa past the last TM helix/);
 });
+
+test("SiteCard surfaces score percentiles outside <details> and omits redundant ranker source label", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        site_source: "ranker",
+        rationale: {
+          absolute_score: 0.7633,
+          site_pct_of_published_sites: 0.8693,
+          best_region_pct_of_published_regions: 0.6434,
+        },
+      }),
+      length: 757,
+    }),
+  );
+  const detailsIdx = html.indexOf("<details");
+  assert.ok(detailsIdx > 0);
+  const aboveDetails = html.slice(0, detailsIdx);
+  assert.match(aboveDetails, /Site: 87th pct of published/);
+  assert.match(aboveDetails, /Loop: 64th pct/);
+  assert.doesNotMatch(aboveDetails, /tag-site ranker|rung builder/);
+});
+
+test("MemberSidebar omits redundant built pill while keeping pending and no-pick labels", async () => {
+  const { MemberSidebar } = await import("../components/L1Review/MemberSidebar");
+  const ref = { current: null };
+  const html = renderToStaticMarkup(
+    React.createElement(MemberSidebar, {
+      searchRef: ref,
+      listRef: ref,
+      activeRowRef: ref,
+      filters: { q: "", rung: "", membraneClass: "", spType: "", spConcern: "", uniprot: "", snorkel: "", reviewed: "", status: "" },
+      update: () => {},
+      onSelect: () => {},
+      go: () => {},
+      goTo: () => {},
+      pos: 0,
+      visible: index,
+      groups: index.map((row) => ({ gene_symbol: row.gene_symbol, members: [row] })),
+      current: index[0],
+      synonyms: null,
+      verdicts: new Map(),
+      currentLoadVersion: "l1d-1",
+      letterMsg: "",
+      keyHelpOpen: false,
+      setKeyHelpOpen: () => {},
+    }),
+  );
+  assert.doesNotMatch(html, />built</);
+  assert.match(html, />pending</);
+  assert.match(html, />no pick</);
+});
+
+test("DetailHeader hides Previous/Next arrows when only one member is in the filter", async () => {
+  const { DetailHeader } = await import("../components/L1Review/DetailHeader");
+  const singleHtml = renderToStaticMarkup(
+    React.createElement(DetailHeader, {
+      current: index[0],
+      siblings: [index[0]],
+      topoFor: () => null,
+      pos: 0,
+      visibleLength: 1,
+      go: () => {},
+      onSelect: () => {},
+    }),
+  );
+  assert.doesNotMatch(singleHtml, /Previous member/);
+  assert.doesNotMatch(singleHtml, /Next member/);
+  assert.match(singleHtml, /1 of 1 in this view/);
+
+  const multiHtml = renderToStaticMarkup(
+    React.createElement(DetailHeader, {
+      current: index[0],
+      siblings: [index[0]],
+      topoFor: () => null,
+      pos: 0,
+      visibleLength: 3,
+      go: () => {},
+      onSelect: () => {},
+    }),
+  );
+  assert.match(multiHtml, /Previous member/);
+  assert.match(multiHtml, /Next member/);
+});
