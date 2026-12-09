@@ -505,19 +505,39 @@ export function MemberDetail({
       </section>
       <section>
         <h3 className={styles.h3}>Contact sites</h3>
-        {(member.contacts ?? []).some((c) => c.source === "literature_agent") ? (
-          <p className={styles.caveat}>
-            <strong>Literature (agent-extracted)</strong> rows are residues that literature agents read out of papers and
-            that passed mechanical checks (the residue letter matches, the PMID resolves, the quote names the residue).
-            Passing means the paper says it, not that the residue contacts the ligand in this construct. Accuracy was
-            measured only on a 20-protein pilot against structural contacts (precision 0.47, recall 0.40); the
-            library-scale set is not scored against any truth set. Never use these as training labels.
-          </p>
-        ) : null}
-        <h4 className={styles.h4}>Curated contacts (structures and databases)</h4>
-        <CuratedContacts gene={curated} aligned={curatedAligned} acc={acc} />
-        <h4 className={styles.h4}>Literature contacts (agent-extracted) and UniProt binding sites</h4>
-        <ContactsTable contacts={member.contacts ?? []} showHidden={showHidden} />
+        {(() => {
+          const visMemberContacts = visibleContacts(member.contacts ?? [], showHidden);
+          const hasCurated = curated !== "loading" && (curated?.sites.length ?? 0) > 0;
+          const curatedLoading = curated === "loading" && !!acc;
+          if (!curatedLoading && !hasCurated && !visMemberContacts.length) {
+            return <p className={styles.muted}>No contact sites annotated for this protein.</p>;
+          }
+          return (
+            <>
+              {visMemberContacts.some((c) => c.source === "literature_agent") ? (
+                <p className={styles.caveat}>
+                  <strong>Literature (agent-extracted)</strong> rows are residues that literature agents read out of papers and
+                  that passed mechanical checks (the residue letter matches, the PMID resolves, the quote names the residue).
+                  Passing means the paper says it, not that the residue contacts the ligand in this construct. Accuracy was
+                  measured only on a 20-protein pilot against structural contacts (precision 0.47, recall 0.40); the
+                  library-scale set is not scored against any truth set. Never use these as training labels.
+                </p>
+              ) : null}
+              {curatedLoading || hasCurated ? (
+                <>
+                  <h4 className={styles.h4}>Curated contacts (structures and databases)</h4>
+                  <CuratedContacts gene={curated} aligned={curatedAligned} acc={acc} />
+                </>
+              ) : null}
+              {visMemberContacts.length ? (
+                <>
+                  <h4 className={styles.h4}>Literature contacts (agent-extracted) and UniProt binding sites</h4>
+                  <ContactsTable contacts={member.contacts ?? []} showHidden={showHidden} />
+                </>
+              ) : null}
+            </>
+          );
+        })()}
       </section>
     </div>
   );
