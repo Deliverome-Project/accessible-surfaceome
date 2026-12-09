@@ -155,7 +155,7 @@ export function isRedacted(v: string | null | undefined): boolean {
   return !v || /^withheld\b/i.test(v.trim());
 }
 
-const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best)$/i;
+const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best|loop\s+\d+|loop homomer shift)$/i;
 
 const STATUS_CHIP_LABELS: Record<string, string> = {
   internal_loop: "internal loop",

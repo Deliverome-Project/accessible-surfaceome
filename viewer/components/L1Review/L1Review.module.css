@@ -176,6 +176,9 @@
 .dossierBadge { background: rgba(15, 118, 110, 0.1); color: #0F766E; border: 1px solid rgba(15, 118, 110, 0.28); }
 .dossierFlag { background: rgba(180, 83, 9, 0.1); color: #B45309; border: 1px solid rgba(180, 83, 9, 0.3); }
 .dossierDriver { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--line); }
+.citationList { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.citationList li { line-height: 1.4; }
+.citationList a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .progressNote { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .reviewIntro { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .nameButton { font: inherit; color: var(--ink); font-weight: var(--fw-medium); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }

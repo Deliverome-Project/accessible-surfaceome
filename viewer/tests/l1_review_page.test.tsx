@@ -260,6 +260,11 @@ test("SiteCard surfaces substantive web-verified dossier summaries outside <deta
   assert.ok(summaryIdx > 0 && summaryIdx < detailsIdx, "web-verified summary should render above <details>");
   assert.match(withDossier.slice(0, detailsIdx), /2 citations below/);
   assert.match(withDossier.slice(0, detailsIdx), /disulfide \(C167\)/);
+  // Citations inside <details> are rendered as clickable links and internal bookkeeping keys are omitted.
+  const detailsPart = withDossier.slice(detailsIdx);
+  assert.match(detailsPart, /href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/32996060\/"/);
+  assert.match(detailsPart, /href="https:\/\/example\.org\/paper"/);
+  assert.doesNotMatch(detailsPart, /order verdict|arm id|construct key|segment index/);
 
   const genericTerminal = renderToStaticMarkup(
     React.createElement(SiteCard, {
