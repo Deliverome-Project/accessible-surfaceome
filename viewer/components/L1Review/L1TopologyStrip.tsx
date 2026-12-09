@@ -76,7 +76,6 @@ export { armLabel };
 /** The member's current picks as flags, left to right along the sequence. */
 export function insertFlags(sites: readonly L1Site[], orderedLength: number | null): InsertFlag[] {
   const primary = sites.filter((s) => s.is_primary !== false && s.insert_after_residue != null && s.insert_after_residue >= 0);
-  const multiArm = primary.length > 1;
   return primary
     .map((s) => {
       const r = s.insert_after_residue as number;
@@ -89,7 +88,7 @@ export function insertFlags(sites: readonly L1Site[], orderedLength: number | nu
         label: pick ?? (r === 0 ? "N" : String(r)),
         legend: pick ? `${pick} ${where}` : where,
         title: `${pick ? `${pick} — ` : ""}tag insert ${where} (${s.status})`,
-        color: multiArm ? pickColor(idx) : undefined,
+        color: pickColor(idx),
       };
     })
     .sort((a, b) => a.insertAfterResidue - b.insertAfterResidue);
@@ -100,7 +99,6 @@ export function L1TopologyStrip({
   flags,
   gene,
   variantLabel,
-  nAlternatives,
   sp,
   focusSiteId,
   onFlagClick,
@@ -116,7 +114,7 @@ export function L1TopologyStrip({
   onPickResidue?: (residue: number) => void;
   /** The reviewer's suggested insert residue (typed or clicked), drawn as its own flag. */
   suggestedResidue?: number | null;
-  /** Clicking the pink "you" flag clears the suggested residue. */
+  /** Clicking the cyan "you" flag clears the suggested residue. */
   onClearSuggested?: () => void;
   /** Native residues the N-terminus line is about: the native SP, or the stretch an Igk
    *  leader replaces. Drawn as a bracket over the bands, member numbering. */
@@ -126,7 +124,7 @@ export function L1TopologyStrip({
   flags: InsertFlag[];
   gene: string;
   variantLabel: string;
-  nAlternatives: number;
+  nAlternatives?: number;
 }) {
   const n = topology.length;
   if (!n) return null;
@@ -236,12 +234,6 @@ export function L1TopologyStrip({
             <li>
               <span className={sp.kind === "replaced" ? `${styles.spSwatch} ${styles.spReplaced}` : styles.spSwatch} aria-hidden="true" />{" "}
               {sp.kind === "replaced" ? `replaced by the Igκ leader: residues ${sp.from}–${sp.to}` : `native signal peptide: ${sp.from}–${sp.to}`}
-            </li>
-          ) : null}
-          {nAlternatives ? (
-            <li className={styles.muted}>
-              {nAlternatives} alternative{nAlternatives === 1 ? "" : "s"} not drawn here — see the
-              model and the tag-site cards below
             </li>
           ) : null}
         </ul>
