@@ -87,9 +87,9 @@ export function MemberDetail({
   );
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [modelId, setModelId] = useState<string>("");
-  const [showAlts, setShowAlts] = useState(true);
+  const [showAlts, setShowAlts] = useState(false);
   const [showExternalTags, setShowExternalTags] = useState(true);
-  const [showContacts, setShowContacts] = useState(true);
+  const [showContacts, setShowContacts] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
   // A residue clicked on either model, as {r, n}: n changes on every click so clicking

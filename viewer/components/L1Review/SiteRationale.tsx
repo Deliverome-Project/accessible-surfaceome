@@ -34,7 +34,7 @@ const RATIONALE_LABELS: Record<string, string> = {
   segment_score: "loop score",
 };
 
-function ordinalPct(frac: number): string {
+export function ordinalPct(frac: number, short = false): string {
   const n = Math.max(0, Math.min(100, Math.round(frac * 100)));
   const mod100 = n % 100;
   const suffix =
@@ -47,7 +47,7 @@ function ordinalPct(frac: number): string {
           : n % 10 === 3
             ? "rd"
             : "th";
-  return `${n}${suffix} percentile`;
+  return short ? `${n}${suffix} pct` : `${n}${suffix} percentile`;
 }
 
 interface ParsedCitation {
