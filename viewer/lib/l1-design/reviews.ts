@@ -33,13 +33,21 @@ export async function fetchL1InviteIdentity(
   }
 }
 
-/** Reads stay token-gated on the Worker; the page calls this without a token, so it
- *  answers "unauthorized" unless the read endpoints are opened. */
+/** Fetch reviews for /v1-review/: full list when an admin token is provided, otherwise
+ *  public opt-in reviews from /v1/l1-review/public so reviewers see shared community notes. */
 export async function fetchL1Reviews(apiBase: string, token = ""): Promise<L1Reviews | "unauthorized" | null> {
   try {
-    const headers: Record<string, string> = token ? { [REVIEW_HEADER]: token } : {};
-    const res = await fetch(`${apiBase}/v1/l1-review`, { headers, cache: "no-store" });
-    if (res.status === 401) return "unauthorized";
+    if (token) {
+      const res = await fetch(`${apiBase}/v1/l1-review`, {
+        headers: { [REVIEW_HEADER]: token },
+        cache: "no-store",
+      });
+      if (res.status === 401) return "unauthorized";
+      if (!res.ok) return null;
+      const body = (await res.json()) as L1Reviews;
+      return { reviews: body.reviews ?? [], alt_tags: body.alt_tags ?? [] };
+    }
+    const res = await fetch(`${apiBase}/v1/l1-review/public`, { cache: "no-store" });
     if (!res.ok) return null;
     const body = (await res.json()) as L1Reviews;
     return { reviews: body.reviews ?? [], alt_tags: body.alt_tags ?? [] };

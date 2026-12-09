@@ -295,12 +295,15 @@ export interface Draft {
   /** One comment for every mode: the reason for a concern, or why the other site. */
   reason: string;
   alt: { residue: string; cassette: string };
+  /** Whether the submitted review should be shown publicly on /v1-review/ (default true, mirroring the review doc). */
+  isPublic?: boolean;
 }
 
 export const EMPTY_DRAFT: Draft = {
   mode: "",
   reason: "",
   alt: { residue: "", cassette: "" },
+  isPublic: true,
 };
 
 export const MODES: { value: Exclude<ReviewMode, "">; label: string; key: string }[] = [

@@ -249,6 +249,7 @@ export interface L1ReviewRow {
   reason: string | null;
   load_version: string;
   site_signature?: string | null;
+  is_public?: number | boolean | null;
 }
 
 export interface L1AltTagRow {
@@ -265,6 +266,7 @@ export interface L1AltTagRow {
   reason: string | null;
   load_version: string;
   site_signature?: string | null;
+  is_public?: number | boolean | null;
 }
 
 export interface L1Reviews {
