@@ -112,13 +112,42 @@ export function resolveMemberParam(
   return byGene.find((m) => m.candidate_set === "library_reference") ?? byGene[0];
 }
 
+export function memberFromPathname(pathname: string): string {
+  const segs = pathname.split("/").filter(Boolean);
+  if (segs.length === 2 && segs[0] === "v1-review") {
+    try {
+      return decodeURIComponent(segs[1]);
+    } catch {
+      return segs[1];
+    }
+  }
+  return "";
+}
+
+export function buildReviewUrl(s: UrlFilters): string {
+  const p = new URLSearchParams();
+  if (s.rung) p.set("rung", s.rung);
+  if (s.cls) p.set("class", s.cls);
+  if (s.status) p.set("status", s.status);
+  if (s.sp) p.set("sp", s.sp);
+  if (s.spConcern) p.set("sp_concern", s.spConcern);
+  if (s.diff) p.set("diff", s.diff);
+  if (s.snorkel) p.set("snorkel", s.snorkel);
+  if (s.rev) p.set("reviewed", s.rev);
+  if (s.q) p.set("q", s.q);
+  const qs = p.toString();
+  const basePath = s.m ? `/v1-review/${encodeURIComponent(s.m)}` : "/v1-review/";
+  return `${basePath}${qs ? `?${qs}` : ""}`;
+}
+
 export function readUrl(): UrlFilters {
   if (typeof window === "undefined") {
     return { m: "", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" };
   }
   const p = new URLSearchParams(window.location.search);
+  const pathMember = memberFromPathname(window.location.pathname);
   return {
-    m: p.get("m") ?? "",
+    m: pathMember || (p.get("m") ?? ""),
     rung: p.get("rung") ?? "",
     cls: p.get("class") ?? "",
     status: p.get("status") ?? "",
@@ -132,19 +161,7 @@ export function readUrl(): UrlFilters {
 }
 
 export function writeUrl(s: UrlFilters) {
-  const p = new URLSearchParams();
-  if (s.m) p.set("m", s.m);
-  if (s.rung) p.set("rung", s.rung);
-  if (s.cls) p.set("class", s.cls);
-  if (s.status) p.set("status", s.status);
-  if (s.sp) p.set("sp", s.sp);
-  if (s.spConcern) p.set("sp_concern", s.spConcern);
-  if (s.diff) p.set("diff", s.diff);
-  if (s.snorkel) p.set("snorkel", s.snorkel);
-  if (s.rev) p.set("reviewed", s.rev);
-  if (s.q) p.set("q", s.q);
-  const qs = p.toString();
-  window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+  window.history.replaceState(null, "", buildReviewUrl(s));
 }
 
 export type L1IndexState = { kind: "loading" } | L1IndexFetch;
