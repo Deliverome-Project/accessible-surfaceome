@@ -97,7 +97,15 @@ export async function onRequest(context) {
   const published = await publishedPromise;
   if (published === null) publishedPromise = undefined; // retry next request
 
-  if (routeMissing(p, request.headers.get("accept"), published) === "gene") {
+  const route = routeMissing(p, request.headers.get("accept"), published);
+  if (route === "v1-review") {
+    const shell = await env.ASSETS.fetch(new URL("/v1-review/", url).toString());
+    return new Response(shell.body, {
+      status: 200,
+      headers: withSecurityHeaders(shell.headers),
+    });
+  }
+  if (route === "gene") {
     const shell = await env.ASSETS.fetch(new URL("/gene/", url).toString());
     // Preserve a clean 200 with the shell's own headers; the body is the
     // client-shell HTML, which resolves the symbol from the URL at runtime.

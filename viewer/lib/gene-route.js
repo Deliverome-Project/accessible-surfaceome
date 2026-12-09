@@ -51,15 +51,36 @@ export function symbolSet(list) {
 }
 
 /**
+ * The single member segment of a `/v1-review/<MEMBER>` path, decoded, or null.
+ * Allows gene symbols (`FCGR2C`, `KCNC3`, `HLA-A`) and legacy design/member IDs
+ * (`l1-p0997`, `l1-m0001`), while rejecting file extensions and nested paths so
+ * missing assets keep their real 404.
+ */
+export function v1ReviewSegment(pathname) {
+  if (/\.[a-z0-9]+$/i.test(pathname)) return null;
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length !== 2 || segments[0] !== "v1-review") return null;
+  try {
+    return decodeURIComponent(segments[1]);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Decide how to answer a request whose static asset was missing:
- * "gene" → serve the shell with 200, "404" → keep the 404.
+ * "gene" → serve the gene shell with 200,
+ * "v1-review" → serve the v1-review shell with 200,
+ * "404" → keep the 404.
  * `published` is the symbol set, or null when the list couldn't be loaded,
  * in which case any symbol-shaped segment is served (the shell shows its
  * own not-found notice), so a missing list never takes gene pages down.
  */
 export function routeMissing(pathname, accept, published) {
+  if (!acceptsHtml(accept)) return "404";
+  if (v1ReviewSegment(pathname)) return "v1-review";
   const seg = geneSegment(pathname);
-  if (!seg || !acceptsHtml(accept)) return "404";
+  if (!seg) return "404";
   if (published === null) return "gene";
   return published.has(seg.toUpperCase()) ? "gene" : "404";
 }
