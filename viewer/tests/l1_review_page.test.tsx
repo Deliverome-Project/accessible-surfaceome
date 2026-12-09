@@ -1533,3 +1533,22 @@ test("DetailHeader hides Previous/Next arrows when only one member is in the fil
   assert.match(multiHtml, /Previous member/);
   assert.match(multiHtml, /Next member/);
 });
+
+test("buildReviewUrl and memberFromPathname use clean /v1-review/GENE paths without ?m=", async () => {
+  const { buildReviewUrl, memberFromPathname } = await import("../components/L1Review/helpers");
+  assert.equal(
+    buildReviewUrl({ m: "FCGR2C", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" }),
+    "/v1-review/FCGR2C",
+  );
+  assert.equal(
+    buildReviewUrl({ m: "KCNC3", rung: "internal", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" }),
+    "/v1-review/KCNC3?rung=internal",
+  );
+  assert.equal(
+    buildReviewUrl({ m: "", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" }),
+    "/v1-review/",
+  );
+  assert.equal(memberFromPathname("/v1-review/FCGR2C"), "FCGR2C");
+  assert.equal(memberFromPathname("/v1-review/FCGR2C/"), "FCGR2C");
+  assert.equal(memberFromPathname("/v1-review/"), "");
+});
