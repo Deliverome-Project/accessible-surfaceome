@@ -269,8 +269,8 @@
 }
 
 .structureHeader {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 0.35rem var(--space-3); margin-bottom: 0.4rem;
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 0.35rem; margin-bottom: 0.4rem;
 }
 .modelRow { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 .structureControls { display: inline-flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.76rem; }
@@ -284,7 +284,7 @@
 }
 .ctrl input, .ctrlOn input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .ctrl:hover { border-color: var(--ink-soft); color: var(--ink); }
-.ctrlOn { border-color: var(--line); background: var(--bg); color: var(--ink); font-weight: var(--fw-medium); }
+.ctrlOn { border-color: var(--line); background: var(--bg); color: var(--ink); }
 .h3inline { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-deep); margin: 0 var(--space-1) 0 0; }
 .tabKey { font-family: var(--font-mono); font-size: 0.75rem; border: 1px solid var(--line); border-radius: 3px; padding: 0 0.25rem; margin-right: 0.35rem; color: var(--muted); }
 .tab:focus-visible, .tabOn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

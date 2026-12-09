@@ -70,30 +70,63 @@ export function memberPickCount(m: Pick<L1IndexMember, "primary_site_signature">
   return sig.split("|").filter((part) => part.trim().length > 0).length;
 }
 
-/**
- * Clean URL identifier for `/v1-review/?m=...`: uppercase gene symbol (e.g. `KCNC3`) for
- * single-member or library-reference entries, falling back to `design_id` for isoform /
- * ortholog siblings so every form keeps a unique shareable link.
- */
-export function memberUrlParam(
-  m: Pick<L1IndexMember, "gene_symbol" | "design_id" | "member_id" | "candidate_set">,
-  allMembers?: readonly Pick<L1IndexMember, "gene_symbol" | "candidate_set">[],
-): string {
-  const sym = m.gene_symbol.trim().toUpperCase();
-  if (sym) {
-    if (m.candidate_set === "library_reference") return sym;
-    if (allMembers) {
-      const sameGene = allMembers.filter((x) => x.gene_symbol.trim().toUpperCase() === sym);
-      if (sameGene.length <= 1) return sym;
-    }
+function speciesSlug(species: string | null | undefined): string {
+  const s = (species ?? "").trim().toLowerCase();
+  if (!s) return "ortho";
+  if (s.includes("mouse") || s.includes("mus")) return "mouse";
+  if (s.includes("cyno") || s.includes("macaca") || s.includes("macaque")) return "cyno";
+  if (s.includes("rat")) return "rat";
+  return s.replace(/[^a-z0-9]+/g, "") || "ortho";
+}
+
+function siblingFormKind(m: Pick<L1IndexMember, "candidate_set" | "species">): string {
+  const cs = (m.candidate_set ?? "").trim().toLowerCase();
+  const sp = (m.species ?? "").trim().toLowerCase();
+  if (cs.includes("isoform")) return "iso";
+  if (cs.includes("ortholog") || (sp && sp !== "human" && sp !== "homo sapiens")) {
+    return speciesSlug(m.species);
   }
-  return m.design_id ?? m.member_id;
+  return "form";
 }
 
 /**
- * Resolve `?m=` to a member: accepts either an uppercase/lowercase gene symbol (`KCNC3`,
- * preferring the library reference when a gene has multiple forms) or a legacy/sibling
- * `design_id` / `member_id` (`l1-p0997`).
+ * Clean gene-prefixed URL slug for `/v1-review/<slug>`:
+ * - Main reference or sole member: `FAP`
+ * - Isoform: `FAP-iso` (or `FAP-iso1`, `FAP-iso2` if a gene has multiple isoforms)
+ * - Ortholog: `FAP-mouse`, `FAP-cyno` (or `FAP-mouse1`, `FAP-mouse2` if multiple)
+ * Never exposes obscure `l1-pNNNN` IDs in URLs or changes when construct numbers change.
+ */
+export function memberUrlParam(
+  m: Pick<L1IndexMember, "gene_symbol" | "design_id" | "member_id" | "candidate_set" | "species" | "ordered_length_aa">,
+  allMembers?: readonly Pick<L1IndexMember, "gene_symbol" | "design_id" | "member_id" | "candidate_set" | "species" | "ordered_length_aa">[],
+): string {
+  const sym = m.gene_symbol.trim().toUpperCase();
+  if (!sym) return m.design_id ?? m.member_id;
+  if (m.candidate_set === "library_reference") return sym;
+  const sameGene = allMembers
+    ? allMembers.filter((x) => x.gene_symbol.trim().toUpperCase() === sym)
+    : [];
+  if (allMembers && sameGene.length <= 1) return sym;
+  const kind = siblingFormKind(m);
+  const peers = sameGene
+    .filter((x) => x.candidate_set !== "library_reference" && siblingFormKind(x) === kind)
+    .sort((a, b) => {
+      const la = a.ordered_length_aa ?? 0;
+      const lb = b.ordered_length_aa ?? 0;
+      if (lb !== la) return lb - la;
+      return (a.design_id ?? a.member_id).localeCompare(b.design_id ?? b.member_id);
+    });
+  if (peers.length <= 1) return `${sym}-${kind}`;
+  const idx = peers.findIndex(
+    (x) => (x.design_id ?? x.member_id) === (m.design_id ?? m.member_id),
+  );
+  return `${sym}-${kind}${idx >= 0 ? idx + 1 : 1}`;
+}
+
+/**
+ * Resolve a URL member segment (`/v1-review/<slug>` or `?m=<slug>`) to a member:
+ * accepts clean gene-prefixed slugs (`FAP`, `FAP-iso`, `FAP-mouse`, `FAP-cyno`, `FAP-ortho`)
+ * as well as legacy `design_id` / `member_id` (`l1-p3342`).
  */
 export function resolveMemberParam(
   param: string,
@@ -102,10 +135,23 @@ export function resolveMemberParam(
   const raw = param.trim();
   if (!raw) return undefined;
   const low = raw.toLowerCase();
+  const bySlug = members.find((m) => memberUrlParam(m, members).toLowerCase() === low);
+  if (bySlug) return bySlug;
   const byId = members.find(
     (m) => m.design_id?.toLowerCase() === low || m.member_id.toLowerCase() === low,
   );
   if (byId) return byId;
+  // Support `GENE-ortho` as a friendly alias for the first ortholog of that gene.
+  if (low.endsWith("-ortho")) {
+    const genePart = raw.slice(0, -"-ortho".length).toUpperCase();
+    const ortho = members.find(
+      (m) =>
+        m.gene_symbol.trim().toUpperCase() === genePart &&
+        m.candidate_set !== "library_reference" &&
+        !((m.candidate_set ?? "").toLowerCase().includes("isoform")),
+    );
+    if (ortho) return ortho;
+  }
   const up = raw.toUpperCase();
   const byGene = members.filter((m) => m.gene_symbol.trim().toUpperCase() === up);
   if (!byGene.length) return undefined;
