@@ -84,11 +84,12 @@ export function WelcomeCard({
 interface DossierSummary {
   summary: string;
   verdict: string | null;
+  confidence: string | null;
   driver: string | null;
   citationCount: number;
 }
 
-/** Pull a substantive web-verified agent dossier summary so reviewers see it without opening <details>. */
+/** Pull a substantive web-verified agent assessment summary so reviewers see it without opening <details>. */
 function extractDossierSummary(rationale: Record<string, unknown> | null | undefined): DossierSummary | null {
   if (!rationale || typeof rationale !== "object") return null;
   const adr = rationale.agent_dossier_review;
@@ -103,12 +104,14 @@ function extractDossierSummary(rationale: Record<string, unknown> | null | undef
       : verdictRaw === "updated" ? "updated"
         : verdictRaw === "concern" ? "concern noted"
           : verdictRaw || null;
+  const confRaw = typeof rec.confidence === "string" ? rec.confidence.trim().toLowerCase() : "";
+  const confidence = confRaw === "high" || confRaw === "medium" || confRaw === "low" ? confRaw : null;
   const driver = typeof rec.driver === "string" && rec.driver.trim() && rec.driver.trim().toLowerCase() !== "none"
     ? rec.driver.trim()
     : null;
   const ws = typeof rec.web_sources === "string" ? rec.web_sources.trim() : "";
   const citationCount = ws ? ws.split("|").map((s) => s.trim()).filter(Boolean).length : 0;
-  return { summary, verdict, driver, citationCount };
+  return { summary, verdict, confidence, driver, citationCount };
 }
 
 interface ScoreChip {
@@ -309,11 +312,27 @@ export function SiteCard({
         <dl className={styles.why}>
           {dossier ? (
             <>
-              <dt>assessment</dt>
+              <dt className={styles.assessLabel}>
+                assessment{" "}
+                <InfoTip wide label="About site assessment">
+                  <strong>verified</strong>: web-verified agent review checked the pick against literature, topology,
+                  glycans, disulfides, and contacts and confirmed the placement.{" "}
+                  <strong>updated</strong>: a prior review flagged a concern at an earlier site; the construct was
+                  relocated here and passed ColabFold refold.{" "}
+                  <strong>concern noted</strong>: review flagged a biological or geometric caveat (e.g. shedding,
+                  co-receptor, trafficking, or tight loop geometry) kept in v1 for reviewer inspection.{" "}
+                  <strong>high / medium confidence</strong> indicates the review&apos;s confidence in that assessment.
+                </InfoTip>
+              </dt>
               <dd className={styles.dossierSummary}>
                 {dossier.verdict ? (
                   <span className={dossier.verdict === "concern noted" ? styles.dossierFlag : styles.dossierBadge}>
                     {dossier.verdict}
+                  </span>
+                ) : null}
+                {dossier.confidence ? (
+                  <span className={styles.assessConf} title={`Review confidence: ${dossier.confidence}`}>
+                    {dossier.confidence} confidence
                   </span>
                 ) : null}
                 {dossier.driver ? <span className={styles.dossierDriver}>{dossier.driver}</span> : null}

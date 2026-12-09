@@ -236,7 +236,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     spConcern: filters.spConcern,
     diff: filters.diff,
     snorkel: filters.snorkel,
-    reviewed: filters.rev,
+    assessment: filters.assessment ?? "", reviewed: filters.rev,
     reviewedByMe,
     staleDesignIds,
     synonyms,
