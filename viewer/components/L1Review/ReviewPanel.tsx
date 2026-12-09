@@ -26,6 +26,8 @@ export function ReviewPanel({
   reviews,
   reviewer,
   setReviewer,
+  onNext,
+  nextLabel,
   pickedResidue,
   pickSeq = 0,
   drafts,
@@ -37,6 +39,9 @@ export function ReviewPanel({
   reviews: L1Reviews | null;
   reviewer: string;
   setReviewer: (v: string) => void;
+  /** Advances to the next unreviewed (or next visible) member after saving a verdict. */
+  onNext?: () => void;
+  nextLabel?: string;
   pickedResidue: number | null;
   /** Changes on every click on the model, so the same residue clicked twice still lands. */
   pickSeq?: number;
@@ -57,6 +62,7 @@ export function ReviewPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
+  const [nameNeedsAttention, setNameNeedsAttention] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const commentRef = useRef<HTMLTextAreaElement | null>(null);
@@ -77,6 +83,7 @@ export function ReviewPanel({
   // The save message belongs to the member it was about; the draft text does not.
   useEffect(() => {
     setMsg(null);
+    setNameNeedsAttention(false);
   }, [key]);
   // Deps stay on `pickedResidue` alone, and the member is read through a ref: with `key`
   // in the deps this would re-run on a member change, while the parent has not yet reset
@@ -132,11 +139,14 @@ export function ReviewPanel({
     const p = problem();
     if (p) {
       setMsg({ ok: false, text: p });
-      if (!name) nameInputRef.current?.focus();
-      else if (draft.mode === "no" && !draft.reason.trim()) commentRef.current?.focus();
+      if (!name) {
+        setNameNeedsAttention(true);
+        nameInputRef.current?.focus();
+      } else if (draft.mode === "no" && !draft.reason.trim()) commentRef.current?.focus();
       else if (draft.mode === "alt" && draft.alt.residue === "") residueRef.current?.focus();
       return;
     }
+    setNameNeedsAttention(false);
     const primarySig = l1PrimarySiteSignature(sites);
     const inviteToken = store.get("l1-review-invite");
     const base = {
@@ -250,6 +260,8 @@ export function ReviewPanel({
             ref={nameInputRef}
             id={`${fieldId}-name`}
             type="text"
+            className={nameNeedsAttention && !name ? styles.inlineNameError : undefined}
+            aria-invalid={nameNeedsAttention && !name ? true : undefined}
             value={reviewer}
             maxLength={80}
             autoComplete="name"
@@ -259,6 +271,7 @@ export function ReviewPanel({
               const v = e.target.value;
               setReviewer(v);
               store.set("l1-review-reviewer", v);
+              if (v.trim()) setNameNeedsAttention(false);
             }}
           />
         </label>
@@ -377,7 +390,7 @@ export function ReviewPanel({
         style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
       />
       <div className={styles.submitRow}>
-        <button type="button" className={styles.primary} disabled={!draft.mode || !name || saving} onClick={submit}>
+        <button type="button" className={styles.primary} disabled={!draft.mode || saving} onClick={submit}>
           {saving ? "Saving…" : "Submit"}
         </button>
         {!name ? (
@@ -391,6 +404,11 @@ export function ReviewPanel({
           <span className={msg.ok ? styles.saved : styles.error} role={msg.ok ? "status" : "alert"}>
             {msg.text}
           </span>
+        ) : null}
+        {msg?.ok && onNext ? (
+          <button type="button" className={styles.nextBtn} onClick={onNext}>
+            {nextLabel ?? "Next unreviewed →"}
+          </button>
         ) : null}
       </div>
       {mine.length || alts.length ? (

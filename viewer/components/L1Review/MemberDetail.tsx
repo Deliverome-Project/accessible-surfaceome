@@ -54,6 +54,8 @@ export function MemberDetail({
   reviews,
   reviewer,
   setReviewer,
+  onNext,
+  nextLabel,
   drafts,
   setDrafts,
   onSaved,
@@ -66,6 +68,8 @@ export function MemberDetail({
   reviews: L1Reviews | null;
   reviewer: string;
   setReviewer: (v: string) => void;
+  onNext?: () => void;
+  nextLabel?: string;
   drafts: Record<string, Draft>;
   setDrafts: Dispatch<SetStateAction<Record<string, Draft>>>;
   onSaved: (saved: Partial<L1Reviews>) => void;
@@ -385,6 +389,8 @@ export function MemberDetail({
             reviews={reviews}
             reviewer={reviewer}
             setReviewer={setReviewer}
+            onNext={onNext}
+            nextLabel={nextLabel}
             pickedResidue={picked?.r ?? null}
             pickSeq={picked?.n ?? 0}
             drafts={drafts}

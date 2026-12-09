@@ -99,6 +99,35 @@ export function WelcomeCard({
   );
 }
 
+interface DossierSummary {
+  summary: string;
+  verdict: string | null;
+  driver: string | null;
+  citationCount: number;
+}
+
+/** Pull a substantive web-verified agent dossier summary so reviewers see it without opening <details>. */
+function extractDossierSummary(rationale: Record<string, unknown> | null | undefined): DossierSummary | null {
+  if (!rationale || typeof rationale !== "object") return null;
+  const adr = rationale.agent_dossier_review;
+  if (!adr || typeof adr !== "object" || Array.isArray(adr)) return null;
+  const rec = adr as Record<string, unknown>;
+  const stage = typeof rec.review_stage === "string" ? rec.review_stage : "";
+  const summary = typeof rec.summary === "string" ? rec.summary.trim() : "";
+  if (!summary || !/^web-verified/i.test(stage)) return null;
+  const verdictRaw = typeof rec.verdict === "string" ? rec.verdict.trim() : "";
+  const verdict =
+    verdictRaw === "makes_sense" ? "verified"
+      : verdictRaw === "concern" ? "concern noted"
+        : verdictRaw || null;
+  const driver = typeof rec.driver === "string" && rec.driver.trim() && rec.driver.trim().toLowerCase() !== "none"
+    ? rec.driver.trim()
+    : null;
+  const ws = typeof rec.web_sources === "string" ? rec.web_sources.trim() : "";
+  const citationCount = ws ? ws.split("|").map((s) => s.trim()).filter(Boolean).length : 0;
+  return { summary, verdict, driver, citationCount };
+}
+
 export function SiteCard({
   site,
   allSites,
@@ -121,6 +150,7 @@ export function SiteCard({
   const hasImplementedBy = !isRedacted(site.implemented_by);
   const hasSource = !isRedacted(site.source.path) && !isRedacted(site.source.commit);
   const redactedProvenance = !hasDecidedBy && !site.rationale;
+  const dossier = primary ? extractDossierSummary(site.rationale) : null;
   return (
     <div
       className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
@@ -169,6 +199,25 @@ export function SiteCard({
             </>
           );
         })() : null}
+        {dossier ? (
+          <>
+            <dt>dossier</dt>
+            <dd className={styles.dossierSummary}>
+              {dossier.verdict ? (
+                <span className={dossier.verdict === "concern noted" ? styles.dossierFlag : styles.dossierBadge}>
+                  {dossier.verdict}
+                </span>
+              ) : null}
+              {dossier.driver ? <span className={styles.dossierDriver}>{dossier.driver}</span> : null}
+              {dossier.summary}
+              {dossier.citationCount > 0 ? (
+                <span className={styles.muted}>
+                  {" "}· {dossier.citationCount} {dossier.citationCount === 1 ? "citation" : "citations"} below
+                </span>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
       </dl>
       <details className={styles.more}>
         <summary>{site.rationale || hasSource ? "rationale, scores and source" : "construct & site details"}</summary>
