@@ -47,7 +47,7 @@
 .filters[open] > summary { margin-bottom: var(--space-2); }
 .filterNow { font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 
-.split { display: grid; grid-template-columns: minmax(11.5rem, 13.5rem) 1fr; gap: var(--space-3); align-items: start; }
+.split { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 /* Sized to what is actually on screen, not to 78vh. The list starts ~16rem down the
    page, so a 78vh list ran a third of its height below the fold: arrow-stepping scrolled
    the selected row into the list's view and out of the window's. The sticky wrapper
@@ -393,7 +393,7 @@
 .s_alternative { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
 
 .caveat { font-size: 0.84rem; background: var(--bg-warm); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }
-.tablewrap { overflow-x: auto; }
+.tablewrap { overflow-x: auto; max-width: 100%; }
 .table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
 .table th { text-align: left; color: var(--muted); font-weight: var(--fw-medium); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 1px solid var(--line-soft); }
 .table td { padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
@@ -660,11 +660,29 @@ span.insertSuggested { pointer-events: none; }
 }
 .seqDetails summary:hover { color: var(--ink); }
 .seqPre {
-  margin: 0.35rem 0 0.25rem; padding: 0.45rem 0.6rem;
+  margin: 0.3rem 0 0.25rem; padding: 0.45rem 0.6rem;
   border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--bg-soft); color: var(--ink);
   font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.45;
   overflow-x: auto; user-select: all; white-space: pre;
+}
+.seqLegend {
+  display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; align-items: center;
+  margin-top: 0.3rem; font-size: 0.75rem; color: var(--muted);
+}
+.seqSwatchCassette, .seqSwatchNonNative {
+  display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px;
+  vertical-align: -0.08rem; margin-right: 0.2rem;
+}
+.seqSwatchCassette { background: #0052FF; }
+.seqSwatchNonNative { background: #EA580C; }
+.seqCassette {
+  color: #0044D4; background: rgba(0, 82, 255, 0.1);
+  font-weight: var(--fw-semibold, 600); border-radius: 2px;
+}
+.seqNonNative {
+  color: #C2410C; background: rgba(234, 88, 12, 0.1);
+  font-weight: var(--fw-medium, 500); border-radius: 2px;
 }
 .seqCatalogNote { margin: 0; font-size: 0.75rem; color: var(--muted); }
 .seqCatalogNote a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
@@ -702,11 +720,11 @@ span.insertSuggested { pointer-events: none; }
 .valWeak { background: #fffbeb; color: #92400e; border: 1px solid #f59e0b; }
 .valNone { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--line); }
 .extEvSub { display: block; font-size: 0.75rem; color: var(--muted); margin-top: 0.12rem; }
-.quoteDetails { margin-top: 0.25rem; font-size: 0.78rem; }
+.quoteDetails { margin-top: 0.25rem; font-size: 0.78rem; max-width: 100%; }
 .quoteDetails > summary { cursor: pointer; color: var(--accent); user-select: none; font-size: 0.75rem; }
 .quoteBlock {
   margin: 0.3rem 0 0.2rem; padding: 0.3rem 0.55rem;
   border-left: 2px solid var(--line); background: var(--bg-soft);
-  color: var(--ink); font-size: 0.78rem; line-height: 1.42;
+  color: var(--ink); font-size: 0.78rem; line-height: 1.42; overflow-wrap: anywhere;
 }
-.quoteRationale { margin: 0.2rem 0 0; font-size: 0.76rem; color: var(--ink-soft); line-height: 1.4; }
+.quoteRationale { margin: 0.2rem 0 0; font-size: 0.76rem; color: var(--ink-soft); line-height: 1.4; overflow-wrap: anywhere; }

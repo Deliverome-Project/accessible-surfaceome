@@ -223,6 +223,61 @@ export function formatFasta(header: string, seq: string, width = 60): string {
   return lines.join("\n");
 }
 
+export type SeqSegmentKind = "native" | "cassette" | "nonNative";
+export interface SeqSegment {
+  text: string;
+  kind: SeqSegmentKind;
+}
+
+/** Detect the SpyTag003 + ALFA tag cassette span (1-indexed inclusive) if explicit coordinates are absent. */
+export function detectTagCassetteSpan(seq: string): [number, number] | null {
+  const clean = seq.replace(/\s+/g, "").toUpperCase();
+  const spy = clean.indexOf("RGVPHIVMVDAYKRYK");
+  const alfa = clean.indexOf("PSRLEEELRRRLTEP");
+  if (spy < 0 && alfa < 0) return null;
+  let start = Math.min(spy >= 0 ? spy : alfa, alfa >= 0 ? alfa : spy);
+  let end = Math.max(spy >= 0 ? spy + 16 : 0, alfa >= 0 ? alfa + 15 : 0);
+  // Include standard flanking GGGGS linkers without bleeding into preceding G/S-terminated leaders (e.g. Igκ ...PGSTG).
+  if (start >= 5 && clean.slice(start - 5, start) === "GGGGS") start -= 5;
+  if (end + 5 <= clean.length && clean.slice(end, end + 5) === "GGGGS") end += 5;
+  return [start + 1, end];
+}
+
+/** Wrap an amino-acid sequence into lines split into colored native / tag-cassette / non-native runs. */
+export function highlightFastaLines(
+  seq: string,
+  opts: {
+    cassette?: [number, number] | null;
+    nonNative?: readonly [number, number][] | null;
+    width?: number;
+  } = {},
+): SeqSegment[][] {
+  const clean = seq.replace(/\s+/g, "").toUpperCase();
+  const width = opts.width ?? 60;
+  const cas = opts.cassette ?? null;
+  const nonNat = opts.nonNative ?? [];
+  const classify = (pos1: number): SeqSegmentKind => {
+    if (cas && pos1 >= cas[0] && pos1 <= cas[1]) return "cassette";
+    for (const [lo, hi] of nonNat) {
+      if (pos1 >= lo && pos1 <= hi) return "nonNative";
+    }
+    return "native";
+  };
+  const lines: SeqSegment[][] = [];
+  for (let i = 0; i < clean.length; i += width) {
+    const end = Math.min(i + width, clean.length);
+    const segs: SeqSegment[] = [];
+    for (let j = i; j < end; j += 1) {
+      const kind = classify(j + 1);
+      const prev = segs[segs.length - 1];
+      if (prev && prev.kind === kind) prev.text += clean[j];
+      else segs.push({ text: clean[j], kind });
+    }
+    lines.push(segs);
+  }
+  return lines;
+}
+
 export type L1IndexState = { kind: "loading" } | L1IndexFetch;
 
 /** What a reviewer has chosen for one member and not yet saved. */
