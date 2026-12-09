@@ -159,6 +159,23 @@
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .inlineName input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.inlineNameError { border-color: #B3243B !important; box-shadow: 0 0 0 2px rgba(179, 36, 59, 0.18) !important; }
+.nextBtn {
+  font: inherit; font-size: 0.82rem; font-weight: var(--fw-medium); padding: 0.34rem 0.85rem;
+  border-radius: var(--radius-pill); border: 1px solid var(--accent);
+  background: var(--bg); color: var(--accent); cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.nextBtn:hover { background: var(--accent); color: var(--accent-on); }
+.dossierSummary { font-size: 0.84rem; line-height: 1.42; color: var(--ink); }
+.dossierBadge, .dossierFlag, .dossierDriver {
+  display: inline-block; font-size: 0.75rem; font-weight: var(--fw-medium);
+  padding: 0.04rem 0.42rem; border-radius: var(--radius-pill); margin-right: 0.35rem;
+  vertical-align: 0.05em;
+}
+.dossierBadge { background: rgba(15, 118, 110, 0.1); color: #0F766E; border: 1px solid rgba(15, 118, 110, 0.28); }
+.dossierFlag { background: rgba(180, 83, 9, 0.1); color: #B45309; border: 1px solid rgba(180, 83, 9, 0.3); }
+.dossierDriver { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--line); }
 .progressNote { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .reviewIntro { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .nameButton { font: inherit; color: var(--ink); font-weight: var(--fw-medium); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }

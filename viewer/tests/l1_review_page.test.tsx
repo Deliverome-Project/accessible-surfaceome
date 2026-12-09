@@ -223,13 +223,63 @@ test("'Suggest another site' alone shows the residue field without a placement d
   assert.doesNotMatch(html, /tag site<select/);
 });
 
-test("without a name the card provides an inline name field directly above the verdict buttons", () => {
+test("without a name the card provides an inline name field directly above the verdict buttons and keeps Submit clickable once a verdict is chosen", () => {
   const html = panel({ reviewer: "   " });
   assert.match(html, /placeholder="Add your name"/);
   assert.match(html, /Add your name above to submit/);
   assert.ok(html.indexOf('placeholder="Add your name"') < html.indexOf("Site looks right"));
   assert.doesNotMatch(html, /<textarea[^>]*disabled/);
+  // Submit stays enabled once a verdict is chosen so clicking it focuses the inline name input.
+  const chosenNoName = panel({
+    reviewer: "   ",
+    drafts: { "l1-p0006": { mode: "good", reason: "", alt: { residue: "", cassette: "" } } },
+  });
+  assert.doesNotMatch(chosenNoName, /disabled=""[^>]*>Submit/);
   assert.match(panel(), /value="Becca"/);
+});
+
+test("SiteCard surfaces substantive web-verified dossier summaries outside <details> while keeping boilerplate collapsed", () => {
+  const withDossier = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "web-verified agent dossier review (2026-12-07)",
+            verdict: "makes_sense",
+            driver: "disulfide (C167)",
+            summary: "Tag sits on a literature-validated ectodomain junction.",
+            web_sources: "PMID:32996060 | https://example.org/paper",
+          },
+        },
+      }),
+      length: 528,
+    }),
+  );
+  const detailsIdx = withDossier.indexOf("<details");
+  const summaryIdx = withDossier.indexOf("Tag sits on a literature-validated ectodomain junction.");
+  assert.ok(summaryIdx > 0 && summaryIdx < detailsIdx, "web-verified summary should render above <details>");
+  assert.match(withDossier.slice(0, detailsIdx), /2 citations below/);
+  assert.match(withDossier.slice(0, detailsIdx), /disulfide \(C167\)/);
+
+  const genericTerminal = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "terminal dossier review (verified clean)",
+            verdict: "makes_sense",
+            summary: "Passed terminal dossier review (makes_sense) and tagged refold QC with no flags.",
+          },
+        },
+      }),
+      length: 300,
+    }),
+  );
+  const termDetailsIdx = genericTerminal.indexOf("<details");
+  assert.ok(
+    !genericTerminal.slice(0, termDetailsIdx).includes("Passed terminal dossier review"),
+    "generic terminal boilerplate should stay collapsed inside <details>",
+  );
 });
 
 test("a write sends the name in the body, with no Turnstile token or token header", async () => {

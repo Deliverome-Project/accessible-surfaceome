@@ -274,6 +274,23 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     },
     [visible, update],
   );
+  const nextUnreviewedIdx = useMemo(() => {
+    if (visible.length <= 1) return -1;
+    const start = pos >= 0 ? pos : -1;
+    for (let step = 1; step <= visible.length; step += 1) {
+      const idx = (start + step) % visible.length;
+      const m = visible[idx];
+      if (current && m.member_id === current.member_id) continue;
+      if (!m.design_id || !reviewedByMe.has(m.design_id)) return idx;
+    }
+    return -1;
+  }, [visible, pos, current, reviewedByMe]);
+  const goNextAfterSave = useMemo(() => {
+    if (visible.length <= 1) return undefined;
+    if (nextUnreviewedIdx >= 0) return () => goTo(nextUnreviewedIdx);
+    return () => go(1);
+  }, [visible.length, nextUnreviewedIdx, goTo, go]);
+  const nextAfterSaveLabel = nextUnreviewedIdx >= 0 ? "Next unreviewed →" : "Next member →";
   /** Jump to the next gene starting with `letter`, wrapping; says so when there is none. */
   const jumpToLetter = useCallback(
     (letter: string) => {
@@ -536,6 +553,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
                   reviews={reviews}
                   reviewer={reviewer}
                   setReviewer={setReviewer}
+                  onNext={goNextAfterSave}
+                  nextLabel={nextAfterSaveLabel}
                   drafts={drafts}
                   setDrafts={setDrafts}
                   onSaved={onSaved}
