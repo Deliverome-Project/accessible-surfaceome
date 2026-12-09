@@ -388,7 +388,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
           <span className={styles.viewerHover} aria-live="polite">{hoverLabel}</span>
         ) : null}
         {state === "ready" && !hoverLabel && onPick ? (
-          <span className={styles.viewerHint}>Click a residue to suggest a site</span>
+          <span className={styles.viewerHint}>Click any residue on the protein to suggest a site</span>
         ) : null}
         {state === "ready" && (
           <button

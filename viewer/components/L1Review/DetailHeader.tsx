@@ -28,6 +28,14 @@ export function DetailHeader({
 }) {
   const pickCount = memberPickCount(current);
   const showNav = visibleLength > 1;
+  const spLabel = current.species
+    ? current.species.charAt(0).toUpperCase() + current.species.slice(1)
+    : "";
+  const setLabel =
+    current.candidate_set && current.candidate_set !== "library_reference"
+      ? current.candidate_set.replace(/_/g, " ")
+      : "";
+  const originLabel = [spLabel, setLabel].filter(Boolean).join(" ");
 
   return (
     <div className={showNav ? styles.detailHead : `${styles.detailHead} ${styles.detailHeadSingle}`}>
@@ -49,30 +57,25 @@ export function DetailHeader({
           >
             {current.gene_symbol}
           </a>
-          {pickCount > 0 ? (
+          {pickCount > 1 ? (
             <>
               {" "}
               <span
                 className={styles.badge}
-                title={
-                  pickCount === 1
-                    ? "1 ordered tagged construct for this protein"
-                    : `${pickCount} ordered tagged constructs (picks) for this protein`
-                }
+                title={`${pickCount} ordered tagged constructs (picks) for this protein`}
               >
-                {pickCount} {pickCount === 1 ? "construct" : "constructs"}
+                {pickCount} constructs
               </span>
             </>
           ) : null}
         </h2>
         <p className={styles.muted}>
-          {current.species} {current.candidate_set?.replace(/_/g, " ")}
-          {" · "}{current.rung} · {current.membrane_class}
+          {originLabel}
+          {originLabel ? " · " : ""}{current.rung} · {current.membrane_class}
           {current.n_tm != null ? ` · ${current.n_tm} TM` : ""}
-          {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""} ·{" "}
-          <a href={`/${encodeURIComponent(current.gene_symbol)}`} target="_blank" rel="noreferrer">gene page</a>
+          {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""}
           {pos >= 0 ? (
-            showNav ? ` · ${pos + 1} of ${visibleLength} in this view (← → keys)` : ` · 1 of 1 in this view`
+            showNav ? ` · ${pos + 1} of ${visibleLength} in this view (← → keys)` : null
           ) : (
             <>
               {" "}

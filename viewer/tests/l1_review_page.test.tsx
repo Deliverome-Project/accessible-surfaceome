@@ -466,7 +466,7 @@ test("the strip reuses the gene pages' topology bands and flags the insert over 
   assert.match(html, /Intracellular/);
   assert.match(html, /tag insert/);
   assert.match(html, /between H55 and D56/);
-  assert.match(html, /2 alternatives not drawn here/);
+  assert.doesNotMatch(html, /alternatives not drawn here/);
   // Positioned on the boundary the cassette goes into, as a fraction of this member's
   // own length — 55 of 200.
   assert.match(html, /left:27\.5%/);
@@ -616,25 +616,42 @@ test("strip flags and tag-site cards are buttons that focus an arm", async () =>
   assert.match(clickableStrip, /click bar to suggest a site/);
 });
 
-test("multiple fold tabs name their sequential pick and residue so identical pLDDT/verdict tabs stay distinct", () => {
+test("structureTabLabel shows concise insertion position and site percentile without pLDDT/verdict clutter", () => {
   const twoPrimaries = [
-    site({ site_id: "l1-p0001-a3", is_primary: true, rank: 1, insert_after_residue: 1014 }),
-    site({ site_id: "l1-p0001-a4", is_primary: true, rank: 2, insert_after_residue: 52 }),
+    site({
+      site_id: "l1-p0001-a3",
+      is_primary: true,
+      rank: 1,
+      insert_after_residue: 1014,
+      rationale: { site_pct_of_published_sites: 0.94 },
+    }),
+    site({
+      site_id: "l1-p0001-a4",
+      is_primary: true,
+      rank: 2,
+      insert_after_residue: 52,
+      rationale: { site_pct_of_published_sites: 0.54 },
+    }),
   ];
+  const igkSite = site({ site_id: "l1-p0002-nsp-47", leader: "igk", insert_after_residue: 47 });
+  const ctermSite = site({ site_id: "l1-p0003-cterm-285", insert_after_residue: 285 });
+  const snorkelSite = site({ site_id: "l1-p0004-snorkel", insert_after_residue: 285, cassette: "snorkel_v1" });
   const foldA = { kind: "tagged" as const, site_id: "l1-p0001-a3", mean_plddt: 69.2, refold_verdict: "pass", note: null };
   const foldB = { kind: "tagged" as const, site_id: "l1-p0001-a4", mean_plddt: 69.1, refold_verdict: "pass", note: null };
+  const foldIgk = { kind: "tagged" as const, site_id: "l1-p0002-nsp-47", mean_plddt: 81.0, refold_verdict: "pass", note: null };
+  const foldCterm = { kind: "tagged" as const, site_id: "l1-p0003-cterm-285", mean_plddt: 80.0, refold_verdict: "pass", note: null };
+  const foldSnorkel = { kind: "tagged" as const, site_id: "l1-p0004-snorkel", mean_plddt: 78.0, refold_verdict: "pass", note: null };
   const foldNoArm = { kind: "tagged" as const, site_id: "l1-p0006-internal-94", mean_plddt: 72.0, refold_verdict: "fail", note: null };
   const foldFromNote = { kind: "tagged" as const, site_id: null, mean_plddt: 68.8, refold_verdict: "fail", note: "rung nterm; insert after 29; ALFA buried" };
   const native = { kind: "native" as const, site_id: null, mean_plddt: 84.4, refold_verdict: null, note: null };
-  // Single fold stays concise.
-  assert.equal(structureTabLabel(foldA, twoPrimaries, false), "Fold · pLDDT 69 · pass");
-  // Multi-fold disambiguates sequentially (pick 1 / pick 2) rather than raw a3 / a4.
-  assert.equal(structureTabLabel(foldA, twoPrimaries, true), "Fold (pick 1 · 1014) · pLDDT 69 · pass");
-  assert.equal(structureTabLabel(foldB, twoPrimaries, true), "Fold (pick 2 · 52) · pLDDT 69 · pass");
-  // A single-pick or alternative fold falls back to its insertion residue; an unlisted fold reads `insert after N` from note.
-  assert.equal(structureTabLabel(foldNoArm, [site({})], true), "Fold (after 94) · pLDDT 72 · fail");
-  assert.equal(structureTabLabel(foldFromNote, [], true), "Fold (after 29) · pLDDT 69 · fail");
-  assert.equal(structureTabLabel(native, twoPrimaries, true), "Native · pLDDT 84");
+  assert.equal(structureTabLabel(foldA, twoPrimaries, true), "After 1014 · 94th pct");
+  assert.equal(structureTabLabel(foldB, twoPrimaries, true), "After 52 · 54th pct");
+  assert.equal(structureTabLabel(foldIgk, [igkSite], false), "After 47 · Igκ");
+  assert.equal(structureTabLabel(foldCterm, [ctermSite], false, 285), "C-term");
+  assert.equal(structureTabLabel(foldSnorkel, [snorkelSite], false, 285), "Snorkel");
+  assert.equal(structureTabLabel(foldNoArm, [site({})], true), "After 94");
+  assert.equal(structureTabLabel(foldFromNote, [], true), "After 29");
+  assert.equal(structureTabLabel(native, twoPrimaries, true), "Native");
 });
 
 test("currentMemberModels keeps only current-pick folds and native, excluding earlier sweep refolds (GLP1R / ADAM15)", () => {
@@ -812,7 +829,7 @@ test("built refold-flagged constructs (CRHR2) show 'refold flag (kept)' and an e
     refold_verdict: "fail",
     note: "rung multipass; insert after 0; TM to native 0.934; SpyTag003 buried (RSA 0.17); ALFA RSA 0.614",
   };
-  assert.equal(structureTabLabel(crhr2Fold, [builtSite], false), "Fold · pLDDT 69 · refold flag (kept)");
+  assert.equal(structureTabLabel(crhr2Fold, [builtSite], false), "N-term");
   const banner = renderToStaticMarkup(React.createElement(RefoldFlagBanner, { model: crhr2Fold, site: builtSite }));
   assert.match(banner, /Automated refold screen flagged \(kept as built\)/);
   assert.match(banner, /SpyTag003 buried \(RSA 0\.17\)/);
@@ -1250,7 +1267,7 @@ test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/r
   // Clean plain-English presentation.
   assert.match(html, /assessment/);
   assert.match(html, /Tag sits in the flexible Pro-rich linker after P47\./);
-  assert.match(html, /Igκ leader replaces native signal peptide — SignalP 6 confirms/);
+  assert.doesNotMatch(html, /Igκ leader replaces native signal peptide/);
   assert.match(html, /Igκ replaces residues/);
   assert.match(html, /residues 1–42/);
   assert.match(html, /inside folded domain<\/dt><dd>no<\/dd>/);
@@ -1465,8 +1482,16 @@ test("StructurePane renders optional Homomer tab and refold metrics explainer In
 
   const taggedHtml = renderToStaticMarkup(React.createElement(StructurePane, baseProps));
   assert.match(taggedHtml, /Homomer \(4-mer\)/);
-  assert.match(taggedHtml, /folded-core lDDT 0\.969/);
+  assert.match(taggedHtml, /Tagged ColabFold refold/);
   assert.match(taggedHtml, /About refold metrics/);
+  // Numbered tabs use the colored <kbd> badge alone — no duplicate colored swatch dot right beside it.
+  assert.doesNotMatch(taggedHtml, /<\/kbd><span class="[^"]*swatch/);
+  // "your suggestion" stays hidden in the legend until the reviewer suggests a residue.
+  assert.doesNotMatch(taggedHtml, /your suggestion/);
+  const suggestedHtml = renderToStaticMarkup(
+    React.createElement(StructurePane, { ...baseProps, suggested: 340 }),
+  );
+  assert.match(suggestedHtml, /your suggestion \(after 340\)/);
 
   const homomerHtml = renderToStaticMarkup(
     React.createElement(StructurePane, { ...baseProps, model: undefined, homomerActive: true }),
@@ -1603,7 +1628,9 @@ test("DetailHeader hides Previous/Next arrows when only one member is in the fil
   assert.doesNotMatch(singleHtml, /Previous member/);
   assert.doesNotMatch(singleHtml, /Next member/);
   assert.doesNotMatch(singleHtml, /Copy link/);
-  assert.match(singleHtml, /1 of 1 in this view/);
+  assert.doesNotMatch(singleHtml, /1 of 1 in this view/);
+  assert.doesNotMatch(singleHtml, /library reference/);
+  assert.doesNotMatch(singleHtml, /1 construct/);
 
   const multiHtml = renderToStaticMarkup(
     React.createElement(DetailHeader, {
