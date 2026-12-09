@@ -16,7 +16,16 @@ import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
-import { COLORS, TEDMAN_2026_URL, formatFasta, formatModelNote, siteColor, structureTabLabel } from "./helpers";
+import {
+  COLORS,
+  TEDMAN_2026_URL,
+  detectTagCassetteSpan,
+  formatFasta,
+  formatModelNote,
+  highlightFastaLines,
+  siteColor,
+  structureTabLabel,
+} from "./helpers";
 import styles from "./L1Review.module.css";
 
 export const HOMOMER_TAB_ID = "__schweke_homomer__";
@@ -499,11 +508,59 @@ export function StructurePane({
           `${loadedSeq.length}aa`,
         ].join("|");
         const fasta = formatFasta(fastaHeader, loadedSeq);
+        const effCassette =
+          model?.kind === "tagged" ? (cassette ?? detectTagCassetteSpan(loadedSeq)) : null;
+        const effNonNative =
+          model?.kind === "tagged" && modelMap?.nonNative?.length
+            ? modelMap.nonNative.filter(([lo, hi]) => !effCassette || hi < effCassette[0] || lo > effCassette[1])
+            : [];
+        const seqLines = highlightFastaLines(loadedSeq, {
+          cassette: effCassette,
+          nonNative: effNonNative,
+        });
+        const nonNativeShortLabel = pickLeader?.toLowerCase().startsWith("igk")
+          ? "Igκ leader"
+          : "Added residues";
         return (
           <div className={styles.seqRow}>
             <details className={styles.seqDetails}>
               <summary>{kindLabel} ({loadedSeq.length} aa)</summary>
-              <pre className={styles.seqPre}>{fasta}</pre>
+              {effCassette || effNonNative.length ? (
+                <div className={styles.seqLegend}>
+                  {effCassette ? (
+                    <span>
+                      <i className={styles.seqSwatchCassette} /> Tag cassette (aa {effCassette[0]}–{effCassette[1]})
+                    </span>
+                  ) : null}
+                  {effNonNative.length ? (
+                    <span>
+                      <i className={styles.seqSwatchNonNative} /> {nonNativeShortLabel} (aa{" "}
+                      {effNonNative.map(([lo, hi]) => `${lo}–${hi}`).join(", ")})
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+              <pre className={styles.seqPre}>
+                {`>${fastaHeader}\n`}
+                {seqLines.map((segs, li) => (
+                  <span key={li}>
+                    {segs.map((seg, si) =>
+                      seg.kind === "cassette" ? (
+                        <span key={si} className={styles.seqCassette} title="Inserted SpyTag003 + ALFA tag cassette">
+                          {seg.text}
+                        </span>
+                      ) : seg.kind === "nonNative" ? (
+                        <span key={si} className={styles.seqNonNative} title={nonNativeShortLabel}>
+                          {seg.text}
+                        </span>
+                      ) : (
+                        seg.text
+                      ),
+                    )}
+                    {li < seqLines.length - 1 ? "\n" : ""}
+                  </span>
+                ))}
+              </pre>
               <p className={styles.seqCatalogNote}>
                 Codon-diversified synthesis DNA inserts and barcodes are in{" "}
                 <a
