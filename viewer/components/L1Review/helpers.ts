@@ -365,11 +365,17 @@ export function formatSiteReason(reason: string | null | undefined): string | nu
     return "SignalP 6 confirms the tagged construct preserves signal-peptide cleavage.";
   }
   out = out
+    .replace(/^No refold verdict yet\.?\s*/i, "")
     .replace(/^round-\d+\s+SignalP\s*\([^)]*\)\s*:\s*/i, "SignalP 6: ")
+    .replace(/^Dossier review:\s*/i, "")
+    .replace(/\bsnorkel:\s*S8E1-calibrated union snorkel\s*\([^)]*\)/i, "C-terminal snorkel backup (short or constrained extracellular loops)")
+    .replace(/\bchosen by unsoftened cleavage,\s*then junction disorder percentile\s*\((\d+)\)/i, "chosen for clean signal-peptide cleavage and local disorder ($1th percentile)")
+    .replace(/\bchosen by unsoftened cleavage\b/i, "chosen for clean signal-peptide cleavage")
     .replace(/\bre-prediction-gated site before the predicted fold\b/i, "SignalP-verified site upstream of the folded domain")
     .replace(/\bfunctional_site\+annotation\+soft:literature_homomer\b/gi, "functional-site and homomer-interface annotation")
     .replace(/\bnative_site\b/g, "native SP site")
     .replace(/\bigk_swap\b/g, "Igκ leader swap")
+    .replace(/\bigk_tag\b/g, "Igκ leader + tag")
     .trim();
   return out || null;
 }
@@ -496,9 +502,10 @@ export function structureTabLabel(
   const noteRes = m.note ? /insert after (\d+)/i.exec(m.note)?.[1] : null;
   const res = site?.insert_after_residue ?? (noteRes != null ? Number(noteRes) : null);
   const isSnorkel = !!site?.cassette?.toLowerCase().includes("snorkel");
+  const isIgk = !!site?.leader?.toLowerCase().startsWith("igk");
   let pos: string;
   if (isSnorkel) pos = "Snorkel";
-  else if (res === 0) pos = "N-term";
+  else if (res === 0 || (res === 1 && isIgk)) pos = "N-term";
   else if (orderedLength != null && res != null && res >= orderedLength) pos = "C-term";
   else if (res != null) pos = `After ${res}`;
   else pos = "Tagged";
@@ -509,7 +516,7 @@ export function structureTabLabel(
       ? site.rationale.site_pct_of_published_sites
       : null;
   if (sitePct != null) return `${pos} · ${ordinalPct(sitePct, true)}`;
-  if (site?.leader?.toLowerCase().startsWith("igk")) return `${pos} · Igκ`;
+  if (isIgk) return `${pos} · Igκ`;
   return pos;
 }
 

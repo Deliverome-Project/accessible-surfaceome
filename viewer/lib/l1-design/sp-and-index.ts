@@ -213,7 +213,10 @@ export function memberSp(member: Pick<L1Member, "rung" | "sites" | "sp_status" |
     member.sp_status ?? indexSpStatus({ rung: member.rung, pick_leader: pick ? pick.leader ?? null : undefined }) ??
     (topology ? (topoSp ? "native" : "none") : null);
   const evidence = member.sp_evidence ? ` (${member.sp_evidence})` : "";
-  const explicitWhy = pick?.reason?.trim() || member.sp_evidence?.trim() || null;
+  const isNtermRung = member.rung.startsWith("N ");
+  // Only pull pick.reason into the N-terminus summary when the primary pick is actually
+  // an N-terminal construct; internal-loop and C-terminal rationales belong on the SiteCard.
+  const explicitWhy = (isNtermRung ? pick?.reason?.trim() : null) || member.sp_evidence?.trim() || null;
   const source = member.sp_status ? `design export${evidence}` : pick && (leader || member.rung.startsWith("N after SP")) ? "the primary pick" : topology ? "DeepTMHMM v1 topology" : "not known";
   if (status === "igk_swap") {
     const removed = ins != null && ins > 0 ? ins : spEnd;
@@ -252,7 +255,7 @@ export function memberSp(member: Pick<L1Member, "rung" | "sites" | "sp_status" |
     return {
       status,
       text: "no signal peptide and no leader",
-      why: explicitWhy ?? "No native SP and no Igκ leader needed (tagged internally/C-terminally or cytoplasmic N-terminus).",
+      why: null,
       band: null,
       source,
     };
