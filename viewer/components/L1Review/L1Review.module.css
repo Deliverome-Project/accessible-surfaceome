@@ -648,14 +648,6 @@ span.insertSuggested { pointer-events: none; }
 }
 .bioTagWarn { background: #fffbeb; color: #92400e; border: 1px solid #f59e0b; }
 .bioTagNeutral { background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
-.copyLinkBtn {
-  font: inherit; font-size: 0.75rem; font-weight: var(--fw-regular, 400);
-  margin-left: 0.5rem; padding: 0.12rem 0.5rem; vertical-align: 0.15rem;
-  border-radius: var(--radius-pill); border: 1px solid var(--line);
-  background: var(--bg-soft); color: var(--muted); cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-.copyLinkBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
 .seqRow {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;
   margin-top: 0.35rem; font-size: 0.78rem;

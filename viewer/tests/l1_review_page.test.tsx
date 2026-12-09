@@ -1602,6 +1602,7 @@ test("DetailHeader hides Previous/Next arrows when only one member is in the fil
   );
   assert.doesNotMatch(singleHtml, /Previous member/);
   assert.doesNotMatch(singleHtml, /Next member/);
+  assert.doesNotMatch(singleHtml, /Copy link/);
   assert.match(singleHtml, /1 of 1 in this view/);
 
   const multiHtml = renderToStaticMarkup(
