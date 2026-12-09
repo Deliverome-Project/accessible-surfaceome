@@ -120,10 +120,12 @@ export async function handleL1DesignIndex(env) {
         `SELECT member_id, status, COUNT(*) AS n FROM l1_tag_site_design_public
           WHERE load_version = ? AND is_primary = 1 GROUP BY member_id, status`
       ).bind(lv).all().then((r) => r?.results ?? []),
-      // The leader, snorkel presence, and primary site signature of the member's current pick(s),
-      // so the review page can filter by SP type / snorkel and detect stale reviews without one call per gene.
+      // The leader, snorkel presence, assessment verdict/confidence, and primary site signature
+      // of the member's current pick(s), so the review page can filter without one call per gene.
       env.DB.prepare(
-        `SELECT member_id, leader, decision, cassette, site_id, insert_after_residue
+        `SELECT member_id, leader, decision, cassette, site_id, insert_after_residue,
+                json_extract(rationale_json, '$.agent_dossier_review.verdict') AS assessment_verdict,
+                json_extract(rationale_json, '$.agent_dossier_review.confidence') AS assessment_confidence
            FROM l1_tag_site_design_public
           WHERE load_version = ? AND is_primary = 1`
       ).bind(lv).all().then((r) => r?.results ?? []),
@@ -136,6 +138,9 @@ export async function handleL1DesignIndex(env) {
   const leaderBy = new Map();
   const snorkelBy = new Map();
   const sigPartsBy = new Map();
+  const assessBy = new Map();
+  const ASSESS_RANK = { concern: 3, updated: 2, verified: 1 };
+  const CONF_RANK = { high: 2, medium: 1 };
   for (const r of leaders) {
     if (r.leader) leaderBy.set(r.member_id, r.leader);
     const isSnorkel =
@@ -147,6 +152,20 @@ export async function handleL1DesignIndex(env) {
     const ins = r.insert_after_residue == null ? "" : String(r.insert_after_residue);
     sigs.push(`${r.site_id ?? ""}:${ins}:${r.leader ?? ""}:${r.cassette ?? ""}`);
     sigPartsBy.set(r.member_id, sigs);
+    const rawV = (r.assessment_verdict ?? "").trim().toLowerCase();
+    const normV = rawV === "makes_sense" ? "verified" : rawV === "concern" || rawV === "updated" ? rawV : null;
+    if (normV) {
+      const rawC = (r.assessment_confidence ?? "").trim().toLowerCase();
+      const normC = rawC === "high" || rawC === "medium" ? rawC : null;
+      const prev = assessBy.get(r.member_id);
+      if (
+        !prev ||
+        ASSESS_RANK[normV] > ASSESS_RANK[prev.verdict] ||
+        (ASSESS_RANK[normV] === ASSESS_RANK[prev.verdict] && (CONF_RANK[normC] ?? 0) > (CONF_RANK[prev.confidence] ?? 0))
+      ) {
+        assessBy.set(r.member_id, { verdict: normV, confidence: normC });
+      }
+    }
   }
   const statusBy = new Map();
   for (const p of picks) {
@@ -175,6 +194,8 @@ export async function handleL1DesignIndex(env) {
         sp_status: annotations.get(m.member_id)?.sp_status ?? null,
         sp_concern: annotations.get(m.member_id)?.sp_concern ?? null,
         matches_uniprot_canonical: l1Bool(annotations.get(m.member_id)?.matches_uniprot_canonical),
+        assessment: assessBy.get(m.member_id)?.verdict ?? null,
+        assessment_confidence: assessBy.get(m.member_id)?.confidence ?? null,
       })),
     },
   );

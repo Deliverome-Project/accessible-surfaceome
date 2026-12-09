@@ -95,6 +95,8 @@ export function filterIndex(
     diff?: string;
     /** "yes" = uses a snorkel tag, "no" = does not */
     snorkel?: string;
+    /** "concern" | "concern_high" | "updated" | "verified" */
+    assessment?: string;
     /** "mine" | "notmine" | "stale", against `reviewedByMe` / `staleDesignIds` (design ids) */
     reviewed?: string;
     reviewedByMe?: ReadonlySet<string>;
@@ -118,6 +120,11 @@ export function filterIndex(
     .filter((m) => !f.spConcern || m.sp_concern === f.spConcern)
     .filter((m) => !f.diff || (f.diff === "yes" ? uniprotDiffers(m) === true : uniprotDiffers(m) === false))
     .filter((m) => !f.snorkel || (f.snorkel === "yes" ? memberHasSnorkel(m) === true : memberHasSnorkel(m) === false))
+    .filter((m) => {
+      if (!f.assessment) return true;
+      if (f.assessment === "concern_high") return m.assessment === "concern" && m.assessment_confidence === "high";
+      return m.assessment === f.assessment;
+    })
     .filter((m) => {
       if (!f.reviewed) return true;
       const id = m.design_id ?? m.member_id;

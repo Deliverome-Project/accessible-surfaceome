@@ -214,6 +214,10 @@ export interface L1IndexMember {
   has_snorkel?: boolean | number | null;
   /** Canonical sorted signature of primary tag sites (site_id:insert_after:leader:cassette joined by '|'). */
   primary_site_signature?: string | null;
+  /** Highest-priority agent assessment across primary picks ("concern" > "updated" > "verified"). */
+  assessment?: "concern" | "updated" | "verified" | null;
+  /** Review confidence on the member's highest-priority assessment ("high" | "medium"). */
+  assessment_confidence?: "high" | "medium" | null;
 }
 
 export interface L1Index {

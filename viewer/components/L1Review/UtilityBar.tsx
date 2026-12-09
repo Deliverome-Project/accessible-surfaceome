@@ -26,6 +26,7 @@ interface FacetBase {
   spConcern: string;
   diff: string;
   snorkel: string;
+  assessment?: string;
   reviewed: string;
   reviewedByMe: Set<string>;
   staleDesignIds: Set<string>;
@@ -77,6 +78,14 @@ export function UtilityBar({
   const snorkelKnown = members.some((m) => memberHasSnorkel(m) !== null);
   const snorkelCount = (k: string) =>
     k === "" ? forSnorkel.length : forSnorkel.filter((m) => memberHasSnorkel(m) === (k === "yes")).length;
+  const forAssess = without("assessment");
+  const assessKnown = members.some((m) => m.assessment != null);
+  const assessCount = (k: string) =>
+    k === ""
+      ? forAssess.length
+      : k === "concern_high"
+        ? forAssess.filter((m) => m.assessment === "concern" && m.assessment_confidence === "high").length
+        : forAssess.filter((m) => m.assessment === k).length;
   const forRev = without("reviewed");
   const revCount = (k: string) =>
     k === ""
@@ -95,6 +104,12 @@ export function UtilityBar({
         `SP check: ${SP_CONCERN_LABEL[filters.spConcern as keyof typeof SP_CONCERN_LABEL] ?? filters.spConcern}`,
       filters.diff && (filters.diff === "yes" ? "differs from UniProt" : "same as UniProt"),
       filters.snorkel && (filters.snorkel === "yes" ? "snorkel tag" : "no snorkel"),
+      filters.assessment &&
+        (filters.assessment === "concern_high"
+          ? "concern (high conf.)"
+          : filters.assessment === "concern"
+            ? "concern noted"
+            : filters.assessment),
       filters.rev &&
         (filters.rev === "mine"
           ? "reviewed by me"
@@ -265,6 +280,32 @@ export function UtilityBar({
                   onClick={() => update({ snorkel: k })}
                 >
                   {label} <span className={styles.n}>{snorkelCount(k)}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {assessKnown ? (
+            <div>
+              <span
+                className={styles.facetLabel}
+                title="Web-verified agent assessment of the primary pick(s): filter to concern noted to inspect the hardest cases first"
+              >
+                Assessment
+              </span>
+              {[
+                ["", "all"],
+                ["concern", "concern noted"],
+                ["concern_high", "concern (high conf.)"],
+                ["updated", "updated"],
+                ["verified", "verified"],
+              ].map(([k, label]) => (
+                <button
+                  key={k || "all"}
+                  type="button"
+                  className={(filters.assessment ?? "") === k ? styles.chipOn : styles.chip}
+                  onClick={() => update({ assessment: k })}
+                >
+                  {label} <span className={styles.n}>{assessCount(k)}</span>
                 </button>
               ))}
             </div>
