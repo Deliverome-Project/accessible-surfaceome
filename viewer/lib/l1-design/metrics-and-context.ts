@@ -24,63 +24,67 @@ export function parseRefoldMetrics(
   if (!joined) return [];
   const out: L1RefoldMetric[] = [];
   const seen = new Set<string>();
-  const add = (m: L1RefoldMetric) => {
-    if (!seen.has(m.label)) {
-      seen.add(m.label);
+  const add = (key: string, m: L1RefoldMetric) => {
+    if (!seen.has(key)) {
+      seen.add(key);
       out.push(m);
     }
   };
 
-  const tm = /TM to native\s+([0-9.]+)/i.exec(joined);
-  if (tm) {
-    const v = Number(tm[1]);
-    add({
-      label: "TM to native",
-      value: tm[1],
-      tone: v >= 0.8 ? "pass" : "warn",
-      help: "TM-score comparing the tagged refold to the native structure (≥0.80 = fold preserved).",
+  const coreLddt = /(?:folded-core lDDT|native-region lDDT)\s+([0-9.]+)/i.exec(joined);
+  if (coreLddt) {
+    const v = Number(coreLddt[1]);
+    const ok = v >= 0.85;
+    add("core", {
+      label: ok ? "Core fold intact" : "Core fold shifted",
+      value: `(${v.toFixed(2)})`,
+      tone: ok ? "pass" : "warn",
+      help: "Folded-core lDDT across confident native residues (pLDDT ≥ 70), excluding disordered tails. ≥ 0.85 passes.",
     });
+  } else {
+    const tm = /(?:folded-core TM|TM to native)\s+([0-9.]+)/i.exec(joined);
+    if (tm) {
+      const v = Number(tm[1]);
+      const ok = v >= 0.8;
+      add("core", {
+        label: ok ? "Core fold intact" : "Core fold shifted",
+        value: `(TM ${v.toFixed(2)})`,
+        tone: ok ? "pass" : "warn",
+        help: "TM-score comparing the tagged refold to the native structure (≥ 0.80 = fold preserved).",
+      });
+    }
   }
   const siteLddt = /(?:site lDDT|lDDT within 15 of the site)\s+([0-9.]+)/i.exec(joined);
   if (siteLddt) {
     const v = Number(siteLddt[1]);
-    add({
-      label: "Site lDDT",
-      value: siteLddt[1],
-      tone: v >= 0.7 ? "pass" : "warn",
-      help: "Local structural preservation within 15 residues of the tag insertion (≥0.70 target).",
-    });
-  }
-  const natLddt = /native-region lDDT\s+([0-9.]+)/i.exec(joined);
-  if (natLddt) {
-    const v = Number(natLddt[1]);
-    add({
-      label: "Native lDDT",
-      value: natLddt[1],
-      tone: v >= 0.85 ? "pass" : "warn",
-      help: "Overall structural preservation across native residues (≥0.85 target).",
+    const ok = v >= 0.7;
+    add("site", {
+      label: ok ? "Local site intact" : "Local site shifted",
+      value: `(${v.toFixed(2)})`,
+      tone: ok ? "pass" : "warn",
+      help: "Site lDDT within ±15 residues of the tag insertion. ≥ 0.70 passes.",
     });
   }
   const spy = /SpyTag003\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
   if (spy) {
     const v = Number(spy[1]);
-    const buried = /SpyTag003\s+buried/i.test(joined) || v < 0.35;
-    add({
-      label: "SpyTag003 RSA",
-      value: spy[1],
+    const buried = /SpyTag003\s+buried/i.test(joined) || v < 0.25;
+    add("spy", {
+      label: buried ? "SpyTag buried" : "SpyTag exposed",
+      value: `(${Math.round(v * 100)}%)`,
       tone: buried ? "warn" : "pass",
-      help: "Relative solvent accessibility of SpyTag003 in the tagged refold (higher = more surface-exposed).",
+      help: "SpyTag003 relative solvent accessibility in the tagged refold. ≥ 25% passes; < 25% flags as buried.",
     });
   }
   const alfa = /ALFA\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
   if (alfa) {
     const v = Number(alfa[1]);
-    const buried = /ALFA\s+buried/i.test(joined) || v < 0.35;
-    add({
-      label: "ALFA RSA",
-      value: alfa[1],
+    const buried = /ALFA\s+buried/i.test(joined) || v < 0.25;
+    add("alfa", {
+      label: buried ? "ALFA buried" : "ALFA exposed",
+      value: `(${Math.round(v * 100)}%)`,
       tone: buried ? "warn" : "pass",
-      help: "Relative solvent accessibility of the ALFA control tag in the tagged refold (higher = more exposed).",
+      help: "ALFA tag relative solvent accessibility in the tagged refold. ≥ 25% passes; < 25% flags as buried.",
     });
   }
   return out;

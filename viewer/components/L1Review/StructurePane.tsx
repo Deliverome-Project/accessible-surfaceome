@@ -421,16 +421,11 @@ export function StructurePane({
           {model?.kind === "tagged" ? (
             <>
               {" "}
-              <InfoTip align="end" label="About refold metrics">
-                <strong>folded-core lDDT</strong> (≥ 0.85 passes): local fold match to the native model across confident
-                residues (pLDDT ≥ 70), excluding disordered tails.{" "}
-                <strong>folded-core TM</strong>: global rigid-body superposition over that confident core (0–1; &gt; 0.9 =
-                near-identical fold).{" "}
-                <strong>site lDDT</strong> (≥ 0.70 passes): local fold preservation within ±15 Å of the insertion site.{" "}
-                <strong>SpyTag003 / ALFA RSA</strong>: tag solvent exposure (0 = buried, 1 = fully exposed; &lt; 0.25
-                flagged).{" "}
-                <strong>pLDDT</strong> (on the tab): whole-protein AF2 confidence (0–100); long disordered tails pull
-                whole-protein pLDDT down even when the folded core is well-modeled.
+              <InfoTip wide align="end" label="About refold metrics">
+                <strong>Folded core</strong> (lDDT ≥ 0.85 passes; TM &gt; 0.9 near-identical): native fold match over
+                confident residues (pLDDT ≥ 70), excluding disordered tails.{" "}
+                <strong>Local site</strong> (site lDDT ≥ 0.70 passes): fold match within ±15 residues of insertion.{" "}
+                <strong>Tag exposure</strong> (RSA ≥ 0.25 passes): solvent accessibility of SpyTag003 and ALFA.
               </InfoTip>
             </>
           ) : null}
