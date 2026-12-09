@@ -15,9 +15,13 @@ import {
 } from "../../lib/structure-orientation";
 import {
   L1_MEMBRANE_HALF_THICKNESS,
+  alignChainToReference,
+  extractChainSequence,
+  extractPdbChains,
   l1ModelStateRuns,
   l1ModelToMember,
   topologyStatesPresent,
+  type HomomerSequenceAlignment,
   type L1ModelMap,
 } from "../../lib/l1-design";
 import styles from "./L1Review.module.css";
@@ -68,6 +72,35 @@ interface Props {
   overlayPdbUrl?: string | null;
   /** Matched [overlayModelResi, mainModelResi] Cα pairs used to align the native overlay. */
   overlayPairs?: [number, number][] | null;
+  /** Optional Schweke AF2 homo-oligomer rendering mode: colors Chain A by topology,
+   *  shades partner subunits distinctly, and maps canonical-numbered `marks` onto Chain A. */
+  multimer?: {
+    stoichiometry: number;
+    ecdOnly: boolean;
+    canonicalSequence: string | null;
+    marksAligned: boolean;
+  } | null;
+}
+
+const PARTNER_CHAIN_COLORS = ["#93C5FD", "#C4B5FD", "#6EE7B7", "#FCD34D", "#F9A8D4", "#A5F3FC", "#FCA5A5"];
+
+function alignedStateRuns(
+  topology: string,
+  pdbToRef: Map<number, number>,
+): { state: string; lo: number; hi: number }[] {
+  const entries = [...pdbToRef.entries()].sort((a, b) => a[0] - b[0]);
+  const runs: { state: string; lo: number; hi: number }[] = [];
+  for (const [pdbResi, refResi] of entries) {
+    if (refResi < 1 || refResi > topology.length) continue;
+    const state = topology[refResi - 1];
+    const last = runs[runs.length - 1];
+    if (last && last.state === state && pdbResi === last.hi + 1) {
+      last.hi = pdbResi;
+    } else {
+      runs.push({ state, lo: pdbResi, hi: pdbResi });
+    }
+  }
+  return runs;
 }
 
 type Viewer = {
@@ -83,7 +116,7 @@ type Viewer = {
   setHoverable?: (
     sel: object,
     on: boolean,
-    hoverCb: (atom: { resi: number; resn?: string }) => void,
+    hoverCb: (atom: { resi: number; resn?: string; chain?: string }) => void,
     unhoverCb: () => void,
   ) => void;
   zoomTo: (sel?: object) => void;
@@ -149,11 +182,12 @@ function orient(text: string, topology: string | null | undefined, map: L1ModelM
  * Deliberately separate from the gene page's StructureViewer: this one draws one model,
  * the member's membrane and side shading, a few marked residues and a click-to-pick.
  */
-export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMemberResi, topology, map, modelLength, compact, nonNativeLabel, focusResi, onReset, resetSeq = 0, overlayPdbUrl, overlayPairs }: Props) {
+export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMemberResi, topology, map, modelLength, compact, nonNativeLabel, focusResi, onReset, resetSeq = 0, overlayPdbUrl, overlayPairs, multimer }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const orientedPdbRef = useRef<string | null>(null);
   const terminiRef = useRef<{ n: number; c: number; chain: string } | null>(null);
+  const homomerRef = useRef<(HomomerSequenceAlignment & { primaryChain: string; chains: string[] }) | null>(null);
   const overlayModelRef = useRef<unknown>(null);
   const initialViewRef = useRef<number[] | null>(null);
   const pickRef = useRef(onPick);
@@ -161,21 +195,28 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [loaded, setLoaded] = useState(0);
   const [membrane, setMembrane] = useState<MembraneSlab | null>(null);
+  const [homomerMeta, setHomomerMeta] = useState<{ chains: string[]; refRange: [number, number] | null } | null>(null);
   const [overlayInfo, setOverlayInfo] = useState<{ rmsd: number; nAligned: number } | null>(null);
-  const [hoverAtom, setHoverAtom] = useState<{ resi: number; resn?: string } | null>(null);
-  const shaded = !!(topology && map);
-  // Orientation depends on the topology and map, so a change in either reloads the model.
-  const orientKey = shaded ? JSON.stringify([topology, map?.segments]) : "";
+  const [hoverAtom, setHoverAtom] = useState<{ resi: number; resn?: string; chain?: string } | null>(null);
+  const shaded = !!(topology && (map || multimer));
+  // Orientation depends on the topology and map (or multimer sequence), so a change reloads the model.
+  const orientKey = multimer
+    ? JSON.stringify(["multimer", multimer.ecdOnly, topology ?? "", multimer.canonicalSequence?.length ?? 0])
+    : shaded
+      ? JSON.stringify([topology, map?.segments])
+      : "";
 
   // (1) Load + orient the model once per URL/topology. Restyling never refetches.
   useEffect(() => {
     let live = true;
     setState("loading");
     setMembrane(null);
+    setHomomerMeta(null);
     setOverlayInfo(null);
     setHoverAtom(null);
     orientedPdbRef.current = null;
     terminiRef.current = null;
+    homomerRef.current = null;
     overlayModelRef.current = null;
     initialViewRef.current = null;
     (async () => {
@@ -187,9 +228,30 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const raw = await res.text();
         if (!live || !ref.current) return;
-        const { pdbText, membrane: slab } = orient(raw, topology, map);
+        let pdbText = raw;
+        let slab: MembraneSlab | null = null;
+        if (multimer) {
+          const chains = extractPdbChains(raw);
+          const primary = extractChainSequence(raw, chains[0]);
+          const align = alignChainToReference(primary, multimer.canonicalSequence);
+          homomerRef.current = { ...align, primaryChain: primary.chainId, chains };
+          setHomomerMeta({ chains, refRange: align.refRange });
+          if (!multimer.ecdOnly && topology && topology.includes("M") && align.pdbToRef.size > 0) {
+            const resiToTopo = (r: number) => align.pdbToRef.get(r) ?? null;
+            const first = orientPdbForTopology(raw, topology, { resiToTopo });
+            const oriented = first.membrane
+              ? first
+              : orientPdbForTopology(raw, topology, { resiToTopo, minSideResidues: 1 });
+            pdbText = oriented.pdbText;
+            slab = oriented.membrane;
+          }
+        } else {
+          const oriented = orient(raw, topology, map);
+          pdbText = oriented.pdbText;
+          slab = oriented.membrane;
+          terminiRef.current = pdbTerminiResidues(pdbText);
+        }
         orientedPdbRef.current = pdbText;
-        terminiRef.current = pdbTerminiResidues(pdbText);
         ref.current.innerHTML = "";
         const v = $3Dmol.createViewer(ref.current, { backgroundColor: "white", antialias: true });
         v.addModel(pdbText, "pdb");
@@ -207,6 +269,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
       viewerRef.current = null;
       orientedPdbRef.current = null;
       terminiRef.current = null;
+      homomerRef.current = null;
       overlayModelRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,73 +323,120 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
     const v = viewerRef.current;
     if (!v || state !== "ready" || focusResi == null) return;
     try {
-      v.center({ resi: focusResi, atom: "CA" }, 400);
+      if (multimer && homomerRef.current) {
+        const mapped = homomerRef.current.refToPdb.get(focusResi);
+        if (mapped != null) v.center({ chain: homomerRef.current.primaryChain, resi: mapped, atom: "CA" }, 400);
+      } else {
+        v.center({ resi: focusResi, atom: "CA" }, 400);
+      }
     } catch {
       /* residue not in this model: leave the view as it is */
     }
-  }, [focusResi, state, loaded]);
+  }, [focusResi, state, loaded, multimer]);
 
   // (2) Style: side shading (or plain span), cassette, marked residues. Zoom only on first
   // load, then add the membrane so the wider slab never pulls the camera out.
-  const styleKey = JSON.stringify([span, cassette, marks, map?.nonNative]);
+  const styleKey = JSON.stringify([span, cassette, marks, map?.nonNative, multimer?.marksAligned]);
   const zoomedFor = useRef(-1);
   useEffect(() => {
     const v = viewerRef.current;
     if (!v || state !== "ready") return;
     v.removeAllLabels();
-    if (shaded && topology && map) {
-      v.setStyle({ model: 0 }, { cartoon: { color: OUTSIDE_COLOR, opacity: 1 } });
-      for (const r of l1ModelStateRuns(topology, map)) {
-        const color = L1_SIDE_COLORS[r.state];
-        if (color) v.setStyle({ model: 0, resi: `${r.lo}-${r.hi}` }, { cartoon: { color } });
+    const hm = multimer ? homomerRef.current : null;
+    if (multimer && hm) {
+      // Chain A gets crisp topology shading (or slate gray); partner subunits get distinct muted tints.
+      v.setStyle({ model: 0, chain: hm.primaryChain }, { cartoon: { color: "#9AA5B1", opacity: 1 } });
+      if (topology && hm.pdbToRef.size > 0) {
+        for (const r of alignedStateRuns(topology, hm.pdbToRef)) {
+          const color = L1_SIDE_COLORS[r.state];
+          if (color) {
+            v.setStyle({ model: 0, chain: hm.primaryChain, resi: `${r.lo}-${r.hi}` }, { cartoon: { color, opacity: 1 } });
+          }
+        }
       }
-      for (const [lo, hi] of map.nonNative) {
-        v.setStyle({ model: 0, resi: `${lo}-${hi}` }, { cartoon: { color: L1_NONNATIVE_COLOR, thickness: 0.8 } });
+      hm.chains.forEach((ch, idx) => {
+        if (ch === hm.primaryChain) return;
+        const partnerColor = PARTNER_CHAIN_COLORS[(idx - 1) % PARTNER_CHAIN_COLORS.length];
+        v.setStyle({ model: 0, chain: ch }, { cartoon: { color: partnerColor, opacity: 0.78 } });
+      });
+      if (multimer.marksAligned && hm.refToPdb.size > 0) {
+        for (const m of marks) {
+          const pdbResi = hm.refToPdb.get(m.resi);
+          if (pdbResi == null) continue;
+          if (m.stick) {
+            v.addStyle({ model: 0, chain: hm.primaryChain, resi: pdbResi }, { stick: { color: m.color, radius: 0.35 } });
+          }
+          v.addStyle(
+            { model: 0, chain: hm.primaryChain, resi: pdbResi, atom: "CA" },
+            { sphere: { color: m.color, radius: m.radius } },
+          );
+          if (m.label) {
+            v.addLabel(m.label, {
+              position: { model: 0, chain: hm.primaryChain, resi: pdbResi, atom: "CA" },
+              fontSize: 11,
+              fontColor: "#1F2933",
+              backgroundColor: "#FFFFFF",
+              backgroundOpacity: 0.82,
+              inFront: true,
+            } as object);
+          }
+        }
       }
     } else {
-      v.setStyle({ model: 0 }, { cartoon: { color: "#D6D9DE", opacity: 1 } });
-      if (span) v.setStyle({ model: 0, resi: `${span[0]}-${span[1]}` }, { cartoon: { color: "#9AA5B1" } });
-    }
-    if (cassette) {
-      // WebGL caps GL_LINE width at 1px on macOS, so use a thicker cartoon + thin backbone
-      // sticks to give the inserted tag cassette real 3D visual weight.
-      v.setStyle(
-        { model: 0, resi: `${cassette[0]}-${cassette[1]}` },
-        { cartoon: { color: L1_CASSETTE_COLOR, thickness: 1.0 }, stick: { color: L1_CASSETTE_COLOR, radius: 0.14 } },
-      );
-    }
-    const labeledResis = new Set<number>();
-    for (const m of marks) {
-      if (m.stick) v.addStyle({ model: 0, resi: m.resi }, { stick: { color: m.color, radius: 0.35 } });
-      v.addStyle({ model: 0, resi: m.resi, atom: "CA" }, { sphere: { color: m.color, radius: m.radius } });
-      if (m.label) {
-        labeledResis.add(m.resi);
-        v.addLabel(m.label, {
-          position: { model: 0, resi: m.resi, atom: "CA" }, fontSize: 11, fontColor: "#1F2933",
-          backgroundColor: "#FFFFFF", backgroundOpacity: 0.75, inFront: true,
-        } as object);
+      if (shaded && topology && map) {
+        v.setStyle({ model: 0 }, { cartoon: { color: OUTSIDE_COLOR, opacity: 1 } });
+        for (const r of l1ModelStateRuns(topology, map)) {
+          const color = L1_SIDE_COLORS[r.state];
+          if (color) v.setStyle({ model: 0, resi: `${r.lo}-${r.hi}` }, { cartoon: { color } });
+        }
+        for (const [lo, hi] of map.nonNative) {
+          v.setStyle({ model: 0, resi: `${lo}-${hi}` }, { cartoon: { color: L1_NONNATIVE_COLOR, thickness: 0.8 } });
+        }
+      } else {
+        v.setStyle({ model: 0 }, { cartoon: { color: "#D6D9DE", opacity: 1 } });
+        if (span) v.setStyle({ model: 0, resi: `${span[0]}-${span[1]}` }, { cartoon: { color: "#9AA5B1" } });
       }
-    }
-    const termini = terminiRef.current;
-    if (termini) {
-      const addTerminusLabel = (text: "N" | "C", resi: number, dx: number, dy: number) => {
-        const position = termini.chain
-          ? { model: 0, chain: termini.chain, resi, atom: "CA" }
-          : { model: 0, resi, atom: "CA" };
-        v.addLabel(text, {
-          position,
-          fontSize: 11,
-          fontColor: "#FFFFFF",
-          backgroundColor: "#334155",
-          backgroundOpacity: 0.85,
-          borderThickness: 0,
-          inFront: true,
-          ...(labeledResis.has(resi) ? { screenOffset: { x: dx, y: dy } } : {}),
-        } as object);
-      };
-      addTerminusLabel("N", termini.n, -14, -16);
-      if (termini.c !== termini.n) {
-        addTerminusLabel("C", termini.c, 14, -16);
+      if (cassette) {
+        // WebGL caps GL_LINE width at 1px on macOS, so use a thicker cartoon + thin backbone
+        // sticks to give the inserted tag cassette real 3D visual weight.
+        v.setStyle(
+          { model: 0, resi: `${cassette[0]}-${cassette[1]}` },
+          { cartoon: { color: L1_CASSETTE_COLOR, thickness: 1.0 }, stick: { color: L1_CASSETTE_COLOR, radius: 0.14 } },
+        );
+      }
+      const labeledResis = new Set<number>();
+      for (const m of marks) {
+        if (m.stick) v.addStyle({ model: 0, resi: m.resi }, { stick: { color: m.color, radius: 0.35 } });
+        v.addStyle({ model: 0, resi: m.resi, atom: "CA" }, { sphere: { color: m.color, radius: m.radius } });
+        if (m.label) {
+          labeledResis.add(m.resi);
+          v.addLabel(m.label, {
+            position: { model: 0, resi: m.resi, atom: "CA" }, fontSize: 11, fontColor: "#1F2933",
+            backgroundColor: "#FFFFFF", backgroundOpacity: 0.75, inFront: true,
+          } as object);
+        }
+      }
+      const termini = terminiRef.current;
+      if (termini) {
+        const addTerminusLabel = (text: "N" | "C", resi: number, dx: number, dy: number) => {
+          const position = termini.chain
+            ? { model: 0, chain: termini.chain, resi, atom: "CA" }
+            : { model: 0, resi, atom: "CA" };
+          v.addLabel(text, {
+            position,
+            fontSize: 11,
+            fontColor: "#FFFFFF",
+            backgroundColor: "#334155",
+            backgroundOpacity: 0.85,
+            borderThickness: 0,
+            inFront: true,
+            ...(labeledResis.has(resi) ? { screenOffset: { x: dx, y: dy } } : {}),
+          } as object);
+        };
+        addTerminusLabel("N", termini.n, -14, -16);
+        if (termini.c !== termini.n) {
+          addTerminusLabel("C", termini.c, 14, -16);
+        }
       }
     }
     // Clickability and hover bind to the styled atoms, so both are re-applied after every restyle.
@@ -334,7 +444,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
     v.setHoverable?.(
       { model: 0 },
       true,
-      (atom) => setHoverAtom({ resi: atom.resi, resn: atom.resn }),
+      (atom) => setHoverAtom({ resi: atom.resi, resn: atom.resn, chain: atom.chain }),
       () => setHoverAtom(null),
     );
     const firstZoom = zoomedFor.current !== loaded;
@@ -388,6 +498,23 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   const side = map?.cassetteSide ? SIDE_LABEL[map.cassetteSide] ?? null : null;
   const hoverLabel = (() => {
     if (!hoverAtom) return null;
+    if (multimer && homomerRef.current) {
+      const hm = homomerRef.current;
+      const ch = hoverAtom.chain || hm.primaryChain;
+      const refRes = hm.pdbToRef.get(hoverAtom.resi) ?? null;
+      const resLabel = refRes != null
+        ? `${hoverAtom.resn ? `${hoverAtom.resn} ` : "residue "}${refRes}`
+        : `model ${hoverAtom.resi}`;
+      if (ch !== hm.primaryChain) {
+        return `Chain ${ch} (partner subunit) · ${resLabel}`;
+      }
+      const st = refRes != null && topology && refRes <= topology.length ? SIDE_LABEL[topology[refRes - 1]] : null;
+      const markNotes = refRes != null
+        ? [...new Set(marks.filter((m) => m.resi === refRes && m.hover).map((m) => m.hover!))]
+        : [];
+      const markText = markNotes.length ? ` · ${markNotes.slice(0, 2).join("; ")}` : "";
+      return `Chain ${ch} · ${resLabel}${st ? ` · ${st}` : ""}${markText}`;
+    }
     if (cassette && hoverAtom.resi >= cassette[0] && hoverAtom.resi <= cassette[1]) {
       return `tag cassette (model ${hoverAtom.resi})`;
     }
@@ -428,7 +555,35 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
       </div>
       {state === "ready" ? (
         <div className={styles.sideLegend} aria-label="Membrane and side shading">
-          {shaded && topology ? (
+          {multimer ? (
+            <ul className={styles.sideExtra}>
+              {topology
+                ? topologyStatesPresent(topology).map((st) => (
+                    <li key={st}>
+                      <i style={{ background: L1_SIDE_COLORS[st] }} /> Chain A: {L1_SIDE_LABELS[st] ?? st}
+                    </li>
+                  ))
+                : (
+                  <li><i style={{ background: "#9AA5B1" }} /> Chain A</li>
+                )}
+              {homomerMeta && homomerMeta.chains.length > 1 ? (
+                <li>
+                  <i style={{ background: PARTNER_CHAIN_COLORS[0] }} /> partner subunits (
+                  {homomerMeta.chains.slice(1).join(", ")})
+                </li>
+              ) : null}
+              {membrane ? <li><i style={{ background: MEMBRANE_SWATCH }} /> membrane (estimated)</li> : null}
+              {homomerMeta?.refRange ? (
+                <li>
+                  canonical residues {homomerMeta.refRange[0]}–{homomerMeta.refRange[1]}
+                  {multimer.canonicalSequence &&
+                  (homomerMeta.refRange[0] > 1 || homomerMeta.refRange[1] < multimer.canonicalSequence.length)
+                    ? ` (disordered tails trimmed by Schweke et al.)`
+                    : ""}
+                </li>
+              ) : null}
+            </ul>
+          ) : shaded && topology ? (
             <>
               <ul className={styles.sideExtra}>
                 {topologyStatesPresent(topology).map((st) => (

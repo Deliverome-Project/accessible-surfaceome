@@ -11,12 +11,15 @@ import {
   type L1Site,
   type L1Structure,
 } from "../../lib/l1-design";
+import type { SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
 import { COLORS, formatModelNote, siteColor, structureTabLabel } from "./helpers";
 import styles from "./L1Review.module.css";
+
+export const HOMOMER_TAB_ID = "__schweke_homomer__";
 
 interface RenderableExternal {
   isTedman: boolean;
@@ -64,6 +67,10 @@ export function StructurePane({
   curatedGene,
   suggested,
   clearSuggested,
+  homomer = null,
+  homomerActive = false,
+  homomerMarksAligned = false,
+  canonicalSequence = null,
 }: {
   member: L1Member;
   sites: L1Site[];
@@ -104,6 +111,10 @@ export function StructurePane({
   curatedGene: CuratedContactsData | null;
   suggested: number | null;
   clearSuggested: () => void;
+  homomer?: SchwekeHomomerLoaderRow | null;
+  homomerActive?: boolean;
+  homomerMarksAligned?: boolean;
+  canonicalSequence?: string | null;
 }) {
   const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
   const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
@@ -131,7 +142,7 @@ export function StructurePane({
         >
           <h3 className={styles.h3inline}>Structure</h3>
           {models.map((m, i) => {
-            const on = m.structure_id === model?.structure_id;
+            const on = !homomerActive && m.structure_id === model?.structure_id;
             const tabSite = m.kind === "tagged" && m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
             const tabColor = tabSite ? siteColor(tabSite, sites) : null;
             return (
@@ -169,6 +180,24 @@ export function StructurePane({
               </button>
             );
           })}
+          {homomer ? (
+            <button
+              key={HOMOMER_TAB_ID}
+              ref={(el) => {
+                tabRefs.current[models.length] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={homomerActive}
+              tabIndex={homomerActive ? 0 : -1}
+              className={homomerActive ? styles.tabOn : styles.tab}
+              onClick={() => setModelId(HOMOMER_TAB_ID)}
+              title={`Predicted homo-${homomer.stoichiometry}-mer (Schweke et al. 2024, AF2-Multimer)${models.length < 9 ? ` · key ${models.length + 1}` : ""}`}
+            >
+              {models.length < 9 ? <kbd className={styles.tabKey}>{models.length + 1}</kbd> : null}
+              Homomer ({homomer.stoichiometry}-mer)
+            </button>
+          ) : null}
           {!models.some((m) => m.kind === "tagged") ? <span className={styles.muted}>No tagged refold yet.</span> : null}
         </div>
         <div className={styles.structureControls} aria-label="Structure overlays">
@@ -207,7 +236,7 @@ export function StructurePane({
               </InfoTip>
             </span>
           ) : null}
-          {segments ? (
+          {segments || homomerMarksAligned ? (
             <>
               <span className={styles.ctrlGroup}>
                 <label className={showContacts ? styles.ctrlOn : styles.ctrl}>
@@ -263,6 +292,16 @@ export function StructurePane({
           }
           overlayPdbUrl={showOverlay && canOverlay ? nativeUrl : null}
           overlayPairs={overlayPairs}
+          multimer={
+            homomerActive && homomer
+              ? {
+                  stoichiometry: homomer.stoichiometry,
+                  ecdOnly: homomer.ecd_only,
+                  canonicalSequence,
+                  marksAligned: homomerMarksAligned,
+                }
+              : null
+          }
         />
       ) : (
         <p className={styles.muted}>No model for this member.</p>
@@ -321,7 +360,7 @@ export function StructurePane({
             ) : null}
           </span>
         </div>
-        {segments ? (
+        {segments || homomerMarksAligned ? (
           <div className={styles.legendRow}>
             <span className={styles.legendLabel}>Contacts (sticks):</span>
             {!showContacts ? (
@@ -356,7 +395,20 @@ export function StructurePane({
         ) : null}
       </div>
       <RefoldFlagBanner model={model} site={modelSite} />
-      {formattedNote || model?.proteoform_match ? (
+      {homomerActive && homomer ? (
+        <p className={styles.modelNote}>
+          Model: Predicted homo-{homomer.stoichiometry}-mer (
+          <a href="https://pubmed.ncbi.nlm.nih.gov/38325366/" target="_blank" rel="noopener noreferrer">
+            Schweke et al. 2024
+          </a>
+          , AF2-Multimer)
+          {homomer.ecd_only ? " · ectodomain only" : ""}
+          {" · "}
+          {homomerMarksAligned
+            ? "Chain A shaded by topology with proposed tag sites; partner subunits colored distinctly to check interface clearance."
+            : "Canonical UniProt homo-oligomer shown for subunit-interface context (this member differs from canonical, so residue marks are omitted)."}
+        </p>
+      ) : formattedNote || model?.proteoform_match ? (
         <p className={styles.modelNote}>
           Model:{" "}
           {model?.proteoform_match === "tagged_construct"
@@ -366,6 +418,22 @@ export function StructurePane({
               : model?.proteoform_match}
           {model?.residue_offset ? `, member residue i = model residue i + ${model.residue_offset}` : ""}
           {formattedNote ? ` · ${formattedNote}` : ""}
+          {model?.kind === "tagged" ? (
+            <>
+              {" "}
+              <InfoTip align="end" label="About refold metrics">
+                <strong>folded-core lDDT</strong> (≥ 0.85 passes): local fold match to the native model across confident
+                residues (pLDDT ≥ 70), excluding disordered tails.{" "}
+                <strong>folded-core TM</strong>: global rigid-body superposition over that confident core (0–1; &gt; 0.9 =
+                near-identical fold).{" "}
+                <strong>site lDDT</strong> (≥ 0.70 passes): local fold preservation within ±15 Å of the insertion site.{" "}
+                <strong>SpyTag003 / ALFA RSA</strong>: tag solvent exposure (0 = buried, 1 = fully exposed; &lt; 0.20
+                flagged).{" "}
+                <strong>pLDDT</strong> (on the tab): whole-protein AF2 confidence (0–100); long disordered tails pull
+                whole-protein pLDDT down even when the folded core is well-modeled.
+              </InfoTip>
+            </>
+          ) : null}
         </p>
       ) : null}
     </section>

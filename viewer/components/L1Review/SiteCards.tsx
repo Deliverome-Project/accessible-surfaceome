@@ -42,9 +42,10 @@ const INTERNAL_RATIONALE_KEYS = new Set([
 ]);
 
 const RATIONALE_LABELS: Record<string, string> = {
-  rank_score: "rank score",
+  site_pct_of_published_sites: "site score vs. published sites",
+  rank_score: "within-protein rank score",
   absolute_score: "composite site score",
-  best_region_pct_of_published_regions: "loop percentile vs. published sites",
+  best_region_pct_of_published_regions: "loop score vs. published loops",
   refold_verdict: "ColabFold refold",
   this_region_length: "loop length",
   cleavage_site: "SignalP cleavage site",
@@ -57,6 +58,22 @@ const RATIONALE_LABELS: Record<string, string> = {
   hard_negative_fraction: "hard-negative fraction",
   segment_score: "loop score",
 };
+
+function ordinalPct(frac: number): string {
+  const n = Math.max(0, Math.min(100, Math.round(frac * 100)));
+  const mod100 = n % 100;
+  const suffix =
+    mod100 >= 11 && mod100 <= 13
+      ? "th"
+      : n % 10 === 1
+        ? "st"
+        : n % 10 === 2
+          ? "nd"
+          : n % 10 === 3
+            ? "rd"
+            : "th";
+  return `${n}${suffix} percentile`;
+}
 
 interface ParsedCitation {
   href: string | null;
@@ -110,9 +127,14 @@ function parseWebSourceItem(raw: string): ParsedCitation {
   return { href: null, label: head, note };
 }
 
-function formatRationaleValue(key: string, v: unknown): string {
+function formatRationaleValue(key: string, v: unknown, parent?: Record<string, unknown>): string {
+  if (key === "site_pct_of_published_sites" && typeof v === "number" && Number.isFinite(v)) {
+    const raw = parent?.absolute_score;
+    const suffix = typeof raw === "number" && Number.isFinite(raw) ? ` (score ${raw.toFixed(3)})` : "";
+    return `${ordinalPct(v)}${suffix}`;
+  }
   if (key === "best_region_pct_of_published_regions" && typeof v === "number" && Number.isFinite(v)) {
-    return `${Math.round(v * 100)}%`;
+    return ordinalPct(v);
   }
   if (key === "this_region_length" && (typeof v === "number" || typeof v === "string")) {
     return `${v} aa`;
@@ -218,7 +240,19 @@ function Rationale({
   value: Record<string, unknown>;
   dossierSurfaced?: boolean;
 }) {
-  const entries = Object.entries(value).filter(([k]) => !INTERNAL_RATIONALE_KEYS.has(k));
+  const hasSitePct =
+    typeof value.site_pct_of_published_sites === "number" &&
+    Number.isFinite(value.site_pct_of_published_sites);
+  const rawEntries = Object.entries(value).filter(
+    ([k]) => !INTERNAL_RATIONALE_KEYS.has(k) && !(hasSitePct && k === "absolute_score"),
+  );
+  // Lead with the published-site percentile when available so reviewers see it first.
+  const entries = hasSitePct
+    ? [
+        ...rawEntries.filter(([k]) => k === "site_pct_of_published_sites"),
+        ...rawEntries.filter(([k]) => k !== "site_pct_of_published_sites"),
+      ]
+    : rawEntries;
   return (
     <dl className={styles.kv}>
       {entries.map(([k, v]) => {
@@ -253,8 +287,20 @@ function Rationale({
         }
         return (
           <div key={k}>
-            <dt>{RATIONALE_LABELS[k] ?? k.replace(/_/g, " ")}</dt>
-            <dd>{formatRationaleValue(k, v)}</dd>
+            <dt>
+              {RATIONALE_LABELS[k] ?? k.replace(/_/g, " ")}
+              {k === "site_pct_of_published_sites" ? (
+                <>
+                  {" "}
+                  <InfoTip label="About published-site percentile">
+                    Out-of-fold percentile of this site&rsquo;s composite score compared against 176 confirmed
+                    published internal tag sites (5-fold gene-grouped cross-validation). Higher means this junction
+                    scores better than a larger share of published working tag sites.
+                  </InfoTip>
+                </>
+              ) : null}
+            </dt>
+            <dd>{formatRationaleValue(k, v, value)}</dd>
           </div>
         );
       })}

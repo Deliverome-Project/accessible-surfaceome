@@ -2,7 +2,11 @@
  * Worker API fetches for L1 designs, the L1 index, curated contact sites,
  * external literature/Tedman tag sites, and gene-record topologies/context.
  */
-import type { LibraryTopologyRow } from "../structure-viewer-types";
+import {
+  loadSchwekeHomomer,
+  type LibraryTopologyRow,
+  type SchwekeHomomerLoaderRow,
+} from "../structure-viewer-types";
 import type { CoReceptorRequirements } from "../surfaceome-types";
 import { parseL1Design, parseL1Index, type L1DesignFile, type L1Index } from "./types";
 
@@ -418,15 +422,30 @@ export async function fetchL1GeneData(
   symbol: string,
   apiBase: string,
   signal?: AbortSignal,
-): Promise<{ topologies: LibraryTopologyRow[]; context: L1GeneContext | null }> {
+): Promise<{
+  topologies: LibraryTopologyRow[];
+  context: L1GeneContext | null;
+  homomer: SchwekeHomomerLoaderRow | null;
+  canonicalSequence: string | null;
+}> {
+  const empty = { topologies: [], context: null, homomer: null, canonicalSequence: null };
   try {
     const res = await fetch(`${apiBase}/v1/genes/${encodeURIComponent(symbol)}`, { signal });
-    if (!res.ok) return { topologies: [], context: null };
+    if (!res.ok) return empty;
     const body = (await res.json()) as {
+      gene?: { uniprot_acc?: string | null } | null;
       deterministic_features?: {
         library_designed_topology?: LibraryTopologyRow[] | null;
         canonical_topology?: RawGeneTopology | null;
         isoform_topologies?: RawGeneTopology[] | null;
+        homo_oligomerization?: {
+          is_homo_oligomer: boolean;
+          stoichiometry?: number | null;
+          af_model_num?: number | null;
+          is_ecd_only: boolean;
+          dimer_pdb_filename?: string | null;
+          complex_pdb_filename?: string | null;
+        } | null;
       } | null;
     };
     const df = body?.deterministic_features;
@@ -454,9 +473,15 @@ export async function fetchL1GeneData(
         topology_acc: raw.isoform_id ?? raw.uniprot_acc ?? undefined,
       });
     }
-    return { topologies: rows, context: extractL1GeneContext(body) };
+    const uniprotAcc = body?.gene?.uniprot_acc ?? df?.canonical_topology?.uniprot_acc ?? null;
+    const homomer = loadSchwekeHomomer(uniprotAcc, df?.homo_oligomerization);
+    const canonicalSequence =
+      typeof df?.canonical_topology?.sequence === "string" && df.canonical_topology.sequence.length > 0
+        ? df.canonical_topology.sequence
+        : null;
+    return { topologies: rows, context: extractL1GeneContext(body), homomer, canonicalSequence };
   } catch {
-    return { topologies: [], context: null };
+    return empty;
   }
 }
 

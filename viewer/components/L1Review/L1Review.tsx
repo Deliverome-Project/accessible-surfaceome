@@ -21,7 +21,7 @@ import {
   type L1IndexMember,
   type L1Reviews,
 } from "../../lib/l1-design";
-import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
+import type { LibraryTopologyRow, SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
 import { fetchGeneSynonyms, type SynonymOverlay } from "../../lib/gene-jump-entries";
 import {
   API_BASE,
@@ -82,6 +82,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [topologies, setTopologies] = useState<LibraryTopologyRow[]>([]);
   const [geneContext, setGeneContext] = useState<L1GeneContext | null>(null);
+  const [homomer, setHomomer] = useState<SchwekeHomomerLoaderRow | null>(null);
+  const [canonicalSequence, setCanonicalSequence] = useState<string | null>(null);
   const [externalTagSites, setExternalTagSites] = useState<L1ExternalTagSite[]>([]);
   const [synonyms, setSynonyms] = useState<SynonymOverlay | null>(null);
   // What the last letter key did, shown for a moment so a key that found nothing is not
@@ -316,6 +318,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
       setDetail(null);
       setTopologies([]);
       setGeneContext(null);
+      setHomomer(null);
+      setCanonicalSequence(null);
       setExternalTagSites([]);
       return;
     }
@@ -326,12 +330,18 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     // the design payload. Fetched once per gene in parallel with the design.
     setTopologies([]);
     setGeneContext(null);
+    setHomomer(null);
+    setCanonicalSequence(null);
     setExternalTagSites([]);
-    fetchL1GeneData(current.gene_symbol, API_BASE, ctl.signal).then(({ topologies: rows, context }) => {
-      if (!live) return;
-      setTopologies(rows);
-      setGeneContext(context);
-    });
+    fetchL1GeneData(current.gene_symbol, API_BASE, ctl.signal).then(
+      ({ topologies: rows, context, homomer: hm, canonicalSequence: seq }) => {
+        if (!live) return;
+        setTopologies(rows);
+        setGeneContext(context);
+        setHomomer(hm);
+        setCanonicalSequence(seq);
+      },
+    );
     fetchL1ExternalTagSites(current.gene_symbol, API_BASE, ctl.signal).then((keep) => {
       if (!live) return;
       setExternalTagSites(keep);
@@ -548,6 +558,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
                   member={member}
                   topologyRow={l1MemberTopology(topologies, member)}
                   geneContext={geneContext}
+                  homomer={homomer}
+                  canonicalSequence={canonicalSequence}
                   externalTagSites={externalTagSites}
                   loadVersion={index.load.load_version}
                   reviews={reviews}
