@@ -314,20 +314,26 @@ test("Worker error codes read as instructions, not codes", async () => {
 });
 
 test("an earlier verdict on the same arm shows as superseded, not as a second opinion", () => {
-  const r = (id: string, at: string, v: "good" | "no", reason: string): L1ReviewRow => ({
+  const r = (id: string, at: string, v: "good" | "no", reason: string, is_public = 1): L1ReviewRow => ({
     review_id: id, created_at: at, reviewer: "Becca", member_id: "l1-m0006", design_id: "l1-p0006",
-    gene_symbol: "LHFPL6", site_id: "l1-p0006-a1", verdict: v, reason, load_version: "l1d-3",
+    gene_symbol: "LHFPL6", site_id: "l1-p0006-a1", verdict: v, reason, load_version: "l1d-3", is_public,
   });
   const html = panel({
     reviews: {
-      reviews: [r("a", "2026-11-16T09", "no", "pore helix"), r("b", "2026-11-16T11", "good", "mapped wrong; it is fine")],
+      reviews: [
+        r("a", "2026-11-16T09", "no", "pore helix", 0),
+        r("b", "2026-11-16T11", "good", "mapped wrong; it is fine", 1),
+      ],
       alt_tags: [],
     },
   });
   assert.match(html, /class="superseded"/);
   assert.equal(html.match(/· superseded/g)!.length, 1);
   assert.match(html, /between V94 and S95/);
-  assert.match(html, /Submitted notes \(private to the Deliverome team\)/);
+  assert.match(html, /Reviews &amp; notes for this member/);
+  assert.match(html, /Share my review publicly on this protein/);
+  assert.match(html, /<input type="checkbox" checked=""\/>/);
+  assert.match(html, /class="privateBadge"[^>]*>private</);
 });
 
 test("curated contacts are drawn only on a member whose protein is the reference sequence", async () => {

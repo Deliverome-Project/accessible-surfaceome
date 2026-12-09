@@ -149,9 +149,11 @@ export function ReviewPanel({
     setNameNeedsAttention(false);
     const primarySig = l1PrimarySiteSignature(sites);
     const inviteToken = store.get("l1-review-invite");
+    const isPublic = draft.isPublic !== false;
     const base = {
       reviewer: name, member_id: member.member_id, design_id: member.design_id, gene_symbol: member.gene_symbol,
       sequence_sha256: member.sequence_sha256 ?? null, load_version: loadVersion,
+      is_public: isPublic,
       ...(honeypot ? { website: honeypot } : {}),
     };
     const reason = draft.reason.trim() || null;
@@ -173,10 +175,14 @@ export function ReviewPanel({
         if (!r.ok) return setMsg({ ok: false, text: `Not saved: ${reviewErrorMessage(r.error)}` });
         const row: L1AltTagRow = {
           suggestion_id: r.id, created_at: r.created_at, ...base, design_id: member.design_id,
-          insert_after_residue: residue, placement, cassette_variant: cassette, reason, site_signature: primarySig,
+          insert_after_residue: residue, placement, cassette_variant: cassette, reason,
+          site_signature: primarySig, is_public: isPublic ? 1 : 0,
         };
         patch({ mode: "", reason: "", alt: EMPTY_DRAFT.alt });
-        setMsg({ ok: true, text: "Saved — thank you. Your suggested site is listed below." });
+        setMsg({
+          ok: true,
+          text: isPublic ? "Saved (shared publicly)." : "Saved privately (Deliverome team only).",
+        });
         onSaved({ alt_tags: [row] });
         return;
       }
@@ -190,11 +196,14 @@ export function ReviewPanel({
       if (!r.ok) return setMsg({ ok: false, text: `Not saved: ${reviewErrorMessage(r.error)}` });
       const row: L1ReviewRow = {
         review_id: r.id, created_at: r.created_at, ...base, design_id: member.design_id,
-        site_id: site, verdict: v, reason, site_signature: siteSig,
+        site_id: site, verdict: v, reason, site_signature: siteSig, is_public: isPublic ? 1 : 0,
       };
       patch({ mode: "", reason: "" });
       const about = reviewScopeLabel(site, sites, member.ordered_length_aa);
-      setMsg({ ok: true, text: `Saved — thank you. ${v === "good" ? "Looks right" : "Concern"} on ${about}.` });
+      setMsg({
+        ok: true,
+        text: `Saved ${isPublic ? "(public)" : "(private)"} — ${v === "good" ? "Looks right" : "Concern"} on ${about}.`,
+      });
       onSaved({ reviews: [row] });
     } finally {
       setSaving(false);
@@ -389,6 +398,17 @@ export function ReviewPanel({
         aria-hidden="true"
         style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
       />
+      <label className={styles.publicCheck}>
+        <input
+          type="checkbox"
+          checked={draft.isPublic !== false}
+          onChange={(e) => patch({ isPublic: e.target.checked })}
+        />
+        <span>
+          Share my review publicly on this protein{" "}
+          <span className={styles.muted}>(uncheck to keep private to the Deliverome team)</span>
+        </span>
+      </label>
       <div className={styles.submitRow}>
         <button type="button" className={styles.primary} disabled={!draft.mode || saving} onClick={submit}>
           {saving ? "Saving…" : "Submit"}
@@ -413,16 +433,18 @@ export function ReviewPanel({
       </div>
       {mine.length || alts.length ? (
         <div className={styles.history}>
-          <h4 className={styles.h4}>Submitted notes (private to the Deliverome team)</h4>
+          <h4 className={styles.h4}>Reviews &amp; notes for this member</h4>
           <ul className={styles.historyList}>
             {mine.map((r) => {
               const isStanding = standing.has(r.review_id);
               const staleWhy = reviewStaleReason(r, member, loadVersion);
               const cls = !isStanding ? styles.superseded : staleWhy ? styles.staleRow : undefined;
               const verdictLabel = r.verdict === "good" ? "Site looks right" : "Concern";
+              const isPrivate = r.is_public === 0 || r.is_public === false;
               return (
                 <li key={r.review_id} className={cls}>
                   <span className={r.verdict === "good" ? styles.goodText : styles.noText}>{verdictLabel}</span>
+                  {isPrivate ? <>{" "}<span className={styles.privateBadge}>private</span></> : null}
                   {staleWhy ? (
                     <>
                       {" "}
@@ -445,11 +467,13 @@ export function ReviewPanel({
                 a.insert_after_residue != null
                   ? `Suggested after ${a.insert_after_residue}`
                   : `Suggested ${PLACEMENT_LABEL[a.placement]}`;
+              const isPrivate = a.is_public === 0 || a.is_public === false;
               return (
                 <li key={a.suggestion_id}>
                   <span className={styles.swatch} style={{ background: COLORS.suggestion }} />
                   <strong>{where}</strong>
                   {a.cassette_variant ? ` (${a.cassette_variant})` : ""}
+                  {isPrivate ? <>{" "}<span className={styles.privateBadge}>private</span></> : null}
                   {" · "}
                   <strong>{a.reviewer}</strong>
                   {" · "}
