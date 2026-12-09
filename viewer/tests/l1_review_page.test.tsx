@@ -1636,8 +1636,21 @@ test("buildReviewUrl and memberFromPathname use clean /v1-review/GENE paths with
   assert.equal(memberFromPathname("/v1-review/"), "");
 });
 
-test("formatFasta wraps amino-acid sequences cleanly at 60 residues per line", async () => {
-  const { formatFasta } = await import("../components/L1Review/helpers");
+test("formatFasta wraps amino-acid sequences cleanly at 60 residues per line and highlights tag cassette spans", async () => {
+  const { formatFasta, highlightFastaLines, detectTagCassetteSpan } = await import("../components/L1Review/helpers");
   const seq = "M".repeat(65);
   assert.equal(formatFasta("FCGR2C|tagged|65aa", seq), `>FCGR2C|tagged|65aa\n${"M".repeat(60)}\nMMMMM`);
+
+  const tagged = "METDTLLLWVLLLWVPGSTG" + "GGGGSRGVPHIVMVDAYKRYKGGGGSGGGGSPSRLEEELRRRLTEPGGGGS" + "PQGATVSLWETVQKWREY";
+  assert.deepEqual(detectTagCassetteSpan(tagged), [21, 71]);
+  const lines = highlightFastaLines(tagged, { cassette: [21, 71], nonNative: [[1, 20]], width: 60 });
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].map((s) => s.text).join("") + lines[1].map((s) => s.text).join(""), tagged);
+  assert.equal(lines[0][0].kind, "nonNative");
+  assert.equal(lines[0][0].text.length, 20);
+  assert.equal(lines[0][1].kind, "cassette");
+  assert.equal(lines[0][1].text.length, 40);
+  assert.equal(lines[1][0].kind, "cassette");
+  assert.equal(lines[1][0].text.length, 11);
+  assert.equal(lines[1][1].kind, "native");
 });
