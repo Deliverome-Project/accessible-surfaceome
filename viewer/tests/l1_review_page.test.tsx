@@ -325,11 +325,9 @@ test("an earlier verdict on the same arm shows as superseded, not as a second op
     },
   });
   assert.match(html, /class="superseded"/);
-  assert.equal(html.match(/superseded by a later row/g)!.length, 1);
+  assert.equal(html.match(/· superseded/g)!.length, 1);
   assert.match(html, /between V94 and S95/);
-  // The list is every reviewer's rows, which is what makes answering someone possible;
-  // it used to be headed "Your review".
-  assert.match(html, /every reviewer/);
+  assert.match(html, /Submitted notes \(private to the Deliverome team\)/);
 });
 
 test("curated contacts are drawn only on a member whose protein is the reference sequence", async () => {

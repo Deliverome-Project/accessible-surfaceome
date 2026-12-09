@@ -510,6 +510,15 @@ export function structureTabLabel(
   return pos;
 }
 
+/** Short display label for a reviewer's suggested site: their name if set, otherwise "you". */
+export function suggestionOwnerLabel(reviewer?: string | null): string {
+  const trimmed = (reviewer ?? "").trim();
+  if (!trimmed) return "you";
+  if (trimmed.length <= 14) return trimmed;
+  return trimmed.split(/\s+/)[0].slice(0, 14);
+}
+
+/** Label for a contact-side state code. */
 const CONTACT_SIDE_LABEL: Record<string, string> = {
   O: "outside",
   I: "inside",

@@ -42,7 +42,7 @@ import { SiteCard, SpMetricsBox } from "./SiteCards";
 import { ContactsTable, CuratedContacts, DesignContextCard, ExternalTagSitesTable } from "./ContextTables";
 import { ReviewPanel } from "./ReviewPanel";
 import { StructurePane, HOMOMER_TAB_ID } from "./StructurePane";
-import { COLORS, contactColor, formatSpSource, memberChipText, siteColor, type Draft } from "./helpers";
+import { COLORS, contactColor, formatSpSource, memberChipText, siteColor, suggestionOwnerLabel, type Draft } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export function MemberDetail({
@@ -237,9 +237,10 @@ export function MemberDetail({
       hover: `${s.is_primary !== false ? (pick ? `tag ${pick}` : "tag pick") : "alt site"} (after ${s.insert_after_residue})`,
     });
   }
+  const ownerLabel = suggestionOwnerLabel(reviewer);
   if (suggested != null) {
     const resi = toModel(suggested);
-    if (resi != null) marks.push({ resi, color: COLORS.suggestion, radius: 3.0, label: `you: after ${suggested}` });
+    if (resi != null) marks.push({ resi, color: COLORS.suggestion, radius: 3.0, label: `${ownerLabel}: after ${suggested}` });
   }
   const span: [number, number] | null =
     model?.kind === "native" && member.ordered_length_aa ? [offset + 1, offset + member.ordered_length_aa] : null;
@@ -387,6 +388,7 @@ export function MemberDetail({
               onFlagClick={showSite}
               onPickResidue={(r) => setPicked({ r, n: Date.now() })}
               suggestedResidue={suggested}
+              reviewerName={ownerLabel}
               onClearSuggested={suggested != null ? clearSuggested : undefined}
             />
           ) : null}
@@ -452,6 +454,7 @@ export function MemberDetail({
           curatedAligned={curatedAligned}
           curatedGene={curatedGene}
           suggested={suggested}
+          reviewerName={ownerLabel}
           clearSuggested={clearSuggested}
           homomer={activeHomomer}
           homomerActive={homomerActive}
