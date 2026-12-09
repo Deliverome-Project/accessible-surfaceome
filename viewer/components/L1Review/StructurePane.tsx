@@ -182,7 +182,13 @@ export function StructurePane({
                     : undefined
                 }
                 onClick={() => setModelId(m.structure_id)}
-                title={`${m.kind === "tagged" ? "The ordered tagged protein, folded whole" : "The member's protein without the tag"} · ${m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold"} · key ${i + 1}`}
+                title={[
+                  m.kind === "tagged" ? "Tagged ColabFold refold" : "Native untagged model",
+                  m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold",
+                  m.mean_plddt != null ? `mean pLDDT ${m.mean_plddt.toFixed(0)}` : null,
+                  m.refold_verdict ? `refold ${m.refold_verdict}` : null,
+                  i < 9 ? `key ${i + 1}` : null,
+                ].filter(Boolean).join(" · ")}
               >
                 {i < 9 ? (
                   <kbd
@@ -191,9 +197,10 @@ export function StructurePane({
                   >
                     {i + 1}
                   </kbd>
+                ) : tabColor ? (
+                  <span className={styles.swatch} style={{ background: tabColor }} aria-hidden="true" />
                 ) : null}
-                {tabColor ? <span className={styles.swatch} style={{ background: tabColor }} aria-hidden="true" /> : null}
-                {structureTabLabel(m, sites, multiFold)}
+                {structureTabLabel(m, sites, multiFold, member.ordered_length_aa)}
               </button>
             );
           })}
@@ -411,22 +418,19 @@ export function StructurePane({
               {renderableExternal.filter((x) => !x.isTedman).length})
             </span>
           ) : null}
-          <span>
-            <i style={{ background: COLORS.suggestion }} /> your suggestion
-            {suggested != null ? (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  className={styles.clearInline}
-                  onClick={clearSuggested}
-                  aria-label="Clear suggested site"
-                >
-                  clear ×
-                </button>
-              </>
-            ) : null}
-          </span>
+          {suggested != null ? (
+            <span>
+              <i style={{ background: COLORS.suggestion }} /> your suggestion (after {suggested}){" "}
+              <button
+                type="button"
+                className={styles.clearInline}
+                onClick={clearSuggested}
+                aria-label="Clear suggested site"
+              >
+                clear ×
+              </button>
+            </span>
+          ) : null}
         </div>
         {(segments || homomerMarksAligned) && showContacts && anyContacts ? (
           <div className={styles.legendRow}>
@@ -477,7 +481,7 @@ export function StructurePane({
               ? "Native ColabFold model"
               : model?.proteoform_match}
           {model?.residue_offset ? `, member residue i = model residue i + ${model.residue_offset}` : ""}
-          {formattedNote ? ` · ${formattedNote}` : ""}
+          {model?.kind !== "tagged" && formattedNote ? ` · ${formattedNote}` : ""}
           {model?.kind === "tagged" ? (
             <>
               {" "}

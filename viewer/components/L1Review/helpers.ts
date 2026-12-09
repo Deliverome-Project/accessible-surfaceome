@@ -12,6 +12,7 @@ import {
 } from "../../lib/l1-design";
 import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
 import { armColor, pickColor } from "./L1TopologyStrip";
+import { ordinalPct } from "./SiteRationale";
 
 // Same Worker base the other client-fetched pages use; NEXT_PUBLIC_L1_DESIGN_API_BASE
 // points only the L1 surfaces at another Worker (a local `wrangler dev`) for previews.
@@ -471,39 +472,42 @@ export function memberChipText(
   return protein ? `${l1MemberRoleLabel(m)} · ${protein}` : l1MemberRoleLabel(m);
 }
 
-/** Label for a structure view tab. When a member carries multiple tagged refolds,
- *  name the arm/insertion residue so tabs are distinguishable before clicking. */
+/** Compact label for a structure view tab: insertion position + site percentile for tagged
+ *  folds, and plain "Native" for the untagged reference (pLDDT & verdict live in the tooltip
+ *  and SiteCard pills). */
 export function structureTabLabel(
   m: Pick<L1Structure, "kind" | "site_id" | "mean_plddt" | "refold_verdict" | "note">,
   sites: readonly (Pick<L1Site, "site_id" | "insert_after_residue"> & {
     status?: L1Site["status"];
     is_primary?: boolean;
     rank?: number | null;
+    leader?: string | null;
+    cassette?: string | null;
+    rationale?: Record<string, unknown> | null;
   })[],
-  multiFold: boolean,
+  _multiFold = false,
+  orderedLength?: number | null,
 ): string {
+  if (m.kind !== "tagged") return "Native";
   const site = m.site_id ? sites.find((s) => s.site_id === m.site_id) : undefined;
-  let base = m.kind === "tagged" ? "Fold" : "Native";
-  if (m.kind === "tagged" && multiFold) {
-    const pick = m.site_id ? siteDisplayArm(m.site_id, sites) : null;
-    const noteRes = m.note ? /insert after (\d+)/i.exec(m.note)?.[1] : null;
-    const res = site?.insert_after_residue ?? (noteRes != null ? Number(noteRes) : null);
-    const tag =
-      pick && res != null ? `${pick} · ${res}`
-        : pick ? pick
-          : res != null ? `after ${res}`
-            : null;
-    if (tag) base = `Fold (${tag})`;
-  }
-  const verdict =
-    m.refold_verdict === "fail" && site?.status === "built"
-      ? "refold flag (kept)"
-      : m.refold_verdict ?? null;
-  return [
-    base,
-    m.mean_plddt != null ? `pLDDT ${m.mean_plddt.toFixed(0)}` : null,
-    verdict,
-  ].filter(Boolean).join(" · ");
+  const noteRes = m.note ? /insert after (\d+)/i.exec(m.note)?.[1] : null;
+  const res = site?.insert_after_residue ?? (noteRes != null ? Number(noteRes) : null);
+  const isSnorkel = !!site?.cassette?.toLowerCase().includes("snorkel");
+  let pos: string;
+  if (isSnorkel) pos = "Snorkel";
+  else if (res === 0) pos = "N-term";
+  else if (orderedLength != null && res != null && res >= orderedLength) pos = "C-term";
+  else if (res != null) pos = `After ${res}`;
+  else pos = "Tagged";
+
+  const sitePct =
+    site?.rationale && typeof site.rationale.site_pct_of_published_sites === "number" &&
+    Number.isFinite(site.rationale.site_pct_of_published_sites)
+      ? site.rationale.site_pct_of_published_sites
+      : null;
+  if (sitePct != null) return `${pos} · ${ordinalPct(sitePct, true)}`;
+  if (site?.leader?.toLowerCase().startsWith("igk")) return `${pos} · Igκ`;
+  return pos;
 }
 
 const CONTACT_SIDE_LABEL: Record<string, string> = {
