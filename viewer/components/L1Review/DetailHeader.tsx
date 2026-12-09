@@ -75,7 +75,7 @@ export function DetailHeader({
           {current.species} {current.candidate_set?.replace(/_/g, " ")} · {current.rung} · {current.membrane_class}
           {current.n_tm != null ? ` · ${current.n_tm} TM` : ""}
           {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""} ·{" "}
-          <a href={`/${encodeURIComponent(current.gene_symbol)}`}>gene page</a>
+          <a href={`/${encodeURIComponent(current.gene_symbol)}`} target="_blank" rel="noreferrer">gene page</a>
           {pos >= 0 ? (
             ` · ${pos + 1} of ${visibleLength} in this view (← → keys)`
           ) : (

@@ -157,11 +157,16 @@ export function isRedacted(v: string | null | undefined): boolean {
 
 const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best)$/i;
 
+const STATUS_CHIP_LABELS: Record<string, string> = {
+  internal_loop: "internal loop",
+  igk_swap: "Igκ swap",
+};
+
 /**
  * Split semicolon-delimited status_detail outside parentheses so internal parentheticals
  * like `(built; flag, never hold, Becca 2026-11-22)` are never torn across two chips,
- * strip trailing internal date-stamped policy notes, and drop purely internal tokens
- * like `order rule order_1` or `GPCR=1`.
+ * strip trailing internal date-stamped policy notes, humanize snake_case tags, and drop
+ * purely internal tokens like `order rule order_1` or `GPCR=1`.
  */
 export function formatStatusDetailChips(raw: string): string[] {
   const parts: string[] = [];
@@ -180,7 +185,14 @@ export function formatStatusDetailChips(raw: string): string[] {
   }
   if (cur) parts.push(cur);
   return parts
-    .map((p) => p.replace(/\s*\([^)]*\b20\d{2}-\d{2}-\d{2}\b[^)]*\)\s*/g, " ").trim())
+    .map((p) => {
+      const cleaned = p
+        .replace(/\s*\([^)]*\b20\d{2}-\d{2}-\d{2}\b[^)]*\)\s*/g, " ")
+        .replace(/\bigk_tag\s*\((?:mid_tail|long_tail|sp_in_member)\)/gi, "Igκ + tag")
+        .replace(/\btag_alone\s*\(dual_topology\)/gi, "tag alone (dual topology)")
+        .trim();
+      return STATUS_CHIP_LABELS[cleaned.toLowerCase()] ?? cleaned;
+    })
     .filter((p) => p && !INTERNAL_NOISE_CHIPS.test(p));
 }
 
@@ -206,8 +218,9 @@ export function formatModelNote(
   return note;
 }
 
-/** Strip a parenthetical `(<why>)` from `sp.source` when `sp.why` is rendered separately below. */
+/** Hide internal `"design export (...)"` provenance clutter on the N-terminus row; keep genuine fallbacks. */
 export function formatSpSource(source: string, why: string | null): string {
+  if (/^design export\b/i.test(source.trim())) return "";
   if (!why) return source;
   const suffix = ` (${why})`;
   return source.endsWith(suffix) ? source.slice(0, -suffix.length) : source;

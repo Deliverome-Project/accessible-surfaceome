@@ -1,6 +1,5 @@
 "use client";
 
-import type { RefObject } from "react";
 import {
   SP_CONCERN_LABEL,
   SP_LABEL,
@@ -15,7 +14,7 @@ import {
   type L1Site,
 } from "../../lib/l1-design";
 import type { SynonymOverlay } from "../../lib/gene-jump-entries";
-import { store, type UrlFilters } from "./helpers";
+import type { UrlFilters } from "./helpers";
 import styles from "./L1Review.module.css";
 
 interface FacetBase {
@@ -41,13 +40,6 @@ export function UtilityBar({
   reviewedByMe,
   staleDesignIds,
   reviews,
-  serverReviews,
-  reviewer,
-  setReviewer,
-  identityOpen,
-  setIdentityOpen,
-  nameRef,
-  loadVersion,
 }: {
   members: L1IndexMember[];
   filters: UrlFilters;
@@ -56,13 +48,6 @@ export function UtilityBar({
   reviewedByMe: Set<string>;
   staleDesignIds: Set<string>;
   reviews: L1Reviews | null;
-  serverReviews: L1Reviews | null;
-  reviewer: string;
-  setReviewer: (v: string) => void;
-  identityOpen: boolean;
-  setIdentityOpen: (v: boolean) => void;
-  nameRef: RefObject<HTMLInputElement | null>;
-  loadVersion: string;
 }) {
   // Every chip counts the members it would show with the OTHER filters as they are, so a
   // number always means "click this and get that many".
@@ -309,60 +294,12 @@ export function UtilityBar({
           </div>
         </div>
       </details>
-      <div className={styles.identityRow}>
-        <details
-          className={styles.identity}
-          open={identityOpen}
-          onToggle={(e) => setIdentityOpen((e.currentTarget as HTMLDetailsElement).open)}
-        >
-          <summary title={`Design load ${loadVersion}`}>
-            {reviewer.trim() ? `Reviewing as ${reviewer.trim()}` : "Add your name to review"}
-            {reviews ? ` · ${reviewedN} of ${members.length} reviewed` : ""}
-            {staleDesignIds.size > 0 ? ` · ${staleDesignIds.size} out of date` : ""}
-          </summary>
-          <div className={styles.settings}>
-            <label>
-              your name
-              <span className={styles.nameInputRow}>
-                <input
-                  ref={nameRef}
-                  value={reviewer}
-                  maxLength={80}
-                  autoComplete="name"
-                  onChange={(e) => {
-                    setReviewer(e.target.value);
-                    store.set("l1-review-reviewer", e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      setIdentityOpen(false);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder="your name"
-                  title="Shown with each review; kept in this browser"
-                />
-                <button type="button" className={styles.nameDoneBtn} onClick={() => setIdentityOpen(false)}>
-                  Done
-                </button>
-              </span>
-            </label>
-            <span className={styles.muted}>
-              {serverReviews ? (
-                <>
-                  Design load <span className={styles.mono}>{loadVersion}</span>.
-                </>
-              ) : (
-                <>
-                  Reviews you save here are listed under each member; other reviewers&apos; are collected for the design
-                  team. · <span className={styles.mono}>{loadVersion}</span>
-                </>
-              )}
-            </span>
-          </div>
-        </details>
-      </div>
+      {reviews && (reviewedN > 0 || staleDesignIds.size > 0) ? (
+        <span className={styles.progressNote}>
+          {reviewedN} of {members.length} reviewed
+          {staleDesignIds.size > 0 ? ` · ${staleDesignIds.size} out of date` : ""}
+        </span>
+      ) : null}
     </div>
   );
 }

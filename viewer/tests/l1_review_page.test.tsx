@@ -177,7 +177,7 @@ const panel = (over: Partial<Parameters<typeof ReviewPanel>[0]> = {}) =>
   renderToStaticMarkup(
     React.createElement(ReviewPanel, {
       member: member({ sites: twoArms }), loadVersion: "l1d-3", reviews: null,
-      reviewer: "Becca", onEditName: () => {}, pickedResidue: null,
+      reviewer: "Becca", setReviewer: () => {}, pickedResidue: null,
       drafts: {}, setDrafts: () => {}, onSaved: () => {}, ...over,
     }),
   );
@@ -223,11 +223,13 @@ test("'Suggest another site' alone shows the residue field without a placement d
   assert.doesNotMatch(html, /tag site<select/);
 });
 
-test("without a name the card says so, but nothing typed is locked away", () => {
+test("without a name the card provides an inline name field directly above the verdict buttons", () => {
   const html = panel({ reviewer: "   " });
-  assert.match(html, /Add your name/);
+  assert.match(html, /placeholder="Add your name"/);
+  assert.match(html, /Add your name above to submit/);
+  assert.ok(html.indexOf('placeholder="Add your name"') < html.indexOf("Site looks right"));
   assert.doesNotMatch(html, /<textarea[^>]*disabled/);
-  assert.match(panel(), /Reviewing as[\s\S]*Becca/);
+  assert.match(panel(), /value="Becca"/);
 });
 
 test("a write sends the name in the body, with no Turnstile token or token header", async () => {
@@ -638,7 +640,7 @@ test("verdict buttons advertise = / - / . shortcuts and SiteCard chips semicolon
   assert.match(goodHtml, /class="segOn segGood"/);
   assert.match(withDraft({ mode: "no" }), /class="segOn segNo"/);
   const card = renderToStaticMarkup(React.createElement(SiteCard, { site: site({}), length: 152 }));
-  assert.match(card, /<ul class="detailChips"><li>internal_loop<\/li><li>refold verdict pending<\/li><\/ul>/);
+  assert.match(card, /<ul class="detailChips"><li>internal loop<\/li><li>refold verdict pending<\/li><\/ul>/);
 });
 
 test("redacted public provenance is hidden cleanly on SiteCard and memberSp explains Igκ vs native SP", async () => {
@@ -734,7 +736,7 @@ test("ReviewPanel renders an out-of-date warning banner and badge when a standin
       sites: [movedSite],
       loadVersion: "l1d-1111111111111111",
       reviewer: "Becca",
-      onEditName: () => {},
+      setReviewer: () => {},
       reviews: { reviews: [staleRow], alt_tags: [] },
       onSaved: () => {},
       drafts: {},
@@ -968,10 +970,14 @@ test("genuine 200 { load: null, members: [] } still renders the unpublished mess
   }
 });
 
-test("formatStatusDetailChips keeps parentheticals intact and strips internal date-stamped notes", () => {
+test("formatStatusDetailChips keeps parentheticals intact, strips internal date-stamped notes, and humanizes tags", () => {
   assert.deepEqual(
     formatStatusDetailChips("internal_loop; refold verdict pending"),
-    ["internal_loop", "refold verdict pending"],
+    ["internal loop", "refold verdict pending"],
+  );
+  assert.deepEqual(
+    formatStatusDetailChips("igk_swap; igk_tag (mid_tail); tag_alone (dual_topology)"),
+    ["Igκ swap", "Igκ + tag", "tag alone (dual topology)"],
   );
   assert.deepEqual(
     formatStatusDetailChips("lDDT within 15 of the site 0.493 < 0.7 (built; flag, never hold, Becca 2026-11-22); ALFA exposed"),
@@ -979,9 +985,10 @@ test("formatStatusDetailChips keeps parentheticals intact and strips internal da
   );
 });
 
-test("formatSpSource avoids repeating sp_evidence already shown below, and formatModelNote clarifies Igκ insert after 0", () => {
-  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "DeepTMHMM v1: no SP"), "design export");
-  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "other reason"), "design export (DeepTMHMM v1: no SP)");
+test("formatSpSource suppresses internal design-export wrapper and formatModelNote clarifies Igκ insert after 0", () => {
+  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "DeepTMHMM v1: no SP"), "");
+  assert.equal(formatSpSource("design export (DeepTMHMM v1: no SP)", "other reason"), "");
+  assert.equal(formatSpSource("DeepTMHMM v1 topology", null), "DeepTMHMM v1 topology");
   assert.equal(
     formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: "igk", insert_after_residue: 68 }),
     "rung nterm; insert after 68 (mature N-terminus after Igκ); TM 0.94",

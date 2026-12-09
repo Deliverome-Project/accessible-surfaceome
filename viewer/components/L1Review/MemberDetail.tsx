@@ -53,7 +53,7 @@ export function MemberDetail({
   loadVersion,
   reviews,
   reviewer,
-  onEditName,
+  setReviewer,
   drafts,
   setDrafts,
   onSaved,
@@ -65,7 +65,7 @@ export function MemberDetail({
   loadVersion: string;
   reviews: L1Reviews | null;
   reviewer: string;
-  onEditName: () => void;
+  setReviewer: (v: string) => void;
   drafts: Record<string, Draft>;
   setDrafts: Dispatch<SetStateAction<Record<string, Draft>>>;
   onSaved: (saved: Partial<L1Reviews>) => void;
@@ -298,6 +298,7 @@ export function MemberDetail({
   const flags = insertFlags(sites, member.ordered_length_aa);
   const modelMap = topology && model ? l1ModelMap(member, model, topology) : null;
   const sp = memberSp(member, topology || null);
+  const spSource = formatSpSource(sp.source, sp.why);
   const pickLeader = sites.find((s) => s.is_primary !== false)?.leader ?? null;
   const diffLines = uniprotDiffLines(member.uniprot_diff ?? []);
   const curatedPositions = useMemo(() => {
@@ -316,9 +317,9 @@ export function MemberDetail({
               with UniProt: the two facts a reviewer otherwise has to reconstruct. */}
           <dl className={styles.facts}>
             <dt>N-terminus</dt>
-            <dd title={`from ${sp.source}`}>
+            <dd>
               {sp.status ? <span className={styles.spTag}>{SP_LABEL[sp.status]}</span> : null} {sp.text}
-              <span className={styles.muted}> · from {formatSpSource(sp.source, sp.why)}</span>
+              {spSource ? <span className={styles.muted}> · from {spSource}</span> : null}
               {sp.why ? <span className={styles.spWhy}>{sp.why}</span> : null}
               {member.sp_metrics ? <SpMetricsBox metrics={member.sp_metrics} /> : null}
             </dd>
@@ -383,7 +384,7 @@ export function MemberDetail({
             loadVersion={loadVersion}
             reviews={reviews}
             reviewer={reviewer}
-            onEditName={onEditName}
+            setReviewer={setReviewer}
             pickedResidue={picked?.r ?? null}
             pickSeq={picked?.n ?? 0}
             drafts={drafts}

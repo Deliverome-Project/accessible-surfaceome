@@ -74,21 +74,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   // plus the rows this browser saved since the page opened, so a reviewer sees their own.
   const [serverReviews, setServerReviews] = useState<L1Reviews | null>(null);
   const [savedHere, setSavedHere] = useState<L1Reviews>({ reviews: [], alt_tags: [] });
-  // The reviewer bar starts folded to one line, even with no name yet: open, it pushes the
-  // structure below the fold at 1440x900. It opens on the first write attempt without a
-  // name, or from the card's "Reviewing as … ▾" / "Add your name ▾", with the cursor in
-  // the name field.
-  const [identityOpen, setIdentityOpen] = useState(false);
-  const nameRef = useRef<HTMLInputElement | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const mobileScrolledMemberRef = useRef<string | null>(null);
-  const editName = useCallback(() => {
-    setIdentityOpen(true);
-    window.setTimeout(() => {
-      nameRef.current?.scrollIntoView({ block: "nearest" });
-      nameRef.current?.focus();
-    }, 0);
-  }, []);
   // Unsaved review text, per member, for as long as the page is open. Held here because
   // this component outlives the detail panel: stepping to another gene empties `detail`
   // while the next design is fetched, which unmounts the panel the text was typed into.
@@ -504,13 +491,6 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
         reviewedByMe={reviewedByMe}
         staleDesignIds={staleDesignIds}
         reviews={reviews}
-        serverReviews={serverReviews}
-        reviewer={reviewer}
-        setReviewer={setReviewer}
-        identityOpen={identityOpen}
-        setIdentityOpen={setIdentityOpen}
-        nameRef={nameRef}
-        loadVersion={index.load.load_version}
       />
 
       <div className={styles.split}>
@@ -555,7 +535,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
                   loadVersion={index.load.load_version}
                   reviews={reviews}
                   reviewer={reviewer}
-                  onEditName={editName}
+                  setReviewer={setReviewer}
                   drafts={drafts}
                   setDrafts={setDrafts}
                   onSaved={onSaved}

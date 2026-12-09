@@ -77,7 +77,7 @@ export async function submitL1Review(
 export function reviewErrorMessage(code: string): string {
   switch (code) {
     case "invalid_reviewer":
-      return "Add your name at the top of the page first (up to 80 characters).";
+      return "Add your name above first (up to 80 characters).";
     case "turnstile_failed":
       return "The anti-bot check failed or expired. It has been reset: wait a moment, then submit again.";
     case "rate_limited":
