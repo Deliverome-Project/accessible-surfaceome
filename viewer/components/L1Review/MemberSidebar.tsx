@@ -174,7 +174,9 @@ export function MemberSidebar({
                 ) : null}
                 <span className={styles.rowStatus}>
                   {primary.pick_status.length ? (
-                    primary.pick_status.map((s, i) => <StatusPill key={i} status={s} />)
+                    primary.pick_status
+                      .filter((s) => s !== "built")
+                      .map((s, i) => <StatusPill key={i} status={s} />)
                   ) : (
                     <span className={styles.muted}>no pick</span>
                   )}

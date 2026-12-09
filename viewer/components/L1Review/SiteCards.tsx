@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  SOURCE_LABEL,
   STATUS_HELP,
   STATUS_LABEL,
   explainDecision,
@@ -15,7 +14,7 @@ import {
   type L1Structure,
 } from "../../lib/l1-design";
 import { InfoTip } from "../InfoTip/InfoTip";
-import { Rationale } from "./SiteRationale";
+import { Rationale, ordinalPct } from "./SiteRationale";
 import {
   formatStatusDetailChips,
   isRedacted,
@@ -109,6 +108,60 @@ function extractDossierSummary(rationale: Record<string, unknown> | null | undef
   return { summary, verdict, driver, citationCount };
 }
 
+interface ScoreChip {
+  key: string;
+  label: string;
+  tone: "pass" | "warn" | "neutral";
+  help: string;
+}
+
+/** Surface published-site & loop score percentiles directly on SiteCard without expanding <details>. */
+function extractScoreChips(rationale: Record<string, unknown> | null | undefined): ScoreChip[] {
+  if (!rationale || typeof rationale !== "object") return [];
+  const chips: ScoreChip[] = [];
+  const sitePct = rationale.site_pct_of_published_sites;
+  const absScore = rationale.absolute_score;
+  const loopPct = rationale.best_region_pct_of_published_regions;
+  const rankScore = rationale.rank_score;
+
+  if (typeof sitePct === "number" && Number.isFinite(sitePct)) {
+    const raw =
+      typeof absScore === "number" && Number.isFinite(absScore) ? ` (score ${absScore.toFixed(3)})` : "";
+    chips.push({
+      key: "site-pct",
+      label: `Site: ${ordinalPct(sitePct, true)} of published`,
+      tone: sitePct >= 0.5 ? "pass" : sitePct < 0.2 ? "warn" : "neutral",
+      help: `Out-of-fold percentile vs. 176 published working internal tag sites${raw}.`,
+    });
+  } else if (typeof absScore === "number" && Number.isFinite(absScore)) {
+    chips.push({
+      key: "abs-score",
+      label: `Site score: ${absScore.toFixed(2)}`,
+      tone: "neutral",
+      help: "Composite tag-site ranker score for this pick.",
+    });
+  }
+
+  if (typeof loopPct === "number" && Number.isFinite(loopPct)) {
+    chips.push({
+      key: "loop-pct",
+      label: `Loop: ${ordinalPct(loopPct, true)}`,
+      tone: loopPct >= 0.5 ? "pass" : loopPct < 0.2 ? "warn" : "neutral",
+      help: "Out-of-fold percentile of this loop vs. published tagged loops.",
+    });
+  }
+
+  if (!chips.length && typeof rankScore === "number" && Number.isFinite(rankScore)) {
+    chips.push({
+      key: "rank-score",
+      label: `Rank score: ${rankScore.toFixed(2)}`,
+      tone: "neutral",
+      help: "Within-protein tag-site ranker score for this pick.",
+    });
+  }
+  return chips;
+}
+
 export function SiteCard({
   site,
   allSites,
@@ -139,11 +192,16 @@ export function SiteCard({
   const hasSource = !isRedacted(site.source.path) && !isRedacted(site.source.commit);
   const redactedProvenance = !hasDecidedBy && !site.rationale;
   const dossier = primary ? extractDossierSummary(site.rationale) : null;
+  const scoreChips = extractScoreChips(site.rationale);
   const refoldMetrics = primary ? parseRefoldMetrics(model?.note, site.status_detail) : [];
   const nearest =
     primary && (contacts?.length || curatedPositions?.size)
       ? nearestContactInfo(site.insert_after_residue, contacts ?? [], curatedPositions ?? new Set())
       : null;
+  const metaParts: string[] = [];
+  if (site.site_source === "agent_proposer") metaParts.push("agent proposal");
+  if (!primary && site.rank != null) metaParts.push(`rank ${site.rank}`);
+  if (site.confidence) metaParts.push(`${site.confidence} confidence`);
   return (
     <div
       className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
@@ -165,14 +223,21 @@ export function SiteCard({
             {focused ? "shown on structure" : "show on structure"}
           </button>
         ) : null}
-        <span className={styles.muted}>
-          {SOURCE_LABEL[site.site_source ?? "rung_builder"]}
-          {site.rank != null ? ` · rank ${site.rank}` : ""}
-          {site.confidence ? ` · ${site.confidence} confidence` : ""}
-        </span>
+        {metaParts.length ? <span className={styles.muted}>{metaParts.join(" · ")}</span> : null}
       </div>
-      {refoldMetrics.length || nearest ? (
-        <div className={styles.metricStrip} aria-label="Refold QC and contact clearance for this pick">
+      {scoreChips.length || refoldMetrics.length || nearest ? (
+        <div className={styles.metricStrip} aria-label="Scores, refold QC and contact clearance for this pick">
+          {scoreChips.map((s) => (
+            <span
+              key={s.key}
+              className={
+                s.tone === "pass" ? styles.metricPass : s.tone === "warn" ? styles.metricWarn : styles.metricNeutral
+              }
+              title={s.help}
+            >
+              {s.label}
+            </span>
+          ))}
           {refoldMetrics.map((m) => (
             <span
               key={m.label}

@@ -131,13 +131,33 @@ export function explainRungContext(
     if (gpiMention) reasons.push("C-terminus is GPI-anchored");
     else if (last === "I") reasons.push("C-terminus is intracellular");
     else if (last === "M") reasons.push("C-terminus ends in a TM helix");
-    if (reasons.length === 2) {
-      return `Tagged in an internal extracellular loop because neither terminus is free for extracellular tagging (${reasons.join("; ")}).`;
+    let base =
+      reasons.length === 2
+        ? `Tagged in an internal extracellular loop because neither terminus is free for extracellular tagging (${reasons.join("; ")}).`
+        : reasons.length === 1
+          ? `Tagged in an internal extracellular loop (${reasons[0]}).`
+          : "Tagged in an exposed internal extracellular loop selected to avoid binding sites and preserve native folding.";
+
+    const hasSnorkel = member.sites.some(
+      (s) =>
+        s.is_primary !== false &&
+        (/snorkel/i.test(s.decision ?? "") || /snorkel/i.test(s.cassette ?? "")),
+    );
+    if (!hasSnorkel && !gpiMention && last === "I" && topology) {
+      const lastTm = topology.lastIndexOf("M");
+      if (lastTm >= 0) {
+        const cTailAa = topology.length - 1 - lastTm;
+        if (cTailAa > 60) {
+          base += ` No C-terminal snorkel backup: the cytoplasmic C-tail extends ${cTailAa} aa past the last TM helix (too far from the membrane to tether a snorkel TM).`;
+        } else {
+          const loopPct = primary?.rationale?.best_region_pct_of_published_regions;
+          if (typeof loopPct === "number" && loopPct >= 0.25) {
+            base += " No C-terminal snorkel backup needed because the top loop clears our published-loop threshold.";
+          }
+        }
+      }
     }
-    if (reasons.length === 1) {
-      return `Tagged in an internal extracellular loop (${reasons[0]}).`;
-    }
-    return "Tagged in an exposed internal extracellular loop selected to avoid binding sites and preserve native folding.";
+    return base;
   }
   if (rung.startsWith("n after sp")) {
     if (primary?.leader?.toLowerCase().startsWith("igk")) {
