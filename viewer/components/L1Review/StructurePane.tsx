@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
 import {
   l1ModelMap,
   l1ResidueSegments,
@@ -16,7 +16,7 @@ import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
-import { COLORS, formatModelNote, siteColor, structureTabLabel } from "./helpers";
+import { COLORS, formatFasta, formatModelNote, siteColor, structureTabLabel } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export const HOMOMER_TAB_ID = "__schweke_homomer__";
@@ -116,6 +116,8 @@ export function StructurePane({
   homomerMarksAligned?: boolean;
   canonicalSequence?: string | null;
 }) {
+  const [loadedSeq, setLoadedSeq] = useState<string | null>(null);
+  const [copiedSeq, setCopiedSeq] = useState(false);
   const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
   const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
   const hasAgentAlt = sites.some((s) => s.is_primary === false && s.site_source === "agent_proposer");
@@ -350,6 +352,7 @@ export function StructurePane({
                 }
               : null
           }
+          onSequenceReady={setLoadedSeq}
         />
       ) : (
         <p className={styles.muted}>No model for this member.</p>
@@ -479,6 +482,51 @@ export function StructurePane({
           ) : null}
         </p>
       ) : null}
+      {loadedSeq && !homomerActive ? (() => {
+        const kindLabel = model?.kind === "tagged" ? "Tagged construct sequence" : "Native protein sequence";
+        const fastaHeader = [
+          member.gene_symbol,
+          model?.kind === "tagged" ? (model.site_id ?? "tagged") : (member.design_id ?? "native"),
+          model?.kind ?? "model",
+          `${loadedSeq.length}aa`,
+        ].join("|");
+        const fasta = formatFasta(fastaHeader, loadedSeq);
+        return (
+          <div className={styles.seqRow}>
+            <details className={styles.seqDetails}>
+              <summary>{kindLabel} ({loadedSeq.length} aa)</summary>
+              <pre className={styles.seqPre}>{fasta}</pre>
+              <p className={styles.seqCatalogNote}>
+                Codon-diversified synthesis DNA inserts and barcodes are in{" "}
+                <a
+                  href="https://github.com/Deliverome-Project/deliverome-surfaceome-library-v1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  deliverome-surfaceome-library-v1 (l1_order_catalog.tsv.gz) ↗
+                </a>
+                .
+              </p>
+            </details>
+            <button
+              type="button"
+              className={styles.copySeqBtn}
+              title={`Copy ${loadedSeq.length} aa sequence in FASTA format`}
+              onClick={() => {
+                try {
+                  navigator.clipboard?.writeText(fasta);
+                  setCopiedSeq(true);
+                  window.setTimeout(() => setCopiedSeq(false), 1500);
+                } catch {
+                  /* clipboard unavailable */
+                }
+              }}
+            >
+              {copiedSeq ? "Copied FASTA ✓" : "Copy FASTA"}
+            </button>
+          </div>
+        );
+      })() : null}
     </section>
   );
 }

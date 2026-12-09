@@ -648,4 +648,29 @@ span.insertSuggested { pointer-events: none; }
   transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .copyLinkBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
+.seqRow {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;
+  margin-top: 0.35rem; font-size: 0.78rem;
+}
+.seqDetails { flex: 1 1 auto; min-width: 0; }
+.seqDetails summary {
+  cursor: pointer; color: var(--muted); user-select: none; font-size: 0.78rem;
+}
+.seqDetails summary:hover { color: var(--ink); }
+.seqPre {
+  margin: 0.35rem 0 0.25rem; padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg-soft); color: var(--ink);
+  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.45;
+  overflow-x: auto; user-select: all; white-space: pre;
+}
+.seqCatalogNote { margin: 0; font-size: 0.75rem; color: var(--muted); }
+.seqCatalogNote a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.copySeqBtn {
+  flex: 0 0 auto; font: inherit; font-size: 0.75rem;
+  padding: 0.12rem 0.55rem; border-radius: var(--radius-pill);
+  border: 1px solid var(--line); background: var(--bg-soft); color: var(--muted); cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.copySeqBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
 .extTagSection { margin-top: var(--space-3); }

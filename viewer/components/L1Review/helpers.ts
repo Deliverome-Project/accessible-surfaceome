@@ -210,6 +210,16 @@ export function writeUrl(s: UrlFilters) {
   window.history.replaceState(null, "", buildReviewUrl(s));
 }
 
+/** Format an amino acid sequence as standard 60-column wrapped FASTA. */
+export function formatFasta(header: string, seq: string, width = 60): string {
+  const clean = seq.replace(/\s+/g, "").toUpperCase();
+  const lines: string[] = [`>${header.replace(/^>+/, "").trim()}`];
+  for (let i = 0; i < clean.length; i += width) {
+    lines.push(clean.slice(i, i + width));
+  }
+  return lines.join("\n");
+}
+
 export type L1IndexState = { kind: "loading" } | L1IndexFetch;
 
 /** What a reviewer has chosen for one member and not yet saved. */
