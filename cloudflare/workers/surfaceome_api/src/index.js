@@ -57,6 +57,7 @@ import { handleL1Design, handleL1DesignIndex } from "./routes/l1_design.js";
 import {
   handleL1ReviewExport,
   handleL1ReviewList,
+  handleL1ReviewPublic,
   handleL1ReviewSubmit,
   handleL1ReviewWhoami,
 } from "./routes/l1_review.js";
@@ -136,7 +137,7 @@ async function routeRequest(request, env, ctx) {
         if (limited) return limited;
         return handleUsageEvent(request, env);
       }
-      if (path === "/v1/l1-review") return handleL1ReviewSubmit(request, env);
+      if (path === "/v1/l1-review") return handleL1ReviewSubmit(request, env, ctx);
       return json({ error: "method_not_allowed" }, { status: 405, ttl: 0 });
     }
     if (request.method !== "GET" && !isHead) {
@@ -222,6 +223,7 @@ async function dispatchRead(request, env, ctx, path, url) {
     if ((m = path.match(/^\/v1\/internalization\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleInternalization(env, m[1]));
     if ((m = path.match(/^\/v1\/tag-sites\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleTagSites(env, m[1]));
     if (path === "/v1/l1-review") return handleL1ReviewList(request, env);
+    if (path === "/v1/l1-review/public") return handleL1ReviewPublic(env);
     if (path === "/v1/l1-review/whoami") return handleL1ReviewWhoami(request, env);
     if (path === "/v1/l1-review/export.tsv") return handleL1ReviewExport(request, env);
     // Not behind withEdgeCache: its KV tier holds a read for up to an hour, and a new

@@ -42,16 +42,21 @@ import worker, { classifyUsagePage } from "./worker.mjs";
 const [, , outPath] = process.argv;
 globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
 
-// Any outbound fetch (e.g. Turnstile siteverify) must fail loudly — L1 review writes do not use Turnstile.
+// Any outbound fetch (e.g. Turnstile siteverify) must fail loudly unless explicitly allowed for Resend email tests.
 const fetchCalls = [];
-globalThis.fetch = async (url) => {
-  fetchCalls.push(String(url));
+let allowResend = false;
+globalThis.fetch = async (url, init) => {
+  const s = String(url);
+  fetchCalls.push({ url: s, body: init?.body ? JSON.parse(String(init.body)) : null });
+  if (allowResend && s === "https://api.resend.com/emails") {
+    return new Response(JSON.stringify({ id: "email-1" }), { status: 200 });
+  }
   throw new Error(`unexpected fetch ${url}`);
 };
 
-// D1 stub: records INSERTs; `legacy` rejects the auth_method column like a
+// D1 stub: records INSERTs; `legacy` rejects auth_method/is_public columns like a
 // database that has only migration l1_review_v1.
-const makeDb = ({ legacy = false } = {}) => {
+const makeDb = ({ legacy = false, rows = null } = {}) => {
   const inserts = [];
   return {
     inserts,
@@ -60,14 +65,25 @@ const makeDb = ({ legacy = false } = {}) => {
       return {
         bind(...v) { args = v; return this; },
         async run() {
-          if (legacy && sql.includes("auth_method")) {
-            throw new Error("D1_ERROR: table l1_review has no column named auth_method: SQLITE_ERROR");
+          if (legacy && (sql.includes("auth_method") || sql.includes("is_public"))) {
+            const col = sql.includes("auth_method") ? "auth_method" : "is_public";
+            throw new Error(`D1_ERROR: table l1_review has no column named ${col}: SQLITE_ERROR`);
           }
           const cols = sql.match(/\(([^)]*)\)\s*VALUES/s)[1].split(",").map((c) => c.trim());
           inserts.push(Object.fromEntries(cols.map((c, i) => [c, args[i]])));
           return { success: true };
         },
-        async all() { return { results: [] }; },
+        async all() {
+          if (legacy && sql.includes("is_public")) {
+            throw new Error("D1_ERROR: no such column: is_public: SQLITE_ERROR");
+          }
+          if (!rows) return { results: [] };
+          const list = sql.includes("FROM l1_alt_tag") ? (rows.alt_tags ?? []) : (rows.reviews ?? []);
+          const filtered = sql.includes("WHERE is_public = 1")
+            ? list.filter((r) => r.is_public === 1).map(({ auth_method, ...rest }) => rest)
+            : list;
+          return { results: filtered };
+        },
         async first() { return null; },
       };
     },
@@ -176,6 +192,42 @@ out.read_no_token = await call(baseEnv(), { method: "GET" });
 out.read_invite_token = await call(baseEnv(), { method: "GET", invite: "sab-code-42" });
 out.read_token = await call(baseEnv(), { method: "GET", token: "s3cret" });
 out.export_no_token = await call(baseEnv(), { method: "GET", path: "/v1/l1-review/export.tsv" });
+
+// Public opt-in reads (/v1/l1-review/public) return only is_public=1 rows without auth_method.
+{
+  const seeded = makeDb({
+    rows: {
+      reviews: [
+        { review_id: "r-pub", reviewer: "Ada", gene_symbol: "GENEE", verdict: "good", is_public: 1, auth_method: "rate_limited" },
+        { review_id: "r-priv", reviewer: "Bob", gene_symbol: "GENEE", verdict: "no", is_public: 0, auth_method: "invite" },
+      ],
+      alt_tags: [
+        { suggestion_id: "a-pub", reviewer: "Ada", gene_symbol: "GENEE", insert_after_residue: 60, is_public: 1, auth_method: "rate_limited" },
+        { suggestion_id: "a-priv", reviewer: "Bob", gene_symbol: "GENEE", insert_after_residue: 80, is_public: 0, auth_method: "token" },
+      ],
+    },
+  });
+  out.public_read = await call(baseEnv({ FEEDBACK_DB: seeded }), { method: "GET", path: "/v1/l1-review/public" });
+  out.public_read_legacy = await call(baseEnv({ FEEDBACK_DB: makeDb({ legacy: true }) }), { method: "GET", path: "/v1/l1-review/public" });
+}
+
+// Public opt-in write + Resend email notification when RESEND_API_KEY + MAINTAINER_EMAIL are set.
+{
+  allowResend = true;
+  const before = fetchCalls.length;
+  const env = baseEnv({ RESEND_API_KEY: "re_test_key", MAINTAINER_EMAIL: "becca@deliverome.org" });
+  const rPub = await call(env, { body: { ...verdict, is_public: true, reason: "Looks great" } });
+  const rPriv = await call(env, { body: { ...alt, is_public: false } });
+  allowResend = false;
+  out.public_and_resend = {
+    pub_status: rPub.status,
+    pub_is_public: rPub.body.is_public,
+    priv_status: rPriv.status,
+    priv_is_public: rPriv.body.is_public,
+    inserts: env.FEEDBACK_DB.inserts.slice(),
+    fetches: fetchCalls.slice(before),
+  };
+}
 
 // Magic-link whoami resolves pre-filled reviewer name without leaking reviews.
 out.whoami_named = await call(baseEnv(), { method: "GET", path: "/v1/l1-review/whoami", invite: "aashish-key" });
@@ -427,3 +479,31 @@ def test_feedback_moderation_requires_post(results: dict) -> None:
 def test_usage_sections_classify_v1_review_and_surface_proteomics(results: dict) -> None:
     assert results["usage"]["v1_review"] == {"page": "v1-review", "gene": ""}
     assert results["usage"]["surface_proteomics"] == {"page": "surface-proteomics", "gene": ""}
+
+
+def test_public_opt_in_endpoint_filters_private_rows_and_omits_auth_method(results: dict) -> None:
+    pub = results["public_read"]
+    assert pub["status"] == 200
+    assert [r["review_id"] for r in pub["body"]["reviews"]] == ["r-pub"]
+    assert [a["suggestion_id"] for a in pub["body"]["alt_tags"]] == ["a-pub"]
+    assert "auth_method" not in pub["body"]["reviews"][0]
+    assert "auth_method" not in pub["body"]["alt_tags"][0]
+
+    legacy = results["public_read_legacy"]
+    assert legacy["status"] == 200
+    assert legacy["body"] == {"reviews": [], "alt_tags": []}
+
+
+def test_public_flag_and_resend_email_notification(results: dict) -> None:
+    pr = results["public_and_resend"]
+    assert pr["pub_status"] == 201
+    assert pr["pub_is_public"] == 1
+    assert pr["priv_status"] == 201
+    assert pr["priv_is_public"] == 0
+    assert pr["inserts"][0]["is_public"] == 1
+    assert pr["inserts"][1]["is_public"] == 0
+    assert len(pr["fetches"]) == 2
+    assert pr["fetches"][0]["url"] == "https://api.resend.com/emails"
+    assert "[L1 Review] GENEE" in pr["fetches"][0]["body"]["subject"]
+    assert "(public)" in pr["fetches"][0]["body"]["subject"]
+    assert "(private)" in pr["fetches"][1]["body"]["subject"]

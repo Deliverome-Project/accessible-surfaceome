@@ -7,6 +7,7 @@ import { sha256Hex, timingSafeEqualStr } from "../lib/crypto.js";
 import { checkRateLimit } from "../lib/cache.js";
 
 import { L1_LOAD_OK } from "./l1_design.js";
+import { escapeHtml, sendFeedbackEmail } from "./feedback_render.js";
 
 // --- L1 review page: verdicts + alternative-tag suggestions (private) ---
 //
@@ -143,7 +144,7 @@ export async function l1Insert(env, sql, vals) {
       const m = curSql.match(/\(([^)]+)\)\s*VALUES/i);
       if (!m) throw err;
       const cols = m[1].split(",").map((s) => s.trim());
-      const drop = ["site_signature", "auth_method"].find((col) => msg.includes(col) && cols.includes(col));
+      const drop = ["site_signature", "auth_method", "is_public"].find((col) => msg.includes(col) && cols.includes(col));
       if (!drop) throw err;
       const idx = cols.indexOf(drop);
       cols.splice(idx, 1);
@@ -160,7 +161,40 @@ export function l1Str(v, max) {
   return s ? s.slice(0, max) : null;
 }
 
-export async function handleL1ReviewSubmit(request, env) {
+function notifyL1ReviewEmail(env, ctx, info) {
+  if (!env.RESEND_API_KEY || !env.MAINTAINER_EMAIL) return;
+  const gene = String(info.gene || "");
+  const reviewer = String(info.reviewer || "");
+  const vis = info.isPublic ? "public" : "private";
+  const pageUrl = `https://surfaceome.deliverome.org/v1-review/${encodeURIComponent(gene)}/`;
+  const summary =
+    info.kind === "alt_tag"
+      ? (info.residue != null ? `Suggested after ${info.residue}` : `Suggested ${info.placement}`)
+      : (info.verdict === "good" ? "Site looks right" : "Concern");
+  const subject = `[L1 Review] ${gene} — ${summary} by ${reviewer} (${vis})`;
+  const html = `
+    <div style="font-family:system-ui,sans-serif;color:#1f1718;max-width:600px;line-height:1.5">
+      <h2 style="margin-top:0">L1 Library Review: <a href="${pageUrl}">${escapeHtml(gene)}</a></h2>
+      <p><strong>${escapeHtml(summary)}</strong> by <strong>${escapeHtml(reviewer)}</strong> (${escapeHtml(info.designId)})</p>
+      ${info.reason ? `<p style="white-space:pre-wrap;border-left:3px solid #e5ded3;padding-left:0.9em">${escapeHtml(info.reason)}</p>` : ""}
+      <p style="color:#6f5d5a;font-size:0.88em">
+        Visibility: <strong>${info.isPublic ? "Public on /v1-review/" : "Private to Deliverome team"}</strong>
+        ${info.siteId ? ` · Site: <code>${escapeHtml(info.siteId)}</code>` : ""}
+        · <a href="${pageUrl}">Open ${escapeHtml(gene)} in /v1-review/</a>
+      </p>
+    </div>
+  `;
+  const p = sendFeedbackEmail({
+    apiKey: env.RESEND_API_KEY,
+    from: env.MAINTAINER_EMAIL,
+    to: env.MAINTAINER_EMAIL,
+    subject,
+    html,
+  });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p);
+}
+
+export async function handleL1ReviewSubmit(request, env, ctx) {
   if (!env.FEEDBACK_DB) return json({ error: "review_disabled" }, { status: 503, ttl: 0 });
   let body;
   try {
@@ -189,6 +223,7 @@ export async function handleL1ReviewSubmit(request, env) {
   const sha = l1Str(body.sequence_sha256, 64);
   const siteSig = l1Str(body.site_signature, 512);
   const reason = l1Str(body.reason, 4000);
+  const isPublic = body.is_public === true || body.is_public === 1 ? 1 : 0;
   const honeypot = String(body.website ?? "").trim();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -196,19 +231,21 @@ export async function handleL1ReviewSubmit(request, env) {
     if (body.verdict !== "good" && body.verdict !== "no") return badRequest("invalid_verdict");
     if (body.verdict === "no" && !reason) return badRequest("reason_required");
     if (honeypot) {
-      return json({ ok: true, review_id: id, created_at: now, auth_method: "rate_limited" }, { status: 201, ttl: 0 });
+      return json({ ok: true, review_id: id, created_at: now, is_public: isPublic, auth_method: "rate_limited" }, { status: 201, ttl: 0 });
     }
     const auth = await l1ReviewWriteAuth(request, env, inviteInfo);
     if (auth.denied) return auth.denied;
+    const siteIdVal = l1Str(body.site_id, 80);
     await l1Insert(
       env,
       `INSERT INTO l1_review (review_id, created_at, reviewer, member_id, design_id, sequence_sha256,
-                              gene_symbol, site_id, verdict, reason, load_version, site_signature, auth_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, now, reviewer, memberId, designId, sha, gene, l1Str(body.site_id, 80), body.verdict,
-        reason, loadVersion, siteSig, auth.authMethod],
+                              gene_symbol, site_id, verdict, reason, load_version, site_signature, auth_method, is_public)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, now, reviewer, memberId, designId, sha, gene, siteIdVal, body.verdict,
+        reason, loadVersion, siteSig, auth.authMethod, isPublic],
     );
-    return json({ ok: true, review_id: id, created_at: now, auth_method: auth.authMethod }, { status: 201, ttl: 0 });
+    notifyL1ReviewEmail(env, ctx, { kind: "verdict", gene, designId, siteId: siteIdVal, reviewer, verdict: body.verdict, reason, isPublic });
+    return json({ ok: true, review_id: id, created_at: now, is_public: isPublic, auth_method: auth.authMethod }, { status: 201, ttl: 0 });
   }
   if (body.kind === "alt_tag") {
     const placement = String(body.placement ?? "");
@@ -222,7 +259,7 @@ export async function handleL1ReviewSubmit(request, env) {
       return badRequest("residue_required");
     }
     if (honeypot) {
-      return json({ ok: true, suggestion_id: id, created_at: now, auth_method: "rate_limited" }, { status: 201, ttl: 0 });
+      return json({ ok: true, suggestion_id: id, created_at: now, is_public: isPublic, auth_method: "rate_limited" }, { status: 201, ttl: 0 });
     }
     const auth = await l1ReviewWriteAuth(request, env, inviteInfo);
     if (auth.denied) return auth.denied;
@@ -230,12 +267,13 @@ export async function handleL1ReviewSubmit(request, env) {
       env,
       `INSERT INTO l1_alt_tag (suggestion_id, created_at, reviewer, member_id, design_id, sequence_sha256,
                                gene_symbol, insert_after_residue, placement, cassette_variant, reason,
-                               load_version, site_signature, auth_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               load_version, site_signature, auth_method, is_public)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, now, reviewer, memberId, designId, sha, gene, residue, placement,
-        l1Str(body.cassette_variant, 120), reason, loadVersion, siteSig, auth.authMethod],
+        l1Str(body.cassette_variant, 120), reason, loadVersion, siteSig, auth.authMethod, isPublic],
     );
-    return json({ ok: true, suggestion_id: id, created_at: now, auth_method: auth.authMethod }, { status: 201, ttl: 0 });
+    notifyL1ReviewEmail(env, ctx, { kind: "alt_tag", gene, designId, reviewer, residue, placement, reason, isPublic });
+    return json({ ok: true, suggestion_id: id, created_at: now, is_public: isPublic, auth_method: auth.authMethod }, { status: 201, ttl: 0 });
   }
   return badRequest("invalid_kind");
 }
@@ -256,6 +294,34 @@ export async function handleL1ReviewList(request, env) {
   const denied = await l1ReviewAuth(request, env);
   if (denied) return denied;
   return json(await l1ReviewRows(env), { ttl: 0 });
+}
+
+// Public read endpoint: returns ONLY rows where the reviewer opted into public sharing
+// (is_public = 1), omitting internal fields like auth_method. Resilient before migration.
+export async function handleL1ReviewPublic(env) {
+  if (!env.FEEDBACK_DB) return json({ reviews: [], alt_tags: [] }, { ttl: 0 });
+  try {
+    const [reviews, alts] = await Promise.all([
+      env.FEEDBACK_DB.prepare(
+        `SELECT review_id, created_at, reviewer, member_id, design_id, sequence_sha256,
+                gene_symbol, site_id, verdict, reason, load_version, site_signature, is_public
+         FROM l1_review WHERE is_public = 1 ORDER BY created_at, review_id LIMIT ?`,
+      ).bind(L1_REVIEW_ROW_LIMIT).all(),
+      env.FEEDBACK_DB.prepare(
+        `SELECT suggestion_id, created_at, reviewer, member_id, design_id, sequence_sha256,
+                gene_symbol, insert_after_residue, placement, cassette_variant, reason,
+                load_version, site_signature, is_public
+         FROM l1_alt_tag WHERE is_public = 1 ORDER BY created_at, suggestion_id LIMIT ?`,
+      ).bind(L1_REVIEW_ROW_LIMIT).all(),
+    ]);
+    return json({ reviews: reviews?.results ?? [], alt_tags: alts?.results ?? [] }, { ttl: 0 });
+  } catch (err) {
+    const msg = String(err?.message ?? err).toLowerCase();
+    if (isMissingTable(err) || msg.includes("no such column")) {
+      return json({ reviews: [], alt_tags: [] }, { ttl: 0 });
+    }
+    throw err;
+  }
 }
 
 export const L1_EXPORT_COLS = [
