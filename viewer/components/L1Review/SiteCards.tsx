@@ -16,6 +16,8 @@ import {
 import { InfoTip } from "../InfoTip/InfoTip";
 import { Rationale, ordinalPct } from "./SiteRationale";
 import {
+  formatRejectedAlternative,
+  formatSiteReason,
   formatStatusDetailChips,
   isRedacted,
   siteColor,
@@ -202,6 +204,47 @@ export function SiteCard({
   if (site.site_source === "agent_proposer") metaParts.push("agent proposal");
   if (!primary && site.rank != null) metaParts.push(`rank ${site.rank}`);
   if (site.confidence) metaParts.push(`${site.confidence} confidence`);
+  const cleanReason = formatSiteReason(site.reason);
+  const cleanRejected = formatRejectedAlternative(site.rejected_alternative);
+  const decisionText = site.decision ? explainDecision(site.decision) : null;
+  const hideRedundantDecision =
+    !!decisionText &&
+    !!cleanReason &&
+    /^(?:internal\b|native\b)/i.test(site.decision ?? "");
+  const detailChips = site.status_detail
+    ? formatStatusDetailChips(site.status_detail, {
+        hasIgkBadge: site.leader === "igk",
+        hasRefoldMetrics: refoldMetrics.length > 0,
+        hasDecision: !!decisionText && (primary && site.status === "built"),
+      })
+    : [];
+  const trailingDetailRows = (
+    <>
+      {hasImplementedBy ? (
+        <div>
+          <dt>implemented by</dt>
+          <dd>{site.implemented_by}</dd>
+        </div>
+      ) : null}
+      <div>
+        <dt>cassette</dt>
+        <dd>{site.cassette ?? "—"}{site.cassette_aa != null ? ` (${site.cassette_aa} aa inserted)` : ""}</dd>
+      </div>
+      {hasSource ? (
+        <div>
+          <dt>source</dt>
+          <dd className={styles.mono}>
+            {site.source.pr != null ? `design PR ${site.source.pr} (${site.source.pr_state ?? "?"}) · ` : ""}
+            {site.source.commit.slice(0, 8)} · {site.source.path}
+          </dd>
+        </div>
+      ) : null}
+      <div>
+        <dt>site id</dt>
+        <dd className={styles.mono}>{site.site_id}</dd>
+      </div>
+    </>
+  );
   return (
     <div
       className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
@@ -212,7 +255,7 @@ export function SiteCard({
         <strong>{primary ? (pickTag ? `Current ${pickTag}` : "Current pick") : "Alternative"}</strong>
         <span>{l1SiteLabel(site, length)}</span>
         {site.leader === "igk" ? <span className={styles.badge}>Igκ leader</span> : null}
-        <StatusPill status={site.status} />
+        {!(primary && site.status === "built") ? <StatusPill status={site.status} /> : null}
         {onShow && site.insert_after_residue != null ? (
           <button
             type="button"
@@ -259,72 +302,77 @@ export function SiteCard({
           ) : null}
         </div>
       ) : null}
-      <dl className={styles.why}>
-        {hasDecidedBy ? (<><dt>decided by</dt><dd>{site.decided_by}</dd></>) : null}
-        {site.reason ? (<><dt>reason</dt><dd>{site.reason}</dd></>) : null}
-        {site.rejected_alternative ? (<><dt>rejected alternative</dt><dd>{site.rejected_alternative}</dd></>) : null}
-        {site.decision ? (<><dt>decision</dt><dd>{explainDecision(site.decision)}</dd></>) : null}
-        {site.status_detail ? (() => {
-          const parts = formatStatusDetailChips(site.status_detail);
-          if (!parts.length) return null;
-          return (
-            <>
-              <dt>detail</dt>
-              <dd>
-                {parts.length > 1 ? (
-                  <ul className={styles.detailChips}>
-                    {parts.map((part, idx) => <li key={idx}>{part}</li>)}
-                  </ul>
-                ) : parts[0]}
-              </dd>
-            </>
-          );
-        })() : null}
-        {dossier ? (
-          <>
-            <dt>dossier</dt>
-            <dd className={styles.dossierSummary}>
-              {dossier.verdict ? (
-                <span className={dossier.verdict === "concern noted" ? styles.dossierFlag : styles.dossierBadge}>
-                  {dossier.verdict}
-                </span>
-              ) : null}
-              {dossier.driver ? <span className={styles.dossierDriver}>{dossier.driver}</span> : null}
-              {dossier.summary}
-              {dossier.citationCount > 0 ? (
-                <span className={styles.muted}>
-                  {" "}· {dossier.citationCount} {dossier.citationCount === 1 ? "citation" : "citations"} below
-                </span>
-              ) : null}
-            </dd>
-          </>
-        ) : null}
-      </dl>
-      <details className={styles.more}>
-        <summary>{site.rationale || hasSource ? "rationale, scores and source" : "construct & site details"}</summary>
-        {site.rationale ? (
-          <Rationale value={site.rationale} dossierSurfaced={!!dossier} />
-        ) : redactedProvenance ? (
-          <p className={styles.muted}>Internal design scores and provenance are withheld on this public API load.</p>
-        ) : (
-          <p className={styles.muted}>No scores recorded for this pick.</p>
-        )}
+      {dossier || hasDecidedBy || decisionText || cleanReason || cleanRejected || detailChips.length ? (
         <dl className={styles.why}>
-          {hasImplementedBy ? (<><dt>implemented by</dt><dd>{site.implemented_by}</dd></>) : null}
-          <dt>cassette</dt>
-          <dd>{site.cassette ?? "—"}{site.cassette_aa != null ? ` (${site.cassette_aa} aa inserted)` : ""}</dd>
-          {hasSource ? (
+          {dossier ? (
             <>
-              <dt>source</dt>
-              <dd className={styles.mono}>
-                {site.source.pr != null ? `design PR ${site.source.pr} (${site.source.pr_state ?? "?"}) · ` : ""}
-                {site.source.commit.slice(0, 8)} · {site.source.path}
+              <dt>assessment</dt>
+              <dd className={styles.dossierSummary}>
+                {dossier.verdict ? (
+                  <span className={dossier.verdict === "concern noted" ? styles.dossierFlag : styles.dossierBadge}>
+                    {dossier.verdict}
+                  </span>
+                ) : null}
+                {dossier.driver ? <span className={styles.dossierDriver}>{dossier.driver}</span> : null}
+                {dossier.summary}
+                {dossier.citationCount > 0 ? (
+                  <span className={styles.muted}>
+                    {" "}· {dossier.citationCount} {dossier.citationCount === 1 ? "citation" : "citations"} below
+                  </span>
+                ) : null}
               </dd>
             </>
           ) : null}
-          <dt>site id</dt>
-          <dd className={styles.mono}>{site.site_id}</dd>
+          {decisionText && !hideRedundantDecision ? (
+            <>
+              <dt>strategy</dt>
+              <dd>
+                {decisionText}
+                {cleanReason ? ` — ${cleanReason}` : ""}
+              </dd>
+            </>
+          ) : null}
+          {cleanReason && (hideRedundantDecision || !decisionText) ? (
+            <>
+              <dt>selection</dt>
+              <dd>{cleanReason}</dd>
+            </>
+          ) : null}
+          {cleanRejected ? (<><dt>rejected alternative</dt><dd>{cleanRejected}</dd></>) : null}
+          {hasDecidedBy ? (<><dt>decided by</dt><dd>{site.decided_by}</dd></>) : null}
+          {detailChips.length ? (
+            <>
+              <dt>detail</dt>
+              <dd>
+                {detailChips.length > 1 ? (
+                  <ul className={styles.detailChips}>
+                    {detailChips.map((part, idx) => <li key={idx}>{part}</li>)}
+                  </ul>
+                ) : detailChips[0]}
+              </dd>
+            </>
+          ) : null}
         </dl>
+      ) : null}
+      <details className={styles.more}>
+        <summary>{site.rationale || hasSource ? "Details, scores & citations" : "Construct & site details"}</summary>
+        {site.rationale ? (
+          <Rationale
+            value={site.rationale}
+            dossierSurfaced={!!dossier}
+            hideRefoldVerdict={refoldMetrics.length > 0}
+            trailingRows={trailingDetailRows}
+          />
+        ) : (
+          <>
+            {redactedProvenance ? (
+              <p className={styles.muted}>Internal design scores and provenance are withheld on this public API load.</p>
+            ) : (
+              <p className={styles.muted}>No scores recorded for this pick.</p>
+            )}
+            <dl className={styles.kv}>{trailingDetailRows}</dl>
+          </>
+        )}
       </details>
     </div>
   );

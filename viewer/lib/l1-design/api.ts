@@ -191,6 +191,14 @@ export async function fetchCuratedContacts(acc: string, signal?: AbortSignal): P
   }
 }
 
+export interface L1ExternalTagSource {
+  pmid?: string | number | null;
+  doi?: string | null;
+  url?: string | null;
+  citation?: string | null;
+  claim?: string | null;
+}
+
 export interface L1ExternalTagSite {
   site_id: string;
   provenance: string;
@@ -199,12 +207,19 @@ export interface L1ExternalTagSite {
   residue_before?: string | null;
   residue_after?: string | null;
   residue_label?: string | null;
+  compartment?: string | null;
+  topology_state?: string | null;
   extracellular: boolean;
   tag_type: string;
+  evidence_type?: string | null;
   rationale?: string | null;
   functional_impact_measured?: string | null;
   validation_level?: string | null;
-  sources?: { pmid?: string | null; doi?: string | null }[];
+  position_evidence?: string | null;
+  position_frame?: string | null;
+  cited_tag_residue?: number | null;
+  confidence?: string | null;
+  sources?: L1ExternalTagSource[];
 }
 
 export interface L1RenderableExternalTagSite {

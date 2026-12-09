@@ -210,10 +210,10 @@ export function MemberDetail({
         resi,
         color: ext.isTedman ? COLORS.tedman : COLORS.litTag,
         radius: ext.isTedman ? 2.8 : 2.6,
-        label: ext.isTedman ? `Tedman ${ext.tagType}` : `lit ${ext.tagType}`,
+        label: ext.isTedman ? `Tedman 2026 ${ext.tagType}` : `lit ${ext.tagType}`,
         hover: ext.isTedman
-          ? `Tedman control (${ext.tagType}, res ${ext.residue})`
-          : `literature tag (${ext.tagType}, after ${ext.residue})`,
+          ? `Tedman et al. 2026 (${ext.tagType}, res ${ext.residue})`
+          : `literature-validated tag (${ext.tagType}, after ${ext.residue})`,
       });
     }
   }
@@ -497,7 +497,11 @@ export function MemberDetail({
         ) : (
           <p className={styles.muted}>No tag site is recorded for this member yet.</p>
         )}
-        <ExternalTagSitesTable sites={externalTagSites} aligned={externalAligned} />
+        <ExternalTagSitesTable
+          sites={externalTagSites}
+          aligned={externalAligned}
+          geneSymbol={member.gene_symbol}
+        />
       </section>
       <section>
         <h3 className={styles.h3}>Contact sites</h3>
