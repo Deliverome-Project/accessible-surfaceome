@@ -2,8 +2,6 @@
 
 import {
   explainRungContext,
-  nearestContactInfo,
-  parseRefoldMetrics,
   visibleContacts,
   type CuratedContacts as CuratedContactsData,
   type L1Contact,
@@ -23,27 +21,22 @@ import styles from "./L1Review.module.css";
 export function DesignContextCard({
   member,
   topology,
-  model,
   geneContext,
-  curatedPositions,
 }: {
   member: Pick<L1Member, "gene_symbol" | "rung" | "sites" | "contacts">;
   topology: string | null | undefined;
-  model: Pick<L1Structure, "kind" | "site_id" | "mean_plddt" | "note"> | undefined;
+  model?: Pick<L1Structure, "kind" | "site_id" | "mean_plddt" | "note"> | undefined;
   geneContext: L1GeneContext | null | undefined;
-  curatedPositions: ReadonlySet<number>;
+  curatedPositions?: ReadonlySet<number>;
 }) {
-  const primary = member.sites.find((s) => s.is_primary !== false);
   const strategy = explainRungContext(member, topology, geneContext);
-  const metrics = parseRefoldMetrics(model?.note, primary?.status_detail);
-  const nearest = nearestContactInfo(primary?.insert_after_residue, member.contacts ?? [], curatedPositions);
   const hasBioFlags = !!(
     geneContext?.shedding?.present ||
     geneContext?.coReceptor ||
     geneContext?.epitopeMasking ||
     geneContext?.homoOligomer
   );
-  if (!strategy && !metrics.length && !nearest && !geneContext?.summary && !hasBioFlags) return null;
+  if (!strategy && !geneContext?.summary && !hasBioFlags) return null;
 
   return (
     <div className={styles.contextCard}>
@@ -51,35 +44,6 @@ export function DesignContextCard({
         <p className={styles.contextStrategy}>
           <strong>Why this strategy:</strong> {strategy}
         </p>
-      ) : null}
-      {metrics.length || nearest ? (
-        <div className={styles.metricStrip} aria-label="Refold QC and contact clearance">
-          {model?.kind === "tagged" && model.mean_plddt != null ? (
-            <span
-              className={model.mean_plddt >= 70 ? styles.metricPass : styles.metricWarn}
-              title="Mean predicted local distance difference test (pLDDT) across the tagged refold."
-            >
-              pLDDT {model.mean_plddt.toFixed(1)}
-            </span>
-          ) : null}
-          {metrics.map((m) => (
-            <span
-              key={m.label}
-              className={m.tone === "pass" ? styles.metricPass : m.tone === "warn" ? styles.metricWarn : styles.metricNeutral}
-              title={m.help}
-            >
-              {m.label} {m.value}
-            </span>
-          ))}
-          {nearest ? (
-            <span
-              className={nearest.distanceAa <= 10 ? styles.metricWarn : styles.metricPass}
-              title={`Sequence distance from the chosen tag insertion to the nearest annotated contact: ${nearest.label}.`}
-            >
-              {nearest.distanceAa <= 10 ? "⚠ " : ""}Nearest contact: {nearest.distanceAa} aa ({nearest.label})
-            </span>
-          ) : null}
-        </div>
       ) : null}
       {geneContext?.summary || hasBioFlags ? (
         <div className={styles.bioSection}>

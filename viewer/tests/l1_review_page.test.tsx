@@ -1100,12 +1100,12 @@ test("DesignContextCard explains BST2 dual-anchor strategy, refold QC metrics, n
   const strategy = explainRungContext(bst2Member, "I".repeat(20) + "M".repeat(20) + "O".repeat(140), bst2Ctx);
   assert.match(strategy ?? "", /N-terminus is intracellular; C-terminus is GPI-anchored/);
 
-  const metrics = parseRefoldMetrics("rung nterm; TM to native 0.934; site lDDT 0.963; SpyTag003 buried (RSA 0.17); ALFA RSA 0.614");
+  const metrics = parseRefoldMetrics("rung nterm; folded-core lDDT 0.969; site lDDT 0.963; SpyTag003 buried (RSA 0.17); ALFA RSA 0.614");
   assert.deepEqual(metrics.map((x) => [x.label, x.value, x.tone]), [
-    ["TM to native", "0.934", "pass"],
-    ["Site lDDT", "0.963", "pass"],
-    ["SpyTag003 RSA", "0.17", "warn"],
-    ["ALFA RSA", "0.614", "pass"],
+    ["Core fold intact", "(0.97)", "pass"],
+    ["Local site intact", "(0.96)", "pass"],
+    ["SpyTag buried", "(17%)", "warn"],
+    ["ALFA exposed", "(61%)", "pass"],
   ]);
 
   const near = nearestContactInfo(149, bst2Member.contacts ?? [], new Set([180]));
@@ -1115,21 +1115,38 @@ test("DesignContextCard explains BST2 dual-anchor strategy, refold QC metrics, n
     React.createElement(DesignContextCard, {
       member: bst2Member,
       topology: "I".repeat(20) + "M".repeat(20) + "O".repeat(140),
-      model: { kind: "tagged", site_id: "l1-p0188-a3", mean_plddt: 71.6, note: "TM to native 0.934; SpyTag003 RSA 0.686; ALFA RSA 0.78" },
       geneContext: bst2Ctx,
-      curatedPositions: new Set([180]),
     }),
   );
   assert.match(html, /Why this strategy:/);
   assert.match(html, /N-terminus is intracellular; C-terminus is GPI-anchored/);
-  assert.match(html, /pLDDT 71\.6/);
-  assert.match(html, /TM to native 0\.934/);
-  assert.match(html, /Nearest contact: 5 aa/);
   assert.match(html, /Proteolytic cleavage \/ shedding/);
   assert.match(html, /Furin \/ ADAM17/);
   assert.match(html, /Co-receptor \/ partner/);
   assert.match(html, /CD79A/);
   assert.match(html, /Homo-oligomer \(2-mer\)/);
+
+  // Per-pick refold metrics and nearest-contact clearance live on each SiteCard (so Pick 1 & Pick 2 each show their own).
+  const siteHtml = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: bst2Member.sites[0],
+      allSites: bst2Member.sites,
+      length: 180,
+      model: {
+        kind: "tagged",
+        site_id: "l1-p0188-a3",
+        refold_verdict: "pass",
+        note: "folded-core lDDT 0.969; site lDDT 0.893; SpyTag003 RSA 0.543; ALFA RSA 0.571",
+      },
+      contacts: bst2Member.contacts ?? [],
+      curatedPositions: new Set([180]),
+    }),
+  );
+  assert.match(siteHtml, /Core fold intact \(0\.97\)/);
+  assert.match(siteHtml, /Local site intact \(0\.89\)/);
+  assert.match(siteHtml, /SpyTag exposed \(54%\)/);
+  assert.match(siteHtml, /ALFA exposed \(57%\)/);
+  assert.match(siteHtml, /Nearest contact: 5 aa/);
 });
 
 test("ExternalTagSitesTable renders Tedman controls and literature tag sites with alignment note", () => {
