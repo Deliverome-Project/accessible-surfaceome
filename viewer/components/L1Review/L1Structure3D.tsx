@@ -381,7 +381,11 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   return (
     <div className={styles.viewerWrap}>
       <div className={styles.viewerStage}>
-        <div ref={ref} className={compact ? `${styles.viewer} ${styles.viewerCompact}` : styles.viewer} />
+        <div
+          ref={ref}
+          className={compact ? `${styles.viewer} ${styles.viewerCompact}` : styles.viewer}
+          style={onPick && hoverAtom ? { cursor: "pointer" } : undefined}
+        />
         {state === "loading" && <p className={styles.viewerNote} role="status" aria-live="polite">Loading model…</p>}
         {state === "error" && <p className={styles.viewerNote} role="alert">Could not load {pdbUrl}</p>}
         {state === "ready" && hoverLabel ? (

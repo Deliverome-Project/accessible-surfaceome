@@ -413,34 +413,51 @@ export function ReviewPanel({
       </div>
       {mine.length || alts.length ? (
         <div className={styles.history}>
-          <h4 className={styles.h4}>Recorded for this member, every reviewer, oldest first</h4>
-          <ul>
+          <h4 className={styles.h4}>Submitted notes (private to the Deliverome team)</h4>
+          <ul className={styles.historyList}>
             {mine.map((r) => {
               const isStanding = standing.has(r.review_id);
               const staleWhy = reviewStaleReason(r, member, loadVersion);
               const cls = !isStanding ? styles.superseded : staleWhy ? styles.staleRow : undefined;
+              const verdictLabel = r.verdict === "good" ? "Site looks right" : "Concern";
               return (
                 <li key={r.review_id} className={cls}>
-                  <span className={r.verdict === "good" ? styles.goodText : styles.noText}>{r.verdict === "good" ? "looks right" : "concern"}</span>{" "}
-                  {staleWhy ? <span className={styles.staleBadge} title={staleWhy}>out of date: {staleWhy}</span> : null}
-                  {staleWhy ? " " : ""}
-                  · {reviewScopeLabel(r.site_id, sites, member.ordered_length_aa)} · {r.reviewer} ·{" "}
-                  {r.created_at.slice(0, 16).replace("T", " ")}
-                  {isStanding ? "" : " · superseded by a later row"}
-                  {r.reason ? ` · ${r.reason}` : ""}
+                  <span className={r.verdict === "good" ? styles.goodText : styles.noText}>{verdictLabel}</span>
+                  {staleWhy ? (
+                    <>
+                      {" "}
+                      <span className={styles.staleBadge} title={staleWhy}>out of date: {staleWhy}</span>
+                    </>
+                  ) : null}
+                  {" · "}
+                  {reviewScopeLabel(r.site_id, sites, member.ordered_length_aa)}
+                  {" · "}
+                  <strong>{r.reviewer}</strong>
+                  {" · "}
+                  <span className={styles.muted}>{r.created_at.slice(0, 16).replace("T", " ")}</span>
+                  {isStanding ? "" : " · superseded"}
+                  {r.reason ? <span className={styles.historyNote}>{r.reason}</span> : null}
                 </li>
               );
             })}
-            {alts.map((a) => (
-              <li key={a.suggestion_id}>
-                <span className={styles.swatch} style={{ background: COLORS.suggestion }} /> another site:{" "}
-                {PLACEMENT_LABEL[a.placement]}
-                {a.insert_after_residue != null ? ` after ${a.insert_after_residue}` : ""}
-                {a.cassette_variant ? ` · ${a.cassette_variant}` : ""} · {a.reviewer} ·{" "}
-                {a.created_at.slice(0, 16).replace("T", " ")}
-                {a.reason ? ` · ${a.reason}` : ""}
-              </li>
-            ))}
+            {alts.map((a) => {
+              const where =
+                a.insert_after_residue != null
+                  ? `Suggested after ${a.insert_after_residue}`
+                  : `Suggested ${PLACEMENT_LABEL[a.placement]}`;
+              return (
+                <li key={a.suggestion_id}>
+                  <span className={styles.swatch} style={{ background: COLORS.suggestion }} />
+                  <strong>{where}</strong>
+                  {a.cassette_variant ? ` (${a.cassette_variant})` : ""}
+                  {" · "}
+                  <strong>{a.reviewer}</strong>
+                  {" · "}
+                  <span className={styles.muted}>{a.created_at.slice(0, 16).replace("T", " ")}</span>
+                  {a.reason ? <span className={styles.historyNote}>{a.reason}</span> : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

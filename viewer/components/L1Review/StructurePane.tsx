@@ -75,6 +75,7 @@ export function StructurePane({
   curatedAligned,
   curatedGene,
   suggested,
+  reviewerName,
   clearSuggested,
   homomer = null,
   homomerActive = false,
@@ -119,6 +120,7 @@ export function StructurePane({
   curatedAligned: boolean;
   curatedGene: CuratedContactsData | null;
   suggested: number | null;
+  reviewerName?: string | null;
   clearSuggested: () => void;
   homomer?: SchwekeHomomerLoaderRow | null;
   homomerActive?: boolean;
@@ -418,19 +420,23 @@ export function StructurePane({
               {renderableExternal.filter((x) => !x.isTedman).length})
             </span>
           ) : null}
-          {suggested != null ? (
-            <span>
-              <i style={{ background: COLORS.suggestion }} /> your suggestion (after {suggested}){" "}
-              <button
-                type="button"
-                className={styles.clearInline}
-                onClick={clearSuggested}
-                aria-label="Clear suggested site"
-              >
-                clear ×
-              </button>
-            </span>
-          ) : null}
+          {suggested != null ? (() => {
+            const owner = (reviewerName ?? "").trim() || "you";
+            const ownerPhrase = owner === "you" ? "your suggestion" : `${owner}’s suggestion`;
+            return (
+              <span>
+                <i style={{ background: COLORS.suggestion }} /> {ownerPhrase} (after {suggested}){" "}
+                <button
+                  type="button"
+                  className={styles.clearInline}
+                  onClick={clearSuggested}
+                  aria-label="Clear suggested site"
+                >
+                  clear ×
+                </button>
+              </span>
+            );
+          })() : null}
         </div>
         {(segments || homomerMarksAligned) && showContacts && anyContacts ? (
           <div className={styles.legendRow}>
