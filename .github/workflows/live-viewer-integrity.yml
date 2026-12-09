@@ -1,0 +1,27 @@
+name: Live Viewer Integrity
+
+on:
+  schedule:
+    # Daily at 08:15 UTC so dangling D1 topology joins or cache regressions are caught fast.
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Check live viewer API topology, prose hygiene, and score invariants
+        run: uv run python scripts/cloud/check_live_viewer_integrity.py --sample 25
+      - name: Check D1 topology join integrity (when Cloudflare secrets are configured)
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_D1_SURFACEOME_PUBLIC_ID != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_SURFACEOME_PUBLIC_ID: ${{ secrets.CLOUDFLARE_D1_SURFACEOME_PUBLIC_ID }}
+        run: uv run python scripts/cloud/check_live_viewer_integrity.py --sample 0 --check-d1

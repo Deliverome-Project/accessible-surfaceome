@@ -5,7 +5,6 @@ import {
   L1_CASSETTE_COLOR,
   L1_NONNATIVE_COLOR,
   MEMBRANE_COLOR,
-  TOPOLOGY_COLORS,
 } from "../../lib/structure-viewer-types";
 import {
   orientPdbForTopology,
@@ -18,26 +17,25 @@ import {
   alignChainToReference,
   extractChainSequence,
   extractPdbChains,
-  l1ModelStateRuns,
   l1ModelToMember,
   topologyStatesPresent,
   type HomomerSequenceAlignment,
   type L1ModelMap,
 } from "../../lib/l1-design";
+import {
+  L1_SIDE_COLORS,
+  L1_SIDE_LABELS,
+  OUTSIDE_COLOR,
+  PARTNER_CHAIN_COLORS,
+  styleMonomerScene,
+  styleMultimerScene,
+  type L1Mark,
+  type L1MultimerSpec,
+  type Viewer3D,
+} from "./l1Structure3DStyle";
 import styles from "./L1Review.module.css";
 
-/** One residue to mark, in MODEL numbering. */
-export interface L1Mark {
-  resi: number;
-  color: string;
-  /** Sphere radius; picks are drawn larger than contacts. */
-  radius: number;
-  /** Also draw full-residue sidechain sticks (used for contact sites so they stand out from the ribbon). */
-  stick?: boolean;
-  label?: string;
-  /** Shown in the residue hover tooltip (e.g. "curated contact: ligand (PDB)"). */
-  hover?: string;
-}
+export type { L1Mark } from "./l1Structure3DStyle";
 
 interface Props {
   pdbUrl: string;
@@ -74,80 +72,13 @@ interface Props {
   overlayPairs?: [number, number][] | null;
   /** Optional Schweke AF2 homo-oligomer rendering mode: colors Chain A by topology,
    *  shades partner subunits distinctly, and maps canonical-numbered `marks` onto Chain A. */
-  multimer?: {
-    stoichiometry: number;
-    ecdOnly: boolean;
-    canonicalSequence: string | null;
-    marksAligned: boolean;
-  } | null;
+  multimer?: L1MultimerSpec | null;
 }
-
-const PARTNER_CHAIN_COLORS = ["#93C5FD", "#C4B5FD", "#6EE7B7", "#FCD34D", "#F9A8D4", "#A5F3FC", "#FCA5A5"];
-
-function alignedStateRuns(
-  topology: string,
-  pdbToRef: Map<number, number>,
-): { state: string; lo: number; hi: number }[] {
-  const entries = [...pdbToRef.entries()].sort((a, b) => a[0] - b[0]);
-  const runs: { state: string; lo: number; hi: number }[] = [];
-  for (const [pdbResi, refResi] of entries) {
-    if (refResi < 1 || refResi > topology.length) continue;
-    const state = topology[refResi - 1];
-    const last = runs[runs.length - 1];
-    if (last && last.state === state && pdbResi === last.hi + 1) {
-      last.hi = pdbResi;
-    } else {
-      runs.push({ state, lo: pdbResi, hi: pdbResi });
-    }
-  }
-  return runs;
-}
-
-type Viewer = {
-  addModel: (data: string, fmt: string) => unknown;
-  removeModel?: (model: unknown) => void;
-  setStyle: (sel: object, style: object) => void;
-  addStyle: (sel: object, style: object) => void;
-  addSphere: (spec: object) => void;
-  addBox: (spec: object) => void;
-  addLabel: (text: string, opts: object) => void;
-  removeAllLabels: () => void;
-  setClickable: (sel: object, on: boolean, cb: (atom: { resi: number }) => void) => void;
-  setHoverable?: (
-    sel: object,
-    on: boolean,
-    hoverCb: (atom: { resi: number; resn?: string; chain?: string }) => void,
-    unhoverCb: () => void,
-  ) => void;
-  zoomTo: (sel?: object) => void;
-  center: (sel?: object, animationDuration?: number) => void;
-  getView?: () => number[];
-  setView?: (view: number[]) => void;
-  render: () => void;
-  clear: () => void;
-  resize: () => void;
-};
 
 /** The membrane drawn on the gene page has the same colour and opacity. */
 const MEMBRANE_OPACITY = 0.34;
-const OUTSIDE_COLOR = "#ECEEF1";
 const OVERLAY_COLOR = "#475569";
 const OVERLAY_OPACITY = 0.42;
-/** Side colours on L1 models. Extracellular is a neutral slate gray (Becca, 2026-11-22:
- *  "the ec is gray so the orange stand out more"): the orange cassette sits on the
- *  extracellular side, so the side it touches carries no hue of its own. Darker than the
- *  translucent membrane slab and the pale "not in the member" gray, so the three grays
- *  stay apart; TM yellow, cytoplasmic green and signal-peptide red are the site palette.
- *  Only these L1 views use it; the gene page's Structure card and the 2D strips keep
- *  TOPOLOGY_COLORS. */
-const L1_SIDE_COLORS: Record<string, string> = { ...TOPOLOGY_COLORS, O: "#A5ACB8" };
-const L1_SIDE_LABELS: Record<string, string> = {
-  M: "TM helix",
-  O: "Extracellular",
-  I: "Cytoplasmic",
-  S: "Signal peptide",
-  B: "β strand",
-};
 /** The legend swatch for the slab, drawn as the slab renders (translucent on white). */
 const MEMBRANE_SWATCH = "rgba(160, 164, 171, 0.34)";
 /** Smallest half-width of the drawn bilayer. The orientation sizes the slab to the TM
@@ -184,7 +115,7 @@ function orient(text: string, topology: string | null | undefined, map: L1ModelM
  */
 export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMemberResi, topology, map, modelLength, compact, nonNativeLabel, focusResi, onReset, resetSeq = 0, overlayPdbUrl, overlayPairs, multimer }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const viewerRef = useRef<Viewer | null>(null);
+  const viewerRef = useRef<Viewer3D | null>(null);
   const orientedPdbRef = useRef<string | null>(null);
   const terminiRef = useRef<{ n: number; c: number; chain: string } | null>(null);
   const homomerRef = useRef<(HomomerSequenceAlignment & { primaryChain: string; chains: string[] }) | null>(null);
@@ -223,7 +154,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
       try {
         type Mod3D = typeof import("3dmol");
         const Mod = (await import("3dmol")) as Mod3D & { default?: Mod3D };
-        const $3Dmol = (Mod.default ?? Mod) as unknown as { createViewer: (el: HTMLElement, o: object) => Viewer };
+        const $3Dmol = (Mod.default ?? Mod) as unknown as { createViewer: (el: HTMLElement, o: object) => Viewer3D };
         const res = await fetch(pdbUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const raw = await res.text();
@@ -344,100 +275,9 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
     v.removeAllLabels();
     const hm = multimer ? homomerRef.current : null;
     if (multimer && hm) {
-      // Chain A gets crisp topology shading (or slate gray); partner subunits get distinct muted tints.
-      v.setStyle({ model: 0, chain: hm.primaryChain }, { cartoon: { color: "#9AA5B1", opacity: 1 } });
-      if (topology && hm.pdbToRef.size > 0) {
-        for (const r of alignedStateRuns(topology, hm.pdbToRef)) {
-          const color = L1_SIDE_COLORS[r.state];
-          if (color) {
-            v.setStyle({ model: 0, chain: hm.primaryChain, resi: `${r.lo}-${r.hi}` }, { cartoon: { color, opacity: 1 } });
-          }
-        }
-      }
-      hm.chains.forEach((ch, idx) => {
-        if (ch === hm.primaryChain) return;
-        const partnerColor = PARTNER_CHAIN_COLORS[(idx - 1) % PARTNER_CHAIN_COLORS.length];
-        v.setStyle({ model: 0, chain: ch }, { cartoon: { color: partnerColor, opacity: 0.78 } });
-      });
-      if (multimer.marksAligned && hm.refToPdb.size > 0) {
-        for (const m of marks) {
-          const pdbResi = hm.refToPdb.get(m.resi);
-          if (pdbResi == null) continue;
-          if (m.stick) {
-            v.addStyle({ model: 0, chain: hm.primaryChain, resi: pdbResi }, { stick: { color: m.color, radius: 0.35 } });
-          }
-          v.addStyle(
-            { model: 0, chain: hm.primaryChain, resi: pdbResi, atom: "CA" },
-            { sphere: { color: m.color, radius: m.radius } },
-          );
-          if (m.label) {
-            v.addLabel(m.label, {
-              position: { model: 0, chain: hm.primaryChain, resi: pdbResi, atom: "CA" },
-              fontSize: 11,
-              fontColor: "#1F2933",
-              backgroundColor: "#FFFFFF",
-              backgroundOpacity: 0.82,
-              inFront: true,
-            } as object);
-          }
-        }
-      }
+      styleMultimerScene(v, hm, multimer, topology, marks);
     } else {
-      if (shaded && topology && map) {
-        v.setStyle({ model: 0 }, { cartoon: { color: OUTSIDE_COLOR, opacity: 1 } });
-        for (const r of l1ModelStateRuns(topology, map)) {
-          const color = L1_SIDE_COLORS[r.state];
-          if (color) v.setStyle({ model: 0, resi: `${r.lo}-${r.hi}` }, { cartoon: { color } });
-        }
-        for (const [lo, hi] of map.nonNative) {
-          v.setStyle({ model: 0, resi: `${lo}-${hi}` }, { cartoon: { color: L1_NONNATIVE_COLOR, thickness: 0.8 } });
-        }
-      } else {
-        v.setStyle({ model: 0 }, { cartoon: { color: "#D6D9DE", opacity: 1 } });
-        if (span) v.setStyle({ model: 0, resi: `${span[0]}-${span[1]}` }, { cartoon: { color: "#9AA5B1" } });
-      }
-      if (cassette) {
-        // WebGL caps GL_LINE width at 1px on macOS, so use a thicker cartoon + thin backbone
-        // sticks to give the inserted tag cassette real 3D visual weight.
-        v.setStyle(
-          { model: 0, resi: `${cassette[0]}-${cassette[1]}` },
-          { cartoon: { color: L1_CASSETTE_COLOR, thickness: 1.0 }, stick: { color: L1_CASSETTE_COLOR, radius: 0.14 } },
-        );
-      }
-      const labeledResis = new Set<number>();
-      for (const m of marks) {
-        if (m.stick) v.addStyle({ model: 0, resi: m.resi }, { stick: { color: m.color, radius: 0.35 } });
-        v.addStyle({ model: 0, resi: m.resi, atom: "CA" }, { sphere: { color: m.color, radius: m.radius } });
-        if (m.label) {
-          labeledResis.add(m.resi);
-          v.addLabel(m.label, {
-            position: { model: 0, resi: m.resi, atom: "CA" }, fontSize: 11, fontColor: "#1F2933",
-            backgroundColor: "#FFFFFF", backgroundOpacity: 0.75, inFront: true,
-          } as object);
-        }
-      }
-      const termini = terminiRef.current;
-      if (termini) {
-        const addTerminusLabel = (text: "N" | "C", resi: number, dx: number, dy: number) => {
-          const position = termini.chain
-            ? { model: 0, chain: termini.chain, resi, atom: "CA" }
-            : { model: 0, resi, atom: "CA" };
-          v.addLabel(text, {
-            position,
-            fontSize: 11,
-            fontColor: "#FFFFFF",
-            backgroundColor: "#334155",
-            backgroundOpacity: 0.85,
-            borderThickness: 0,
-            inFront: true,
-            ...(labeledResis.has(resi) ? { screenOffset: { x: dx, y: dy } } : {}),
-          } as object);
-        };
-        addTerminusLabel("N", termini.n, -14, -16);
-        if (termini.c !== termini.n) {
-          addTerminusLabel("C", termini.c, 14, -16);
-        }
-      }
+      styleMonomerScene(v, { shaded, topology, map, span, cassette, marks, termini: terminiRef.current });
     }
     // Clickability and hover bind to the styled atoms, so both are re-applied after every restyle.
     v.setClickable({ model: 0 }, true, (atom) => pickRef.current?.(atom.resi));
