@@ -1437,3 +1437,15 @@ test("memberUrlParam uses uppercase gene symbols for reference/single members an
   assert.equal(resolveMemberParam("l1-p9999", all)?.design_id, "l1-p9999");
   assert.equal(resolveMemberParam("FCGR2C", all)?.design_id, "l1-p3359");
 });
+
+test("explainRungContext explains why long-C-tail internal multipass proteins like KCNC3 have no snorkel backup", async () => {
+  const { explainRungContext } = await import("../lib/l1-design");
+  const kcnc3 = member({
+    rung: "internal",
+    sites: [site({ site_id: "l1-p0997-a6", is_primary: true, insert_after_residue: 326 })],
+  });
+  // 200-aa intracellular N-tail, TM + loops, 220-aa intracellular C-tail past last TM
+  const topo = "I".repeat(200) + "M".repeat(20) + "O".repeat(40) + "M".repeat(20) + "I".repeat(220);
+  const text = explainRungContext(kcnc3, topo, null);
+  assert.match(text ?? "", /No C-terminal snorkel backup: the cytoplasmic C-tail extends 220 aa past the last TM helix/);
+});

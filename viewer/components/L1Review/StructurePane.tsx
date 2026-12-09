@@ -203,8 +203,16 @@ export function StructurePane({
         <div className={styles.structureControls} aria-label="Structure overlays">
           {canOverlay ? (
             <span className={styles.ctrlGroup}>
-              <label className={showOverlay ? styles.ctrlOn : styles.ctrl}>
-                <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} />
+              <label
+                className={showOverlay ? styles.ctrlOn : styles.ctrl}
+                style={{ color: "#475569", borderColor: showOverlay ? "#475569" : undefined }}
+              >
+                <input
+                  type="checkbox"
+                  style={{ accentColor: "#475569" }}
+                  checked={showOverlay}
+                  onChange={(e) => setShowOverlay(e.target.checked)}
+                />
                 Native overlay
               </label>
               <InfoTip align="end" label="About native overlay">
@@ -213,19 +221,31 @@ export function StructurePane({
             </span>
           ) : null}
           <span className={styles.ctrlGroup}>
-            <label className={showAlts ? styles.ctrlOn : styles.ctrl}>
-              <input type="checkbox" checked={showAlts} onChange={(e) => setShowAlts(e.target.checked)} />
+            <label
+              className={showAlts ? styles.ctrlOn : styles.ctrl}
+              style={{ color: COLORS.ranker, borderColor: showAlts ? COLORS.ranker : undefined }}
+            >
+              <input
+                type="checkbox"
+                style={{ accentColor: COLORS.ranker }}
+                checked={showAlts}
+                onChange={(e) => setShowAlts(e.target.checked)}
+              />
               Alternatives
             </label>
             <InfoTip align="end" label="About alternative sites">
-              Candidate tag sites proposed by the ranker (gold) and agent proposer (burnt orange) that were not chosen as the primary pick.
+              Candidate tag sites proposed by the ranker (magenta) and agent proposer (burnt orange) that were not chosen as the primary pick.
             </InfoTip>
           </span>
           {renderableExternal.length > 0 ? (
             <span className={styles.ctrlGroup}>
-              <label className={showExternalTags ? styles.ctrlOn : styles.ctrl}>
+              <label
+                className={showExternalTags ? styles.ctrlOn : styles.ctrl}
+                style={{ color: COLORS.litTag, borderColor: showExternalTags ? COLORS.litTag : undefined }}
+              >
                 <input
                   type="checkbox"
+                  style={{ accentColor: COLORS.litTag }}
                   checked={showExternalTags}
                   onChange={(e) => setShowExternalTags(e.target.checked)}
                 />
@@ -239,8 +259,16 @@ export function StructurePane({
           {segments || homomerMarksAligned ? (
             <>
               <span className={styles.ctrlGroup}>
-                <label className={showContacts ? styles.ctrlOn : styles.ctrl}>
-                  <input type="checkbox" checked={showContacts} onChange={(e) => setShowContacts(e.target.checked)} />
+                <label
+                  className={showContacts ? styles.ctrlOn : styles.ctrl}
+                  style={{ color: COLORS.curated, borderColor: showContacts ? COLORS.curated : undefined }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ accentColor: COLORS.curated }}
+                    checked={showContacts}
+                    onChange={(e) => setShowContacts(e.target.checked)}
+                  />
                   Contacts
                 </label>
                 <InfoTip align="end" label="About contact sites">
@@ -249,8 +277,16 @@ export function StructurePane({
               </span>
               {showContacts ? (
                 <span className={styles.ctrlGroup}>
-                  <label className={showHidden ? styles.ctrlOn : styles.ctrl}>
-                    <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+                  <label
+                    className={showHidden ? styles.ctrlOn : styles.ctrl}
+                    style={{ color: COLORS.litHigh, borderColor: showHidden ? COLORS.litHigh : undefined }}
+                  >
+                    <input
+                      type="checkbox"
+                      style={{ accentColor: COLORS.litHigh }}
+                      checked={showHidden}
+                      onChange={(e) => setShowHidden(e.target.checked)}
+                    />
                     Ions &amp; additives
                   </label>
                   <InfoTip align="end" label="About ions and crystallization additives">

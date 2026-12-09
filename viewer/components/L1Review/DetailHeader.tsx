@@ -29,7 +29,6 @@ export function DetailHeader({
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const pickCount = memberPickCount(current);
-  const cdsId = current.design_id ?? current.member_id;
 
   return (
     <div className={styles.detailHead}>
@@ -83,7 +82,6 @@ export function DetailHeader({
         </h2>
         <p className={styles.muted}>
           {current.species} {current.candidate_set?.replace(/_/g, " ")}
-          {cdsId ? <> · CDS <span className={styles.mono}>{cdsId}</span></> : null}
           {" · "}{current.rung} · {current.membrane_class}
           {current.n_tm != null ? ` · ${current.n_tm} TM` : ""}
           {current.ordered_length_aa ? ` · ${current.ordered_length_aa} aa` : ""} ·{" "}
