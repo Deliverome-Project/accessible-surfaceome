@@ -63,6 +63,7 @@ export interface UrlFilters {
   spConcern: string;
   diff: string;
   snorkel: string;
+  assessment?: string;
   rev: string;
 }
 
@@ -182,6 +183,7 @@ export function buildReviewUrl(s: UrlFilters): string {
   if (s.spConcern) p.set("sp_concern", s.spConcern);
   if (s.diff) p.set("diff", s.diff);
   if (s.snorkel) p.set("snorkel", s.snorkel);
+  if (s.assessment) p.set("assessment", s.assessment);
   if (s.rev) p.set("reviewed", s.rev);
   if (s.q) p.set("q", s.q);
   const qs = p.toString();
@@ -191,7 +193,7 @@ export function buildReviewUrl(s: UrlFilters): string {
 
 export function readUrl(): UrlFilters {
   if (typeof window === "undefined") {
-    return { m: "", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", rev: "" };
+    return { m: "", rung: "", cls: "", status: "", q: "", sp: "", spConcern: "", diff: "", snorkel: "", assessment: "", rev: "" };
   }
   const p = new URLSearchParams(window.location.search);
   const pathMember = memberFromPathname(window.location.pathname);
@@ -205,6 +207,7 @@ export function readUrl(): UrlFilters {
     spConcern: p.get("sp_concern") ?? "",
     diff: p.get("diff") ?? "",
     snorkel: p.get("snorkel") ?? "",
+    assessment: p.get("assessment") ?? "",
     rev: p.get("reviewed") ?? "",
   };
 }
