@@ -372,6 +372,12 @@
 .why { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem var(--space-3); margin: var(--space-2) 0 0; font-size: 0.86rem; }
 .why dt { color: var(--muted); }
 .why dd { margin: 0; overflow-wrap: anywhere; }
+.assessLabel { display: inline-flex; align-items: center; gap: 0.15rem; }
+.assessConf {
+  display: inline-block; margin-right: 0.35rem; padding: 0.02rem 0.42rem;
+  border-radius: var(--radius-pill); font-size: 0.75rem;
+  color: var(--ink-soft); background: var(--bg); border: 1px solid var(--line);
+}
 .detailChips { display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }
 .detailChips li {
   font-size: 0.78rem; padding: 0.08rem 0.45rem; border-radius: var(--radius-sm);

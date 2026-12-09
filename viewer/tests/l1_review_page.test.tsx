@@ -1243,7 +1243,8 @@ test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/r
   assert.doesNotMatch(visibleText, /no_row_igk|fallback span|no disorder track|dossier/i);
   assert.doesNotMatch(visibleText, /no N-terminal arm/);
   assert.doesNotMatch(html, />built</);
-  assert.doesNotMatch(visibleText, /medium confidence|low confidence/);
+  const headHtml = html.slice(0, html.indexOf("<dl"));
+  assert.doesNotMatch(headHtml, /medium confidence|low confidence/);
   assert.doesNotMatch(visibleText, /Igκ swap/);
   assert.doesNotMatch(visibleText, /refold verdict pass/);
   // Clean plain-English presentation.
@@ -1654,4 +1655,36 @@ test("formatFasta wraps amino-acid sequences cleanly at 60 residues per line and
   assert.equal(lines[1][0].kind, "cassette");
   assert.equal(lines[1][0].text.length, 11);
   assert.equal(lines[1][1].kind, "native");
+});
+
+test("SiteCard shows assessment InfoTip and review confidence next to verdict, and filterIndex filters by assessment", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "web-verified agent review (2026-12-07)",
+            verdict: "updated",
+            confidence: "high",
+            summary: "Relocated after review to clear a glycan sequon.",
+          },
+        },
+      }),
+      length: 400,
+    }),
+  );
+  assert.match(html, /About site assessment/);
+  assert.match(html, /updated/);
+  assert.match(html, /high confidence/);
+
+  const idxMembers = [
+    { ...member({ member_id: "m1", gene_symbol: "AAA" }), pick_status: ["built" as const], assessment: "concern" as const, assessment_confidence: "high" as const },
+    { ...member({ member_id: "m2", gene_symbol: "BBB" }), pick_status: ["built" as const], assessment: "concern" as const, assessment_confidence: "medium" as const },
+    { ...member({ member_id: "m3", gene_symbol: "CCC" }), pick_status: ["built" as const], assessment: "updated" as const, assessment_confidence: "high" as const },
+    { ...member({ member_id: "m4", gene_symbol: "DDD" }), pick_status: ["built" as const], assessment: "verified" as const, assessment_confidence: "high" as const },
+  ];
+  assert.deepEqual(filterIndex(idxMembers, { assessment: "concern" }).map((m) => m.gene_symbol), ["AAA", "BBB"]);
+  assert.deepEqual(filterIndex(idxMembers, { assessment: "concern_high" }).map((m) => m.gene_symbol), ["AAA"]);
+  assert.deepEqual(filterIndex(idxMembers, { assessment: "updated" }).map((m) => m.gene_symbol), ["CCC"]);
+  assert.deepEqual(filterIndex(idxMembers, { assessment: "verified" }).map((m) => m.gene_symbol), ["DDD"]);
 });

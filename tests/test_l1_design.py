@@ -131,8 +131,10 @@ def test_every_column_the_worker_selects_exists(table):
         if m.group(2) != table:
             continue
         found = True
+        # Unwrap json_extract(col, '$.path') before comma-splitting so its column is validated.
+        select_expr = re.sub(r"json_extract\(\s*(\w+)\s*,[^)]*\)", r"\1", m.group(1), flags=re.I)
         selected = {
-            re.sub(r"\s+AS\s+\w+$", "", c.strip()) for c in m.group(1).split(",")
+            re.sub(r"\s+AS\s+\w+$", "", c.strip()) for c in select_expr.split(",")
         }
         selected = {c for c in selected if not c.upper().startswith("COUNT(")}
         # An aggregate selects the column inside it: MAX(leader) reads `leader`.
