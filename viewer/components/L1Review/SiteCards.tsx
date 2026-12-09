@@ -100,8 +100,9 @@ function extractDossierSummary(rationale: Record<string, unknown> | null | undef
   const verdictRaw = typeof rec.verdict === "string" ? rec.verdict.trim() : "";
   const verdict =
     verdictRaw === "makes_sense" ? "verified"
-      : verdictRaw === "concern" ? "concern noted"
-        : verdictRaw || null;
+      : verdictRaw === "updated" ? "updated"
+        : verdictRaw === "concern" ? "concern noted"
+          : verdictRaw || null;
   const driver = typeof rec.driver === "string" && rec.driver.trim() && rec.driver.trim().toLowerCase() !== "none"
     ? rec.driver.trim()
     : null;
@@ -201,9 +202,11 @@ export function SiteCard({
       ? nearestContactInfo(site.insert_after_residue, contacts ?? [], curatedPositions ?? new Set())
       : null;
   const metaParts: string[] = [];
-  if (site.site_source === "agent_proposer") metaParts.push("agent proposal");
-  if (!primary && site.rank != null) metaParts.push(`rank ${site.rank}`);
-  if (site.confidence) metaParts.push(`${site.confidence} confidence`);
+  if (!primary) {
+    if (site.site_source === "agent_proposer") metaParts.push("agent proposal");
+    if (site.rank != null) metaParts.push(`rank ${site.rank}`);
+    if (site.confidence) metaParts.push(`${site.confidence} confidence`);
+  }
   const cleanReason = formatSiteReason(site.reason);
   const cleanRejected = formatRejectedAlternative(site.rejected_alternative);
   const decisionText = site.decision ? explainDecision(site.decision) : null;
@@ -256,6 +259,7 @@ export function SiteCard({
         <span>{l1SiteLabel(site, length)}</span>
         {site.leader === "igk" ? <span className={styles.badge}>Igκ leader</span> : null}
         {!(primary && site.status === "built") ? <StatusPill status={site.status} /> : null}
+        {metaParts.length ? <span className={styles.muted}>{metaParts.join(" · ")}</span> : null}
         {onShow && site.insert_after_residue != null ? (
           <button
             type="button"
@@ -266,7 +270,6 @@ export function SiteCard({
             {focused ? "shown on structure" : "show on structure"}
           </button>
         ) : null}
-        {metaParts.length ? <span className={styles.muted}>{metaParts.join(" · ")}</span> : null}
       </div>
       {scoreChips.length || refoldMetrics.length || nearest ? (
         <div className={styles.metricStrip} aria-label="Scores, refold QC and contact clearance for this pick">

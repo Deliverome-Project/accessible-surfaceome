@@ -1243,6 +1243,7 @@ test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/r
   assert.doesNotMatch(visibleText, /no_row_igk|fallback span|no disorder track|dossier/i);
   assert.doesNotMatch(visibleText, /no N-terminal arm/);
   assert.doesNotMatch(html, />built</);
+  assert.doesNotMatch(visibleText, /medium confidence|low confidence/);
   assert.doesNotMatch(visibleText, /Igκ swap/);
   assert.doesNotMatch(visibleText, /refold verdict pass/);
   // Clean plain-English presentation.
