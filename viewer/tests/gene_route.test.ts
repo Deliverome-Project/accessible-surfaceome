@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acceptsHtml, geneSegment, routeMissing, symbolSet } from "../lib/gene-route.js";
+import { acceptsHtml, geneSegment, routeMissing, symbolSet, v1ReviewSegment } from "../lib/gene-route.js";
 
 const published = symbolSet(["CD44", "HLA-A", "C1orf43"]);
 const HTML = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8";
@@ -46,4 +46,15 @@ test("helpers", () => {
   assert.equal(geneSegment("/"), null);
   assert.equal(acceptsHtml(""), true);
   assert.equal(acceptsHtml("image/avif,image/webp"), false);
+});
+
+test("v1-review member paths route to the v1-review shell while missing assets stay 404", () => {
+  for (const p of ["/v1-review/FCGR2C", "/v1-review/FCGR2C/", "/v1-review/KCNC3", "/v1-review/l1-p0997"]) {
+    assert.equal(routeMissing(p, HTML, published), "v1-review", p);
+  }
+  assert.equal(v1ReviewSegment("/v1-review/FCGR2C/"), "FCGR2C");
+  assert.equal(v1ReviewSegment("/v1-review/"), null);
+  assert.equal(v1ReviewSegment("/v1-review/a/b"), null);
+  assert.equal(routeMissing("/v1-review/bundle.js", HTML, published), "404");
+  assert.equal(routeMissing("/v1-review/FCGR2C", "application/json", published), "404");
 });
