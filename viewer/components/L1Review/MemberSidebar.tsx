@@ -10,7 +10,7 @@ import {
 } from "../../lib/l1-design";
 import { matchingSynonym, type SynonymOverlay } from "../../lib/gene-jump-entries";
 import { StatusPill } from "./SiteCards";
-import type { UrlFilters } from "./helpers";
+import { memberPickCount, type UrlFilters } from "./helpers";
 import styles from "./L1Review.module.css";
 
 interface GeneGroup {
@@ -24,6 +24,7 @@ export function MemberSidebar({
   activeRowRef,
   filters,
   update,
+  onSelect,
   go,
   goTo,
   pos,
@@ -42,6 +43,7 @@ export function MemberSidebar({
   activeRowRef: RefObject<HTMLButtonElement | null>;
   filters: UrlFilters;
   update: (patch: Partial<UrlFilters>) => void;
+  onSelect: (m: L1IndexMember) => void;
   go: (delta: number) => void;
   goTo: (i: number) => void;
   pos: number;
@@ -148,17 +150,23 @@ export function MemberSidebar({
             qUpper && !g.gene_symbol.toUpperCase().includes(qUpper)
               ? matchingSynonym(synonyms?.[g.gene_symbol], qUpper)
               : null;
+          const primaryPicks = memberPickCount(primary);
           return (
             <li key={g.gene_symbol} className={styles.geneGroup}>
               <button
                 type="button"
                 ref={onGene && current?.member_id === primary.member_id ? activeRowRef : undefined}
                 className={current?.member_id === primary.member_id ? styles.rowOn : styles.row}
-                onClick={() => update({ m: primary.design_id ?? primary.member_id })}
+                onClick={() => onSelect(primary)}
+                title={primary.design_id ? `${g.gene_symbol} · CDS ${primary.design_id}` : g.gene_symbol}
               >
                 <strong>{g.gene_symbol}</strong>
                 {aliasHit ? <span className={styles.muted}>({aliasHit})</span> : null}
-                <span className={styles.mono}>{primary.member_id}</span>
+                {primaryPicks > 1 ? (
+                  <span className={styles.badge} title={`${primaryPicks} ordered tag constructs on this protein`}>
+                    {primaryPicks} picks
+                  </span>
+                ) : null}
                 {g.members.length > 1 ? (
                   <span className={styles.badge} title={`${g.members.length} members of this gene in view`}>
                     {g.members.length} forms
@@ -198,7 +206,7 @@ export function MemberSidebar({
                         ref={on ? activeRowRef : undefined}
                         className={on ? styles.memberTabOn : styles.memberTab}
                         title={`${m.member_id} · ${m.candidate_set ?? ""} · ${m.species ?? ""}`}
-                        onClick={() => update({ m: m.design_id ?? m.member_id })}
+                        onClick={() => onSelect(m)}
                       >
                         {l1MemberRoleLabel(m)}
                         {on && m.member_id !== primary.member_id ? (

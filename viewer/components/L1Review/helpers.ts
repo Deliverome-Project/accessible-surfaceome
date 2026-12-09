@@ -5,6 +5,7 @@ import {
   sitePickIndex,
   type L1Contact,
   type L1IndexFetch,
+  type L1IndexMember,
   type L1Member,
   type L1Site,
   type L1Structure,
@@ -60,6 +61,55 @@ export interface UrlFilters {
   diff: string;
   snorkel: string;
   rev: string;
+}
+
+/** Number of ordered primary tag picks/constructs on this member, read from its index signature. */
+export function memberPickCount(m: Pick<L1IndexMember, "primary_site_signature">): number {
+  const sig = (m.primary_site_signature ?? "").trim();
+  if (!sig) return 0;
+  return sig.split("|").filter((part) => part.trim().length > 0).length;
+}
+
+/**
+ * Clean URL identifier for `/v1-review/?m=...`: uppercase gene symbol (e.g. `KCNC3`) for
+ * single-member or library-reference entries, falling back to `design_id` for isoform /
+ * ortholog siblings so every form keeps a unique shareable link.
+ */
+export function memberUrlParam(
+  m: Pick<L1IndexMember, "gene_symbol" | "design_id" | "member_id" | "candidate_set">,
+  allMembers?: readonly Pick<L1IndexMember, "gene_symbol" | "candidate_set">[],
+): string {
+  const sym = m.gene_symbol.trim().toUpperCase();
+  if (sym) {
+    if (m.candidate_set === "library_reference") return sym;
+    if (allMembers) {
+      const sameGene = allMembers.filter((x) => x.gene_symbol.trim().toUpperCase() === sym);
+      if (sameGene.length <= 1) return sym;
+    }
+  }
+  return m.design_id ?? m.member_id;
+}
+
+/**
+ * Resolve `?m=` to a member: accepts either an uppercase/lowercase gene symbol (`KCNC3`,
+ * preferring the library reference when a gene has multiple forms) or a legacy/sibling
+ * `design_id` / `member_id` (`l1-p0997`).
+ */
+export function resolveMemberParam(
+  param: string,
+  members: readonly L1IndexMember[],
+): L1IndexMember | undefined {
+  const raw = param.trim();
+  if (!raw) return undefined;
+  const low = raw.toLowerCase();
+  const byId = members.find(
+    (m) => m.design_id?.toLowerCase() === low || m.member_id.toLowerCase() === low,
+  );
+  if (byId) return byId;
+  const up = raw.toUpperCase();
+  const byGene = members.filter((m) => m.gene_symbol.trim().toUpperCase() === up);
+  if (!byGene.length) return undefined;
+  return byGene.find((m) => m.candidate_set === "library_reference") ?? byGene[0];
 }
 
 export function readUrl(): UrlFilters {
@@ -155,7 +205,7 @@ export function isRedacted(v: string | null | undefined): boolean {
   return !v || /^withheld\b/i.test(v.trim());
 }
 
-const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best)$/i;
+const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best|loop\s+\d+|loop homomer shift)$/i;
 
 const STATUS_CHIP_LABELS: Record<string, string> = {
   internal_loop: "internal loop",
@@ -205,17 +255,23 @@ export function formatModelNote(
   site: Pick<L1Site, "leader" | "insert_after_residue"> | undefined,
 ): string | null {
   if (!note) return null;
+  let out = note
+    .replace(/\brung loop\b/i, "internal loop")
+    .replace(/\brung internal\b/i, "internal loop")
+    .replace(/\brung nterm\b/i, "N-terminal")
+    .replace(/\brung cterm\b/i, "C-terminal")
+    .replace(/\brung type3\b/i, "Type III N-terminal");
   if (
     site?.leader?.toLowerCase().startsWith("igk") &&
     site.insert_after_residue != null &&
     site.insert_after_residue > 0
   ) {
-    return note.replace(
+    out = out.replace(
       /\binsert after 0\b/i,
       `insert after ${site.insert_after_residue} (mature N-terminus after Igκ)`,
     );
   }
-  return note;
+  return out;
 }
 
 /** Hide internal `"design export (...)"` provenance clutter on the N-terminus row; keep genuine fallbacks. */

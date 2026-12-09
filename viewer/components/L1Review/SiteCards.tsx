@@ -12,8 +12,8 @@ import {
   type L1Structure,
 } from "../../lib/l1-design";
 import { InfoTip } from "../InfoTip/InfoTip";
+import { Rationale } from "./SiteRationale";
 import {
-  fmt,
   formatStatusDetailChips,
   isRedacted,
   siteColor,
@@ -26,28 +26,6 @@ export function StatusPill({ status }: { status: L1Site["status"] }) {
     <span className={`${styles.pill} ${styles[`s_${status}`]}`} title={STATUS_HELP[status]}>
       {STATUS_LABEL[status]}
     </span>
-  );
-}
-
-function Rationale({ value }: { value: Record<string, unknown> }) {
-  return (
-    <dl className={styles.kv}>
-      {Object.entries(value).map(([k, v]) =>
-        v && typeof v === "object" && !Array.isArray(v) ? (
-          <div key={k} className={styles.kvNested}>
-            <dt>{k.replace(/_/g, " ")}</dt>
-            <dd>
-              <Rationale value={v as Record<string, unknown>} />
-            </dd>
-          </div>
-        ) : (
-          <div key={k}>
-            <dt>{k.replace(/_/g, " ")}</dt>
-            <dd>{fmt(v)}</dd>
-          </div>
-        ),
-      )}
-    </dl>
   );
 }
 
@@ -222,7 +200,7 @@ export function SiteCard({
       <details className={styles.more}>
         <summary>{site.rationale || hasSource ? "rationale, scores and source" : "construct & site details"}</summary>
         {site.rationale ? (
-          <Rationale value={site.rationale} />
+          <Rationale value={site.rationale} dossierSurfaced={!!dossier} />
         ) : redactedProvenance ? (
           <p className={styles.muted}>Internal design scores and provenance are withheld on this public API load.</p>
         ) : (

@@ -248,7 +248,7 @@ test("SiteCard surfaces substantive web-verified dossier summaries outside <deta
             verdict: "makes_sense",
             driver: "disulfide (C167)",
             summary: "Tag sits on a literature-validated ectodomain junction.",
-            web_sources: "PMID:32996060 | https://example.org/paper",
+            web_sources: "PMID:32996060 | https://www.cell.com/iscience/fulltext/S2589-0042(25)01670-0 — double sequon",
           },
         },
       }),
@@ -260,6 +260,11 @@ test("SiteCard surfaces substantive web-verified dossier summaries outside <deta
   assert.ok(summaryIdx > 0 && summaryIdx < detailsIdx, "web-verified summary should render above <details>");
   assert.match(withDossier.slice(0, detailsIdx), /2 citations below/);
   assert.match(withDossier.slice(0, detailsIdx), /disulfide \(C167\)/);
+  // Citations inside <details> preserve URLs with parentheses and omit internal bookkeeping keys.
+  const detailsPart = withDossier.slice(detailsIdx);
+  assert.match(detailsPart, /href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/32996060\/"/);
+  assert.match(detailsPart, /href="https:\/\/www\.cell\.com\/iscience\/fulltext\/S2589-0042\(25\)01670-0"/);
+  assert.doesNotMatch(detailsPart, /order verdict|arm id|construct key|segment index/);
 
   const genericTerminal = renderToStaticMarkup(
     React.createElement(SiteCard, {
@@ -1041,11 +1046,11 @@ test("formatSpSource suppresses internal design-export wrapper and formatModelNo
   assert.equal(formatSpSource("DeepTMHMM v1 topology", null), "DeepTMHMM v1 topology");
   assert.equal(
     formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: "igk", insert_after_residue: 68 }),
-    "rung nterm; insert after 68 (mature N-terminus after Igκ); TM 0.94",
+    "N-terminal; insert after 68 (mature N-terminus after Igκ); TM 0.94",
   );
   assert.equal(
-    formatModelNote("rung nterm; insert after 0; TM 0.94", { leader: null, insert_after_residue: 0 }),
-    "rung nterm; insert after 0; TM 0.94",
+    formatModelNote("rung loop; insert after 326; TM 0.94", { leader: null, insert_after_residue: 326 }),
+    "internal loop; insert after 326; TM 0.94",
   );
 });
 
@@ -1227,4 +1232,191 @@ test("renderableExternalTagSites includes literature_enriched, skips unpinned in
       ["gpcr-nterm", 1, true],
     ],
   );
+});
+
+test("SiteCard shows site_pct_of_published_sites as an ordinal percentile and hides duplicate raw absolute_score", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          absolute_score: 0.7633,
+          site_pct_of_published_sites: 0.8693,
+          best_region_pct_of_published_regions: 0.6434,
+          rank_score: 0.8296,
+        },
+      }),
+      length: 757,
+    }),
+  );
+  assert.match(html, /site score vs\. published sites/);
+  assert.match(html, /87th percentile \(score 0\.763\)/);
+  assert.match(html, /loop score vs\. published loops/);
+  assert.match(html, /64th percentile/);
+  assert.match(html, /within-protein rank score/);
+  assert.doesNotMatch(html, /composite site score/);
+});
+
+test("homomer PDB sequence alignment maps N/C-trimmed and internally trimmed chains onto canonical residues", async () => {
+  const { alignChainToReference, extractChainSequence, extractPdbChains } = await import("../lib/l1-design");
+  const refSeq = "MAAAAGKIVINVGGVRHETYRSTLRTLPGTKKKKWWWWYYYYFFFFGGGG";
+  // Simulate Schweke N/C-trimmed tetramer starting at canonical residue 6 (1-based).
+  const trimmed = refSeq.slice(5, 30);
+  const aa1to3: Record<string, string> = {
+    M: "MET", A: "ALA", G: "GLY", K: "LYS", I: "ILE", V: "VAL", N: "ASN",
+    R: "ARG", H: "HIS", E: "GLU", T: "THR", Y: "TYR", S: "SER", L: "LEU",
+    P: "PRO", W: "TRP", F: "PHE",
+  };
+  const mkLines = (chain: string, seq: string) =>
+    [...seq]
+      .map((aa, idx) => {
+        const resn = aa1to3[aa] ?? "ALA";
+        const resi = String(idx + 1).padStart(4, " ");
+        return `ATOM  ${String(idx + 1).padStart(5, " ")}  CA  ${resn} ${chain}${resi}       0.000   0.000   0.000  1.00 90.00           C`;
+      })
+      .join("\n");
+  const pdb = `${mkLines("A", trimmed)}\n${mkLines("B", trimmed)}\n${mkLines("C", trimmed)}\n${mkLines("D", trimmed)}`;
+  assert.deepEqual(extractPdbChains(pdb), ["A", "B", "C", "D"]);
+  const chA = extractChainSequence(pdb, "A");
+  assert.equal(chA.seq, trimmed);
+  const aligned = alignChainToReference(chA, refSeq);
+  assert.deepEqual(aligned.refRange, [6, 30]);
+  assert.equal(aligned.pdbToRef.get(1), 6);
+  assert.equal(aligned.refToPdb.get(20), 15);
+
+  // Internal disordered-loop trim (two disjoint chunks joined into PDB 1..22):
+  const internalTrim = refSeq.slice(5, 17) + refSeq.slice(28, 40);
+  const chInt = { chainId: "A", resis: [...internalTrim].map((_, i) => i + 1), seq: internalTrim };
+  const alignedInt = alignChainToReference(chInt, refSeq);
+  assert.equal(alignedInt.pdbToRef.get(1), 6);
+  assert.equal(alignedInt.pdbToRef.get(12), 17);
+  assert.equal(alignedInt.pdbToRef.get(13), 29);
+  assert.equal(alignedInt.refToPdb.get(29), 13);
+
+  // Unrelated sequence fails closed (empty maps).
+  const bad = alignChainToReference({ chainId: "A", resis: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], seq: "CCCCCCCCCC" }, refSeq);
+  assert.equal(bad.refRange, null);
+  assert.equal(bad.pdbToRef.size, 0);
+});
+
+test("StructurePane renders optional Homomer tab and refold metrics explainer InfoTip", async () => {
+  const { StructurePane } = await import("../components/L1Review/StructurePane");
+  const { insertFlags } = await import("../components/L1Review/L1TopologyStrip");
+  const s = site({ site_id: "l1-p0997-a6", insert_after_residue: 326 });
+  const taggedModel = {
+    structure_id: "l1-p0997-tagged-1",
+    kind: "tagged" as const,
+    site_id: "l1-p0997-a6",
+    source: "colabfold_tagged",
+    release: "2026-11-12",
+    r2_key: "library-colabfold-tagged/2026-11-12/v8.3d89910843baffd6.pdb",
+    model_url: null,
+    proteoform_match: "tagged_construct",
+    residue_offset: 0,
+    is_chosen: true,
+    mean_plddt: 59.6,
+    cassette_first_model_residue: 327,
+    cassette_last_model_residue: 377,
+    refold_verdict: "pass",
+    note: "rung loop; insert after 326; folded-core lDDT 0.969; folded-core TM 0.944; site lDDT 0.893; SpyTag003 RSA 0.543; ALFA RSA 0.571",
+  };
+  const homomer = {
+    uniprot_acc: "Q14003",
+    pdb_url: "https://pub-94415fd52d394bc18219b3957a97b823.r2.dev/schweke/Q14003_V1_3_c4.pdb",
+    af_model_num: 3,
+    ecd_only: false,
+    stoichiometry: 4,
+  };
+  const baseProps = {
+    member: member({ design_id: "l1-p0997", gene_symbol: "KCNC3", sites: [s], structures: [taggedModel] }),
+    sites: [s],
+    models: [taggedModel],
+    model: taggedModel,
+    setModelId: () => {},
+    tabRefs: { current: [] },
+    onTabKey: () => {},
+    url: null,
+    span: null,
+    marks: [],
+    cassette: null,
+    segments: null,
+    pick: () => {},
+    toModel: () => null,
+    focusSite: null,
+    setFocusSite: () => {},
+    resetSeq: 0,
+    topology: "",
+    modelMap: null,
+    pickLeader: null,
+    canOverlay: false,
+    showOverlay: false,
+    setShowOverlay: () => {},
+    nativeUrl: null,
+    overlayPairs: null,
+    showAlts: true,
+    setShowAlts: () => {},
+    showExternalTags: true,
+    setShowExternalTags: () => {},
+    renderableExternal: [],
+    showContacts: true,
+    setShowContacts: () => {},
+    showHidden: false,
+    setShowHidden: () => {},
+    flags: insertFlags([s], 757),
+    curatedAligned: false,
+    curatedGene: null,
+    suggested: null,
+    clearSuggested: () => {},
+    homomer,
+    homomerActive: false,
+    homomerMarksAligned: true,
+    canonicalSequence: null,
+  };
+
+  const taggedHtml = renderToStaticMarkup(React.createElement(StructurePane, baseProps));
+  assert.match(taggedHtml, /Homomer \(4-mer\)/);
+  assert.match(taggedHtml, /folded-core lDDT 0\.969/);
+  assert.match(taggedHtml, /About refold metrics/);
+
+  const homomerHtml = renderToStaticMarkup(
+    React.createElement(StructurePane, { ...baseProps, model: undefined, homomerActive: true }),
+  );
+  assert.match(homomerHtml, /Predicted homo-4-mer/);
+  assert.match(homomerHtml, /Schweke et al\. 2024/);
+  assert.match(homomerHtml, /Chain A shaded by topology with proposed tag sites/);
+});
+
+test("memberUrlParam uses uppercase gene symbols for reference/single members and resolveMemberParam stays backward-compatible", async () => {
+  const { memberPickCount, memberUrlParam, resolveMemberParam } = await import("../components/L1Review/L1Review");
+  const refMember: L1IndexMember = {
+    ...m("l1-p0997", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p0997",
+    candidate_set: "library_reference",
+    primary_site_signature: "l1-p0997-a6:326::tag|l1-p0997-a7:403::tag",
+  };
+  const isoMember: L1IndexMember = {
+    ...m("l1-p9999", "KCNC3", "internal", "ion channel", ["built"]),
+    design_id: "l1-p9999",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p9999-a1:300::tag",
+  };
+  const soleIso: L1IndexMember = {
+    ...m("l1-p3359", "FCGR2C", "N after SP", "single-pass type I", ["built"]),
+    design_id: "l1-p3359",
+    candidate_set: "human_isoform",
+    primary_site_signature: "l1-p3359-nsp-47:47:igk:tag",
+  };
+  const all = [refMember, isoMember, soleIso];
+
+  assert.equal(memberPickCount(refMember), 2);
+  assert.equal(memberPickCount(soleIso), 1);
+  assert.equal(memberUrlParam(refMember, all), "KCNC3");
+  assert.equal(memberUrlParam(isoMember, all), "l1-p9999");
+  assert.equal(memberUrlParam(soleIso, all), "FCGR2C");
+
+  // Uppercase, lowercase, and legacy design_id URLs all resolve cleanly.
+  assert.equal(resolveMemberParam("KCNC3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("kcnc3", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p0997", all)?.design_id, "l1-p0997");
+  assert.equal(resolveMemberParam("l1-p9999", all)?.design_id, "l1-p9999");
+  assert.equal(resolveMemberParam("FCGR2C", all)?.design_id, "l1-p3359");
 });

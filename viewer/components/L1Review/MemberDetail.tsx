@@ -34,14 +34,14 @@ import {
   type L1Reviews,
   type L1Structure,
 } from "../../lib/l1-design";
-import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
+import type { LibraryTopologyRow, SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { L1TopologyStrip, insertFlags } from "./L1TopologyStrip";
 import type { L1Mark } from "./L1Structure3D";
 import { SiteCard, SpMetricsBox } from "./SiteCards";
 import { ContactsTable, CuratedContacts, DesignContextCard, ExternalTagSitesTable } from "./ContextTables";
 import { ReviewPanel } from "./ReviewPanel";
-import { StructurePane } from "./StructurePane";
+import { StructurePane, HOMOMER_TAB_ID } from "./StructurePane";
 import { COLORS, contactColor, formatSpSource, memberChipText, siteColor, type Draft } from "./helpers";
 import styles from "./L1Review.module.css";
 
@@ -49,6 +49,8 @@ export function MemberDetail({
   member,
   topologyRow,
   geneContext,
+  homomer = null,
+  canonicalSequence = null,
   externalTagSites,
   loadVersion,
   reviews,
@@ -63,6 +65,8 @@ export function MemberDetail({
   member: L1Member;
   topologyRow: LibraryTopologyRow | null;
   geneContext: L1GeneContext | null;
+  homomer?: SchwekeHomomerLoaderRow | null;
+  canonicalSequence?: string | null;
   externalTagSites: readonly L1ExternalTagSite[];
   loadVersion: string;
   reviews: L1Reviews | null;
@@ -114,8 +118,16 @@ export function MemberDetail({
     setFocusSite(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [member.member_id]);
-  const model: L1Structure | undefined = models.find((m) => m.structure_id === modelId) ?? models[0];
-  const url = model ? l1StructureUrl(model) : null;
+  const activeHomomer = member.species === "human" ? homomer : null;
+  const homomerActive = !!(activeHomomer && modelId === HOMOMER_TAB_ID);
+  const tabIds = useMemo(
+    () => [...models.map((m) => m.structure_id), ...(activeHomomer ? [HOMOMER_TAB_ID] : [])],
+    [models, activeHomomer],
+  );
+  const model: L1Structure | undefined = homomerActive
+    ? undefined
+    : models.find((m) => m.structure_id === modelId) ?? models[0];
+  const url = homomerActive ? activeHomomer.pdb_url : model ? l1StructureUrl(model) : null;
   const offset = model?.kind === "native" ? model.residue_offset ?? 0 : 0;
   const nativeModel = models.find((m) => m.kind === "native");
   const nativeUrl = nativeModel ? l1StructureUrl(nativeModel) : null;
@@ -123,9 +135,9 @@ export function MemberDetail({
   // Marks are placed through the model's own residue map, so picks, the focused arm and
   // the reviewer's suggestion show on the fold as well as on the native model.
   // Contacts stay on the native model, whose numbering is the member's own.
-  const segments = model ? l1ResidueSegments(member, model) : null;
-  const toModel = (r: number) => memberToModel(r, segments);
-  const canOverlay = !!(model?.kind === "tagged" && nativeModel && nativeUrl && segments?.length);
+  const segments = homomerActive ? null : model ? l1ResidueSegments(member, model) : null;
+  const toModel = (r: number) => (homomerActive ? r : memberToModel(r, segments));
+  const canOverlay = !!(!homomerActive && model?.kind === "tagged" && nativeModel && nativeUrl && segments?.length);
   const overlayPairs = useMemo<[number, number][] | null>(() => {
     if (!showOverlay || !canOverlay || !segments || !nativeModel) return null;
     const natOff = nativeModel.residue_offset ?? 0;
@@ -151,8 +163,12 @@ export function MemberDetail({
       return { ...d, [draftKey]: { ...cur, alt: { ...cur.alt, residue: "" } } };
     });
   }, [draftKey, setDrafts]);
+  const differs = uniprotDiffers(member);
+  const externalAligned = differs === false;
+  const homomerMarksAligned = !!(homomerActive && externalAligned);
+  const allowContactsOnModel = !!(segments || homomerMarksAligned);
   const marks: L1Mark[] = [];
-  if (segments) {
+  if (allowContactsOnModel) {
     if (showContacts && curatedAligned && curatedGene) {
       for (const c of curatedGene.sites) {
         const partner = c.partner_label ?? c.partner;
@@ -177,8 +193,6 @@ export function MemberDetail({
       }
     }
   }
-  const differs = uniprotDiffers(member);
-  const externalAligned = differs === false;
   const renderableExternal = useMemo(
     () =>
       externalAligned && member.ordered_length_aa
@@ -188,7 +202,7 @@ export function MemberDetail({
   );
   // External literature & Tedman screen-validated tag sites (drawn before current picks so
   // the primary pick sphere stays prominent when they share a residue).
-  if (segments && showExternalTags && renderableExternal.length) {
+  if (allowContactsOnModel && showExternalTags && renderableExternal.length) {
     for (const ext of renderableExternal) {
       const resi = toModel(ext.residue);
       if (resi == null) continue;
@@ -249,29 +263,30 @@ export function MemberDetail({
         return;
       }
       const i = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1;
-      if (i < 0 || i >= models.length) return;
+      if (i < 0 || i >= tabIds.length) return;
       e.preventDefault();
-      setModelId(models[i].structure_id);
+      setModelId(tabIds[i]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [models]);
+  }, [tabIds]);
 
   // Inside the focused tab strip the arrows move between views (and do not step to the
   // next member, which the page-level arrows otherwise do).
   const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const cur = models.findIndex((m) => m.structure_id === model?.structure_id);
+    const activeId = homomerActive ? HOMOMER_TAB_ID : model?.structure_id;
+    const cur = tabIds.findIndex((id) => id === activeId);
     let next = -1;
     // Up / down only: left / right always step to the next member, even with a view
     // tab focused (clicking a tab used to capture them, which read as "arrows broken").
-    if (e.key === "ArrowDown") next = (cur + 1) % models.length;
-    else if (e.key === "ArrowUp") next = (cur - 1 + models.length) % models.length;
+    if (e.key === "ArrowDown") next = (cur + 1) % tabIds.length;
+    else if (e.key === "ArrowUp") next = (cur - 1 + tabIds.length) % tabIds.length;
     else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = models.length - 1;
+    else if (e.key === "End") next = tabIds.length - 1;
     if (next < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    setModelId(models[next].structure_id);
+    setModelId(tabIds[next]);
     tabRefs.current[next]?.focus();
   };
 
@@ -438,6 +453,10 @@ export function MemberDetail({
           curatedGene={curatedGene}
           suggested={suggested}
           clearSuggested={clearSuggested}
+          homomer={activeHomomer}
+          homomerActive={homomerActive}
+          homomerMarksAligned={homomerMarksAligned}
+          canonicalSequence={canonicalSequence}
         />
       </div>
       <section>

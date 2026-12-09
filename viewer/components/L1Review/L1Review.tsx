@@ -21,11 +21,13 @@ import {
   type L1IndexMember,
   type L1Reviews,
 } from "../../lib/l1-design";
-import type { LibraryTopologyRow } from "../../lib/structure-viewer-types";
+import type { LibraryTopologyRow, SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
 import { fetchGeneSynonyms, type SynonymOverlay } from "../../lib/gene-jump-entries";
 import {
   API_BASE,
+  memberUrlParam,
   readUrl,
+  resolveMemberParam,
   store,
   writeUrl,
   type Draft,
@@ -43,6 +45,9 @@ export {
   formatModelNote,
   formatSpSource,
   formatStatusDetailChips,
+  memberPickCount,
+  memberUrlParam,
+  resolveMemberParam,
   structureTabLabel,
   type L1IndexState,
 } from "./helpers";
@@ -82,6 +87,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [topologies, setTopologies] = useState<LibraryTopologyRow[]>([]);
   const [geneContext, setGeneContext] = useState<L1GeneContext | null>(null);
+  const [homomer, setHomomer] = useState<SchwekeHomomerLoaderRow | null>(null);
+  const [canonicalSequence, setCanonicalSequence] = useState<string | null>(null);
   const [externalTagSites, setExternalTagSites] = useState<L1ExternalTagSite[]>([]);
   const [synonyms, setSynonyms] = useState<SynonymOverlay | null>(null);
   // What the last letter key did, shown for a moment so a key that found nothing is not
@@ -239,13 +246,18 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [members, filters, reviewedByMe, staleDesignIds, synonyms],
   );
-  const current: L1IndexMember | undefined =
-    members.find((m) => m.design_id === filters.m || m.member_id === filters.m) ?? undefined;
+  const current: L1IndexMember | undefined = resolveMemberParam(filters.m, members);
   const pos = current ? visible.findIndex((m) => m.member_id === current.member_id) : -1;
 
   const update = useCallback((patch: Partial<typeof filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
   }, []);
+  const selectMember = useCallback(
+    (m: L1IndexMember) => {
+      update({ m: memberUrlParam(m, members) });
+    },
+    [members, update],
+  );
   // The URL is written from an effect, not from inside the setFilters updater. React
   // runs an updater during render, and Next patches `history.replaceState`, so writing
   // there made the router set state mid-render — React's "Cannot update a component
@@ -263,16 +275,16 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
         return;
       }
       const i = pos < 0 ? 0 : (pos + delta + visible.length) % visible.length;
-      update({ m: visible[i].design_id ?? visible[i].member_id });
+      selectMember(visible[i]);
     },
-    [pos, visible, update],
+    [pos, visible, selectMember],
   );
   const goTo = useCallback(
     (i: number) => {
       const m = visible[i];
-      if (m) update({ m: m.design_id ?? m.member_id });
+      if (m) selectMember(m);
     },
-    [visible, update],
+    [visible, selectMember],
   );
   const nextUnreviewedIdx = useMemo(() => {
     if (visible.length <= 1) return -1;
@@ -316,6 +328,8 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
       setDetail(null);
       setTopologies([]);
       setGeneContext(null);
+      setHomomer(null);
+      setCanonicalSequence(null);
       setExternalTagSites([]);
       return;
     }
@@ -326,12 +340,18 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     // the design payload. Fetched once per gene in parallel with the design.
     setTopologies([]);
     setGeneContext(null);
+    setHomomer(null);
+    setCanonicalSequence(null);
     setExternalTagSites([]);
-    fetchL1GeneData(current.gene_symbol, API_BASE, ctl.signal).then(({ topologies: rows, context }) => {
-      if (!live) return;
-      setTopologies(rows);
-      setGeneContext(context);
-    });
+    fetchL1GeneData(current.gene_symbol, API_BASE, ctl.signal).then(
+      ({ topologies: rows, context, homomer: hm, canonicalSequence: seq }) => {
+        if (!live) return;
+        setTopologies(rows);
+        setGeneContext(context);
+        setHomomer(hm);
+        setCanonicalSequence(seq);
+      },
+    );
     fetchL1ExternalTagSites(current.gene_symbol, API_BASE, ctl.signal).then((keep) => {
       if (!live) return;
       setExternalTagSites(keep);
@@ -517,6 +537,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
           activeRowRef={activeRowRef}
           filters={filters}
           update={update}
+          onSelect={selectMember}
           go={go}
           goTo={goTo}
           pos={pos}
@@ -541,13 +562,15 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
                 pos={pos}
                 visibleLength={visible.length}
                 go={go}
-                update={update}
+                onSelect={selectMember}
               />
               {member ? (
                 <MemberDetail
                   member={member}
                   topologyRow={l1MemberTopology(topologies, member)}
                   geneContext={geneContext}
+                  homomer={homomer}
+                  canonicalSequence={canonicalSequence}
                   externalTagSites={externalTagSites}
                   loadVersion={index.load.load_version}
                   reviews={reviews}

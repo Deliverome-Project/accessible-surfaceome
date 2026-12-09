@@ -284,7 +284,13 @@ def _tagged_refold_v1(
                     f"fold of retired rescue twin {r['design_id']}, same mature protein" if twin else "",
                     f"rung {r['rung']}",
                     f"insert after {res}" if res is not None else "",
-                    f"TM to native {met['tm_native']}" if met.get("tm_native") else "",
+                    f"folded-core lDDT {met['lddt_confident']}" if met.get("lddt_confident") else "",
+                    f"folded-core TM {met['tm_confident']}" if met.get("tm_confident") else "",
+                    (
+                        f"TM to native {met['tm_native']}"
+                        if met.get("tm_native") and not (met.get("lddt_confident") or met.get("tm_confident"))
+                        else ""
+                    ),
                     f"site lDDT {met['lddt_site']}" if met.get("lddt_site") else "",
                     f"SP {met['sp_state']}" if met.get("sp_state") else "",
                     f"SpyTag003 RSA {fin['spytag003_rsa']}" if fin.get("spytag003_rsa") else "",
