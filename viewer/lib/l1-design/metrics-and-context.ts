@@ -93,7 +93,8 @@ export function parseRefoldMetrics(
 const DECISION_LABELS: Record<string, string> = {
   internal_loop: "Internal extracellular loop",
   igk_swap: "Igκ leader replaces native signal peptide",
-  igk_res1: "Igκ leader added before residue 1",
+  igk_res1: "Igκ leader + tag at N-terminus",
+  igk_tag: "Igκ leader + tag at N-terminus",
   native_site: "Tag after native signal-peptide cleavage",
   tag_alone: "N-terminal tag without Igκ leader",
   hold_no_passing_arm: "Retained after manual review (no arm passed automated refold thresholds)",

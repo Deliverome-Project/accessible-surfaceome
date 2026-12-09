@@ -293,12 +293,13 @@ export function Rationale({
             <dt>
               {RATIONALE_LABELS[k] ?? k.replace(/_/g, " ")}
               {k === "site_pct_of_published_sites" ? (
-                <>
+                <span style={{ whiteSpace: "nowrap" }}>
                   {" "}
-                  <InfoTip wide label="About published-site percentile">
-                    Out-of-fold percentile vs. 176 published working internal tag sites (5-fold gene-grouped CV).
+                  <InfoTip align="start" wide label="About published-site percentile">
+                    Out-of-fold percentile vs. 176 published working internal tag sites (5-fold gene-grouped CV). Hard
+                    biological vetoes and ColabFold refold QC are applied separately.
                   </InfoTip>
-                </>
+                </span>
               ) : null}
             </dt>
             <dd>{formatRationaleValue(k, v, value)}</dd>

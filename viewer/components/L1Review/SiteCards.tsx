@@ -59,7 +59,7 @@ export function WelcomeCard({
       <ol className={styles.welcomeSteps}>
         <li>
           <strong>Pick a protein</strong> on the left — search by gene symbol, alias (e.g. <code>CD20</code>,{" "}
-          <code>Nav1.7</code>), class, or rung, or expand <strong>Filters</strong> above.
+          <code>PD-1</code>), class, or rung, or expand <strong>Filters</strong> above.
         </li>
         <li>
           <strong>Check the tag site</strong> on the 3D structure and topology bar: confirm the tag stays exposed and

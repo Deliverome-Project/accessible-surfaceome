@@ -318,11 +318,16 @@ export function l1StructureUrl(s: Pick<L1Structure, "r2_key" | "model_url">): st
   return s.model_url ?? null;
 }
 
-/** "between E34 and S35", "after the last residue (760)", "before residue 1". */
+/** "between E34 and S35", "after the last residue (760)", "at N-terminus (Igκ leader)", "before residue 1". */
 export function l1SiteLabel(site: L1Site, orderedLength: number | null): string {
   const r = site.insert_after_residue;
   if (r == null) return "no site";
-  if (r === 0) return "before residue 1";
+  const isIgk =
+    site.leader?.toLowerCase().startsWith("igk") ||
+    site.decision === "igk_tag" ||
+    site.decision === "igk_res1";
+  if (r === 0) return isIgk ? "at N-terminus (Igκ leader)" : "before residue 1";
+  if (r === 1 && isIgk) return "at N-terminus (Igκ leader)";
   if (orderedLength != null && r === orderedLength) return `after the last residue (${r})`;
   const before = site.residue_before ? `${site.residue_before}${r}` : `${r}`;
   const after = site.residue_after ? `${site.residue_after}${r + 1}` : `${r + 1}`;
