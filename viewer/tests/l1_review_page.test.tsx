@@ -713,7 +713,7 @@ test("redacted public provenance is hidden cleanly on SiteCard and memberSp expl
     }),
   );
   assert.doesNotMatch(redactedCard, /withheld: internal design record/);
-  assert.match(redactedCard, /construct &amp; site details/);
+  assert.match(redactedCard, /Construct &amp; site details/);
   assert.match(redactedCard, /Internal design scores and provenance are withheld/);
 
   const swap = memberSp(member({ rung: "N after SP", sites: [site({ leader: "igk", insert_after_residue: 68, reason: null })] }));
@@ -1149,40 +1149,112 @@ test("DesignContextCard explains BST2 dual-anchor strategy, refold QC metrics, n
   assert.match(siteHtml, /Nearest contact: 5 aa/);
 });
 
-test("ExternalTagSitesTable renders Tedman controls and literature tag sites with alignment note", () => {
+test("ExternalTagSitesTable separates agent-extracted literature sites from Tedman et al. 2026 screen controls with dev-style validation badges and inline links", () => {
   const sampleSites = [
     {
       site_id: "glp2r-tedman", gene_symbol: "GLP2R", uniprot_acc: "O95838",
       provenance: "screen_validated" as const, det_path: null, site_kind: "terminal_n" as const,
-      insert_after_residue: null, residue_before: null, residue_after: null, topology_state: "O",
+      insert_after_residue: null, residue_before: null, residue_after: "M", topology_state: "S",
       extracellular: true, compartment: "extracellular" as const, tag_type: "HA", tag_length_aa: 9,
-      linker: null, evidence_type: "screen", functional_impact_measured: null, confidence: "high" as const,
-      rationale: null, sources: [{ pmid: "38123456" }], plddt: null, conservation_rank: null, median_conservation: null,
+      linker: null, evidence_type: "screen", functional_impact_measured: "Surface immunostaining PME 121.2 ± 21.4",
+      confidence: "high" as const, rationale: null,
+      sources: [{ doi: "10.1038/s41467-026-76564-7", url: "https://doi.org/10.1038/s41467-026-76564-7" }],
+      plddt: null, conservation_rank: null, median_conservation: null,
     },
     {
       site_id: "glp2r-lit", gene_symbol: "GLP2R", uniprot_acc: "O95838",
       provenance: "literature_retrieved" as const, det_path: null, site_kind: "terminal_n" as const,
       insert_after_residue: 24, residue_before: "A", residue_after: "S", topology_state: "O",
       extracellular: true, compartment: "extracellular" as const, tag_type: "HA (YPYDVPDYA)", tag_length_aa: 9,
-      linker: null, evidence_type: "flow_cytometry", functional_impact_measured: "cAMP intact", confidence: "high" as const,
-      rationale: "N-terminal HA after SP cleavage retains surface expression.", sources: [{ doi: "10.1000/test" }],
+      linker: null, evidence_type: "published tag insertion", functional_impact_measured: "cAMP intact",
+      validation_level: "surface_and_function", position_evidence: "validated",
+      confidence: "high" as const, rationale: "N-terminal HA after SP cleavage retains surface expression.",
+      sources: [{ pmid: "28035964", claim: "N-terminal tag preserved GLP-2 potency." }],
       plddt: null, conservation_rank: null, median_conservation: null,
     },
   ];
   const alignedHtml = renderToStaticMarkup(
-    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: true }),
+    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: true, geneSymbol: "GLP2R" }),
   );
-  assert.match(alignedHtml, /Literature &amp; Tedman tag sites \(2\)/);
-  assert.match(alignedHtml, /Tedman control/);
+  assert.match(alignedHtml, /Validated tag sites \(2\)/);
+  assert.match(alignedHtml, /Literature-validated \(1\)/);
+  assert.match(alignedHtml, /Screen-validated — .*Tedman et al\. 2026.* \(1\)/);
+  assert.match(alignedHtml, /https:\/\/doi\.org\/10\.1038\/s41467-026-76564-7/);
+  assert.match(alignedHtml, /https:\/\/dev\.surfaceome\.deliverome\.org\/GLP2R/);
+  assert.match(alignedHtml, /https:\/\/dev\.surfaceome\.deliverome\.org\/prompts\//);
+  assert.match(alignedHtml, /Surface \+ function/);
+  assert.match(alignedHtml, /Stated/);
+  assert.match(alignedHtml, /Quote &amp; rationale/);
+  assert.match(alignedHtml, /N-terminal tag preserved GLP-2 potency\./);
   assert.match(alignedHtml, /N-term \(after 24\)/);
-  assert.match(alignedHtml, /38123456/);
-  assert.match(alignedHtml, /DOI/);
+  assert.match(alignedHtml, /PMID 28035964/);
   assert.doesNotMatch(alignedHtml, /not drawn on this isoform\/ortholog/);
 
   const unalignedHtml = renderToStaticMarkup(
-    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: false }),
+    React.createElement(ExternalTagSitesTable, { sites: sampleSites, aligned: false, geneSymbol: "GLP2R" }),
   );
   assert.match(unalignedHtml, /not drawn on this isoform\/ortholog/);
+});
+
+test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/refold rows, and flattens citations", () => {
+  const fcgr2cSite = site({
+    site_id: "l1-p3211-nsp-47",
+    status: "built",
+    leader: "igk",
+    insert_after_residue: 47,
+    residue_before: "P",
+    residue_after: "P",
+    decided_by: "withheld: internal",
+    implemented_by: "withheld: internal",
+    reason: "round-2 SignalP (no_row_igk): tagged form keeps the cleavage",
+    rejected_alternative: "no N-terminal arm",
+    decision: "igk_swap",
+    status_detail: "Igκ swap; refold verdict pass",
+    source: { pr: null, pr_state: null, commit: "withheld", path: "withheld" },
+    rationale: {
+      cleavage_site: "20",
+      evidence: "interval from the fallback span (no disorder track)",
+      igk_replaces_residues: "1-42",
+      inside_predicted_fold: "0",
+      refold_verdict: "pass",
+      tagged_cleavage_probability: 0.9819,
+      agent_dossier_review: {
+        review_stage: "web-verified agent dossier review (2026-12-08)",
+        verdict: "makes_sense",
+        summary: "Tag sits in the flexible Pro-rich linker after P47.",
+        web_sources: "PMID:22198951 — FCGR2C-ORF NK surface expression",
+      },
+    },
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: fcgr2cSite,
+      length: 323,
+      model: {
+        kind: "tagged",
+        site_id: "l1-p3211-nsp-47",
+        note: "folded-core lDDT 1.00, SpyTag003 RSA 0.77, ALFA RSA 0.56",
+        refold_verdict: "pass",
+      },
+    }),
+  );
+  const visibleText = html.replace(/<[^>]+>/g, " ");
+  // No internal jargon or redundant badges/labels in visible copy.
+  assert.doesNotMatch(visibleText, /no_row_igk|fallback span|no disorder track|dossier/i);
+  assert.doesNotMatch(visibleText, /no N-terminal arm/);
+  assert.doesNotMatch(html, />built</);
+  assert.doesNotMatch(visibleText, /Igκ swap/);
+  assert.doesNotMatch(visibleText, /refold verdict pass/);
+  // Clean plain-English presentation.
+  assert.match(html, /assessment/);
+  assert.match(html, /Tag sits in the flexible Pro-rich linker after P47\./);
+  assert.match(html, /Igκ leader replaces native signal peptide — SignalP 6 confirms/);
+  assert.match(html, /Igκ replaces residues/);
+  assert.match(html, /residues 1–42/);
+  assert.match(html, /inside folded domain<\/dt><dd>no<\/dd>/);
+  assert.match(html, /residue 20/);
+  assert.match(html, /mature N-terminal span/);
+  assert.match(html, /href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/22198951\/"/);
 });
 
 test("renderableExternalTagSites includes literature_enriched, skips unpinned internal rows, and deduplicates overlapping ortholog pins", async () => {

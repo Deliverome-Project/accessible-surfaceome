@@ -16,7 +16,7 @@ import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
-import { COLORS, formatFasta, formatModelNote, siteColor, structureTabLabel } from "./helpers";
+import { COLORS, TEDMAN_2026_URL, formatFasta, formatModelNote, siteColor, structureTabLabel } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export const HOMOMER_TAB_ID = "__schweke_homomer__";
@@ -260,10 +260,14 @@ export function StructurePane({
                     checked={showExternalTags}
                     onChange={(e) => setShowExternalTags(e.target.checked)}
                   />
-                  Lit &amp; Tedman tags
+                  Validated tag sites
                 </label>
-                <InfoTip align="end" label="About literature and Tedman tag sites">
-                  Published extracellular tag insertion sites from literature (emerald) and Tedman GPCR N-terminal HA controls (red) aligned to the human canonical sequence.
+                <InfoTip align="end" label="About validated tag sites">
+                  Published extracellular tag insertion sites extracted from papers by our literature agents (emerald) and GPCR N-terminal HA surface-expression controls from{" "}
+                  <a href={TEDMAN_2026_URL} target="_blank" rel="noopener noreferrer">
+                    Tedman et al. 2026
+                  </a>{" "}
+                  (red), aligned to the human canonical sequence.
                 </InfoTip>
               </span>
             ) : null}
@@ -384,13 +388,17 @@ export function StructurePane({
             </span>
           ) : null}
           {showExternalTags && renderableExternal.some((x) => x.isTedman) ? (
-            <span title="Tedman screen-validated N-terminal HA surface-expression control">
-              <i style={{ background: COLORS.tedman }} /> Tedman ({renderableExternal.filter((x) => x.isTedman).length})
+            <span title="Screen-validated GPCR N-terminal HA surface-expression control (Tedman et al., Nat Commun 2026)">
+              <i style={{ background: COLORS.tedman }} />{" "}
+              <a href={TEDMAN_2026_URL} target="_blank" rel="noopener noreferrer" className={styles.legendLink}>
+                Tedman et al. 2026
+              </a>{" "}
+              ({renderableExternal.filter((x) => x.isTedman).length})
             </span>
           ) : null}
           {showExternalTags && renderableExternal.some((x) => !x.isTedman) ? (
-            <span title="Published extracellular tag insertion site from the literature">
-              <i style={{ background: COLORS.litTag }} /> literature tag (
+            <span title="Published extracellular tag insertion site extracted from literature by agents">
+              <i style={{ background: COLORS.litTag }} /> literature-validated (
               {renderableExternal.filter((x) => !x.isTedman).length})
             </span>
           ) : null}
