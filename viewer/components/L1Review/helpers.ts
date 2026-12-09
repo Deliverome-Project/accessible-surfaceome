@@ -20,6 +20,9 @@ export const API_BASE =
   process.env.NEXT_PUBLIC_SURFACEOME_API_BASE ??
   "https://api.deliverome.org/surfaceome";
 
+export const TEDMAN_2026_URL = "https://doi.org/10.1038/s41467-026-76564-7";
+export const DEV_VIEWER_BASE = "https://dev.surfaceome.deliverome.org";
+
 export const COLORS = {
   pick: "#B3243B",
   ranker: "#C026D3",
@@ -283,15 +286,53 @@ const INTERNAL_NOISE_CHIPS = /^(?:order rule\s+\S+|GPCR=[01]|decided|loop best|l
 const STATUS_CHIP_LABELS: Record<string, string> = {
   internal_loop: "internal loop",
   igk_swap: "Igκ swap",
+  native_site: "native SP",
 };
+
+const BOILERPLATE_REJECTED = /^(?:no n-terminal arm|none needed|no second clean site|rank-2 loop site|none|n\/a|—|-)$/i;
+
+/**
+ * Humanize internal pipeline prose in `site.reason` so external reviewers see plain
+ * biology rather than sweep names (`round-2 SignalP (no_row_igk)` or `native_site`).
+ */
+export function formatSiteReason(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  let out = reason.trim();
+  if (!out) return null;
+  if (/^round-2\s+SignalP\s*\([^)]*\)\s*:\s*tagged form keeps the cleavage$/i.test(out)) {
+    return "SignalP 6 confirms the tagged construct preserves signal-peptide cleavage.";
+  }
+  out = out
+    .replace(/^round-\d+\s+SignalP\s*\([^)]*\)\s*:\s*/i, "SignalP 6: ")
+    .replace(/\bre-prediction-gated site before the predicted fold\b/i, "SignalP-verified site upstream of the folded domain")
+    .replace(/\bfunctional_site\+annotation\+soft:literature_homomer\b/gi, "functional-site and homomer-interface annotation")
+    .replace(/\bnative_site\b/g, "native SP site")
+    .replace(/\bigk_swap\b/g, "Igκ leader swap")
+    .trim();
+  return out || null;
+}
+
+/** Drop boilerplate filler in `site.rejected_alternative`; humanize genuine alternatives. */
+export function formatRejectedAlternative(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || BOILERPLATE_REJECTED.test(trimmed)) return null;
+  return trimmed
+    .replace(/\bnative_site\b/g, "native SP site")
+    .replace(/\bigk_swap\b/g, "Igκ leader swap");
+}
 
 /**
  * Split semicolon-delimited status_detail outside parentheses so internal parentheticals
  * like `(built; flag, never hold, Becca 2026-11-22)` are never torn across two chips,
  * strip trailing internal date-stamped policy notes, humanize snake_case tags, and drop
  * purely internal tokens like `order rule order_1` or `GPCR=1`.
+ * Optional `dedup` drops chips already communicated by header badges, decision text, or refold pills.
  */
-export function formatStatusDetailChips(raw: string): string[] {
+export function formatStatusDetailChips(
+  raw: string,
+  dedup?: { hasIgkBadge?: boolean; hasRefoldMetrics?: boolean; hasDecision?: boolean },
+): string[] {
   const parts: string[] = [];
   let cur = "";
   let depth = 0;
@@ -316,7 +357,15 @@ export function formatStatusDetailChips(raw: string): string[] {
         .trim();
       return STATUS_CHIP_LABELS[cleaned.toLowerCase()] ?? cleaned;
     })
-    .filter((p) => p && !INTERNAL_NOISE_CHIPS.test(p));
+    .filter((p) => {
+      if (!p || INTERNAL_NOISE_CHIPS.test(p)) return false;
+      if (dedup?.hasIgkBadge && /^Igκ swap$/i.test(p)) return false;
+      if (dedup?.hasRefoldMetrics && /^refold verdict\s+(?:pass|fail)$/i.test(p)) return false;
+      if (dedup?.hasDecision && /^(?:internal loop|native SP|C-terminal|Igκ swap|snorkel(?:\s*\([^)]*\))?)$/i.test(p)) {
+        return false;
+      }
+      return true;
+    });
 }
 
 /**
