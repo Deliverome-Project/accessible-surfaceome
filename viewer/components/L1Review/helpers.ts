@@ -22,14 +22,14 @@ export const API_BASE =
 
 export const COLORS = {
   pick: "#B3243B",
-  ranker: "#E0A100",
+  ranker: "#C026D3",
   agent: "#C2410C",
   tedman: "#E5342E",
   litTag: "#059669",
   litHigh: "#0F766E",
   litLower: "#0369A1",
   uniprot: "#1E1B4B",
-  suggestion: "#FF1F8F",
+  suggestion: "#0284C7",
   curated: "#5B21B6",
 };
 
