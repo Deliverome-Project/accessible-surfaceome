@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts" / "cloud"))
+CLOUD_DIR = ROOT / "scripts" / "cloud"
 
-import _build_l1_design_tables_internal as internal_mod  # noqa: E402
-import _build_l1_design_tables_structures as struct_mod  # noqa: E402
+
+def _load_cloud_module(name: str) -> Any:
+    if str(CLOUD_DIR) not in sys.path:
+        sys.path.insert(0, str(CLOUD_DIR))
+    spec = importlib.util.spec_from_file_location(name, CLOUD_DIR / f"{name}.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class _FakeRegistry:
@@ -18,12 +27,13 @@ class _FakeRegistry:
         self._m = members
         self.dropped: dict[str, list] = {}
 
-    def get(self, _src: str, did: str, **_kw):
+    def get(self, _src: str, did: str, **_kw: Any) -> dict | None:
         return self._m.get(did)
 
 
 def test_secondary_internal_arms_never_inherit_pick1_scores() -> None:
     """Pick 2 / Pick 3 arms must not copy Pick 1's protein-level v5 scores or loop percentile."""
+    internal_mod = _load_cloud_module("_build_l1_design_tables_internal")
     mem = {
         "member_id": "l1-p0997",
         "design_id": "l1-p0997",
@@ -91,6 +101,6 @@ def test_secondary_internal_arms_never_inherit_pick1_scores() -> None:
 
 def test_tagged_structure_builder_prefers_folded_core_metrics() -> None:
     """Tagged refold notes should emit tail-trimmed folded-core lDDT/TM rather than raw TM to native."""
-    src = Path(struct_mod.__file__).read_text()
+    src = (CLOUD_DIR / "_build_l1_design_tables_structures.py").read_text()
     assert "folded-core lDDT" in src
     assert "folded-core TM" in src
