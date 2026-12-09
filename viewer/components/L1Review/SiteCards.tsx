@@ -6,7 +6,10 @@ import {
   STATUS_LABEL,
   explainDecision,
   l1SiteLabel,
+  nearestContactInfo,
+  parseRefoldMetrics,
   siteDisplayArm,
+  type L1Contact,
   type L1Site,
   type L1SpMetrics,
   type L1Structure,
@@ -110,6 +113,9 @@ export function SiteCard({
   site,
   allSites,
   length,
+  model,
+  contacts,
+  curatedPositions,
   focused,
   onShow,
 }: {
@@ -117,6 +123,10 @@ export function SiteCard({
   /** All sites on this member, used to number multi-pick proteins sequentially (pick 1, pick 2, …). */
   allSites?: readonly L1Site[];
   length: number | null;
+  /** Tagged refold model matched to this specific pick, so each pick shows its own refold metrics. */
+  model?: Pick<L1Structure, "kind" | "site_id" | "note" | "refold_verdict"> | null;
+  contacts?: readonly L1Contact[];
+  curatedPositions?: ReadonlySet<number>;
   focused?: boolean;
   /** Focus this site on the structure and the topology strip. */
   onShow?: () => void;
@@ -129,6 +139,11 @@ export function SiteCard({
   const hasSource = !isRedacted(site.source.path) && !isRedacted(site.source.commit);
   const redactedProvenance = !hasDecidedBy && !site.rationale;
   const dossier = primary ? extractDossierSummary(site.rationale) : null;
+  const refoldMetrics = primary ? parseRefoldMetrics(model?.note, site.status_detail) : [];
+  const nearest =
+    primary && (contacts?.length || curatedPositions?.size)
+      ? nearestContactInfo(site.insert_after_residue, contacts ?? [], curatedPositions ?? new Set())
+      : null;
   return (
     <div
       className={`${styles.site} ${primary ? styles.sitePrimary : ""}`}
@@ -156,6 +171,29 @@ export function SiteCard({
           {site.confidence ? ` · ${site.confidence} confidence` : ""}
         </span>
       </div>
+      {refoldMetrics.length || nearest ? (
+        <div className={styles.metricStrip} aria-label="Refold QC and contact clearance for this pick">
+          {refoldMetrics.map((m) => (
+            <span
+              key={m.label}
+              className={
+                m.tone === "pass" ? styles.metricPass : m.tone === "warn" ? styles.metricWarn : styles.metricNeutral
+              }
+              title={m.help}
+            >
+              {m.label} {m.value}
+            </span>
+          ))}
+          {nearest ? (
+            <span
+              className={nearest.distanceAa <= 10 ? styles.metricWarn : styles.metricPass}
+              title={`Sequence distance from this pick to the nearest annotated contact: ${nearest.label}.`}
+            >
+              {nearest.distanceAa <= 10 ? "⚠ " : ""}Nearest contact: {nearest.distanceAa} aa ({nearest.label})
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <dl className={styles.why}>
         {hasDecidedBy ? (<><dt>decided by</dt><dd>{site.decided_by}</dd></>) : null}
         {site.reason ? (<><dt>reason</dt><dd>{site.reason}</dd></>) : null}

@@ -267,10 +267,8 @@ export function Rationale({
               {k === "site_pct_of_published_sites" ? (
                 <>
                   {" "}
-                  <InfoTip label="About published-site percentile">
-                    Out-of-fold percentile of this site&rsquo;s composite score compared against 176 confirmed
-                    published internal tag sites (5-fold gene-grouped cross-validation). Higher means this junction
-                    scores better than a larger share of published working tag sites.
+                  <InfoTip wide label="About published-site percentile">
+                    Out-of-fold percentile vs. 176 published working internal tag sites (5-fold gene-grouped CV).
                   </InfoTip>
                 </>
               ) : null}

@@ -475,16 +475,25 @@ export function MemberDetail({
           curatedPositions={curatedPositions}
         />
         {sites.length ? (
-          sites.map((s) => (
-            <SiteCard
-              key={s.site_id}
-              site={s}
-              allSites={sites}
-              length={member.ordered_length_aa}
-              focused={focusSite === s.site_id}
-              onShow={() => showSite(s.site_id)}
-            />
-          ))
+          sites.map((s) => {
+            const taggedModels = models.filter((m) => m.kind === "tagged");
+            const siteModel =
+              taggedModels.find((m) => m.site_id === s.site_id) ??
+              (s.is_primary !== false && taggedModels.length === 1 ? taggedModels[0] : null);
+            return (
+              <SiteCard
+                key={s.site_id}
+                site={s}
+                allSites={sites}
+                length={member.ordered_length_aa}
+                model={siteModel}
+                contacts={member.contacts ?? []}
+                curatedPositions={curatedPositions}
+                focused={focusSite === s.site_id}
+                onShow={() => showSite(s.site_id)}
+              />
+            );
+          })
         ) : (
           <p className={styles.muted}>No tag site is recorded for this member yet.</p>
         )}
