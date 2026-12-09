@@ -47,6 +47,7 @@ ANNOT_MIGRATION_V2 = (
     ROOT / "cloudflare/migrations/l1_member_annotation_v2_sp_metrics.sql"
 )
 REVIEW_MIGRATION_V2 = ROOT / "cloudflare/migrations/l1_review_v2.sql"
+REVIEW_MIGRATION_V3 = ROOT / "cloudflare/migrations/l1_review_v3_public.sql"
 SCHEMA = ROOT / "cloudflare/d1_public_schema.sql"
 WORKER = ROOT / "cloudflare/workers/surfaceome_api/src/index.js"
 LOADER = ROOT / "scripts/cloud/build_l1_design_tables.py"
@@ -165,7 +166,7 @@ def test_review_inserts_match_the_review_migration():
         added = set(
             re.findall(
                 rf"ALTER TABLE {table} ADD COLUMN (\w+)",
-                REVIEW_MIGRATION_V2.read_text(),
+                REVIEW_MIGRATION_V2.read_text() + "\n" + REVIEW_MIGRATION_V3.read_text(),
             )
         )
         assert cols == _columns(table, REVIEW_MIGRATION) | added, table
