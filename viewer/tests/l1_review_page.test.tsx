@@ -1563,3 +1563,9 @@ test("buildReviewUrl and memberFromPathname use clean /v1-review/GENE paths with
   assert.equal(memberFromPathname("/v1-review/FCGR2C/"), "FCGR2C");
   assert.equal(memberFromPathname("/v1-review/"), "");
 });
+
+test("formatFasta wraps amino-acid sequences cleanly at 60 residues per line", async () => {
+  const { formatFasta } = await import("../components/L1Review/helpers");
+  const seq = "M".repeat(65);
+  assert.equal(formatFasta("FCGR2C|tagged|65aa", seq), `>FCGR2C|tagged|65aa\n${"M".repeat(60)}\nMMMMM`);
+});

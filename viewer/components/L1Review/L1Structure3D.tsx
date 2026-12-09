@@ -73,6 +73,8 @@ interface Props {
   /** Optional Schweke AF2 homo-oligomer rendering mode: colors Chain A by topology,
    *  shades partner subunits distinctly, and maps canonical-numbered `marks` onto Chain A. */
   multimer?: L1MultimerSpec | null;
+  /** Called with the primary chain's 1-letter AA sequence once the PDB loads (null while loading/error). */
+  onSequenceReady?: (seq: string | null) => void;
 }
 
 /** The membrane drawn on the gene page has the same colour and opacity. */
@@ -113,7 +115,7 @@ function orient(text: string, topology: string | null | undefined, map: L1ModelM
  * Deliberately separate from the gene page's StructureViewer: this one draws one model,
  * the member's membrane and side shading, a few marked residues and a click-to-pick.
  */
-export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMemberResi, topology, map, modelLength, compact, nonNativeLabel, focusResi, onReset, resetSeq = 0, overlayPdbUrl, overlayPairs, multimer }: Props) {
+export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMemberResi, topology, map, modelLength, compact, nonNativeLabel, focusResi, onReset, resetSeq = 0, overlayPdbUrl, overlayPairs, multimer, onSequenceReady }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<Viewer3D | null>(null);
   const orientedPdbRef = useRef<string | null>(null);
@@ -123,6 +125,8 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   const initialViewRef = useRef<number[] | null>(null);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const seqRef = useRef(onSequenceReady);
+  seqRef.current = onSequenceReady;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [loaded, setLoaded] = useState(0);
   const [membrane, setMembrane] = useState<MembraneSlab | null>(null);
@@ -145,6 +149,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
     setHomomerMeta(null);
     setOverlayInfo(null);
     setHoverAtom(null);
+    seqRef.current?.(null);
     orientedPdbRef.current = null;
     terminiRef.current = null;
     homomerRef.current = null;
@@ -161,11 +166,11 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
         if (!live || !ref.current) return;
         let pdbText = raw;
         let slab: MembraneSlab | null = null;
+        const chains = extractPdbChains(raw);
+        const primaryChain = extractChainSequence(raw, chains[0]);
         if (multimer) {
-          const chains = extractPdbChains(raw);
-          const primary = extractChainSequence(raw, chains[0]);
-          const align = alignChainToReference(primary, multimer.canonicalSequence);
-          homomerRef.current = { ...align, primaryChain: primary.chainId, chains };
+          const align = alignChainToReference(primaryChain, multimer.canonicalSequence);
+          homomerRef.current = { ...align, primaryChain: primaryChain.chainId, chains };
           setHomomerMeta({ chains, refRange: align.refRange });
           if (!multimer.ecdOnly && topology && topology.includes("M") && align.pdbToRef.size > 0) {
             const resiToTopo = (r: number) => align.pdbToRef.get(r) ?? null;
@@ -190,8 +195,12 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
         setMembrane(slab);
         setState("ready");
         setLoaded((n) => n + 1);
+        seqRef.current?.(primaryChain.seq || null);
       } catch {
-        if (live) setState("error");
+        if (live) {
+          setState("error");
+          seqRef.current?.(null);
+        }
       }
     })();
     return () => {
