@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   STATUS_HELP,
   STATUS_LABEL,
@@ -119,6 +120,8 @@ interface ScoreChip {
   label: string;
   tone: "pass" | "warn" | "neutral";
   help: string;
+  tipLabel: string;
+  tipBody: ReactNode;
 }
 
 /** Surface published-site & loop score percentiles directly on SiteCard without expanding <details>. */
@@ -132,19 +135,38 @@ function extractScoreChips(rationale: Record<string, unknown> | null | undefined
 
   if (typeof sitePct === "number" && Number.isFinite(sitePct)) {
     const raw =
-      typeof absScore === "number" && Number.isFinite(absScore) ? ` (score ${absScore.toFixed(3)})` : "";
+      typeof absScore === "number" && Number.isFinite(absScore) ? ` (raw score ${absScore.toFixed(3)})` : "";
     chips.push({
       key: "site-pct",
       label: `Site: ${ordinalPct(sitePct, true)} of published`,
       tone: sitePct >= 0.5 ? "pass" : sitePct < 0.2 ? "warn" : "neutral",
       help: `Out-of-fold percentile vs. 176 published working internal tag sites${raw}.`,
+      tipLabel: "About Site percentile",
+      tipBody: (
+        <>
+          <strong>Site percentile</strong> compares this residue&apos;s out-of-fold insertion-site model score{raw} against{" "}
+          <strong>176 published working internal tag sites</strong> (based on local structural and sequence features
+          such as exposure, disorder, secondary structure, and membrane clearance).{" "}
+          <strong>Hard vetoes are not baked into this score:</strong> disulfides, N-glycan sequons, proteolytic
+          cleavage, ligand/oligomer contacts, and ColabFold refold QC are enforced separately, so a high-scoring site
+          can still be vetoed or shifted.
+        </>
+      ),
     });
   } else if (typeof absScore === "number" && Number.isFinite(absScore)) {
     chips.push({
       key: "abs-score",
       label: `Site score: ${absScore.toFixed(2)}`,
       tone: "neutral",
-      help: "Composite tag-site ranker score for this pick.",
+      help: "Composite insertion-site model score for this pick.",
+      tipLabel: "About Site score",
+      tipBody: (
+        <>
+          <strong>Site score</strong> is the insertion-site model&apos;s composite structural/sequence score for this
+          residue. Hard biological vetoes (disulfides, glycans, proteolysis, binding contacts) and ColabFold refold QC
+          are applied separately on top of this score.
+        </>
+      ),
     });
   }
 
@@ -154,6 +176,15 @@ function extractScoreChips(rationale: Record<string, unknown> | null | undefined
       label: `Loop: ${ordinalPct(loopPct, true)}`,
       tone: loopPct >= 0.5 ? "pass" : loopPct < 0.2 ? "warn" : "neutral",
       help: "Out-of-fold percentile of this loop vs. published tagged loops.",
+      tipLabel: "About Loop percentile",
+      tipBody: (
+        <>
+          <strong>Loop percentile</strong> ranks this extracellular loop/region against published tagged loops before
+          per-residue placement, using loop-level geometry and accessibility features.{" "}
+          <strong>Hard vetoes are applied separately:</strong> biological exclusions (disulfides, glycans, proteolysis,
+          contacts) and ColabFold refold QC are enforced downstream of this score.
+        </>
+      ),
     });
   }
 
@@ -162,7 +193,14 @@ function extractScoreChips(rationale: Record<string, unknown> | null | undefined
       key: "rank-score",
       label: `Rank score: ${rankScore.toFixed(2)}`,
       tone: "neutral",
-      help: "Within-protein tag-site ranker score for this pick.",
+      help: "Within-protein insertion-site model score for this pick.",
+      tipLabel: "About Rank score",
+      tipBody: (
+        <>
+          <strong>Rank score</strong> ranks candidate extracellular sites within this protein based on structural and
+          sequence features. Hard biological vetoes and ColabFold refold QC are applied separately.
+        </>
+      ),
     });
   }
   return chips;
@@ -291,6 +329,9 @@ export function SiteCard({
               title={s.help}
             >
               {s.label}
+              <InfoTip align="start" wide label={s.tipLabel}>
+                {s.tipBody}
+              </InfoTip>
             </span>
           ))}
           {refoldMetrics.map((m) => (
@@ -304,6 +345,14 @@ export function SiteCard({
               {m.label} {m.value}
             </span>
           ))}
+          {refoldMetrics.length > 0 ? (
+            <InfoTip align="start" wide label="About ColabFold refold QC metrics">
+              <strong>Core fold intact</strong>: confident-region lDDT of the tagged ColabFold model vs. native (pass
+              ≥ 0.85). <strong>Local site intact</strong>: lDDT within 15 Å of the insertion (pass ≥ 0.70).{" "}
+              <strong>SpyTag / ALFA exposed</strong>: relative solvent accessibility of each epitope so binders can
+              reach the tag.
+            </InfoTip>
+          ) : null}
           {nearest ? (
             <span
               className={nearest.distanceAa <= 10 ? styles.metricWarn : styles.metricPass}

@@ -1582,7 +1582,10 @@ test("SiteCard surfaces score percentiles outside <details> and omits redundant 
   assert.ok(detailsIdx > 0);
   const aboveDetails = html.slice(0, detailsIdx);
   assert.match(aboveDetails, /Site: 87th pct of published/);
+  assert.match(aboveDetails, /aria-label="About Site percentile"/);
+  assert.match(aboveDetails, /Hard vetoes are not baked into this score/);
   assert.match(aboveDetails, /Loop: 64th pct/);
+  assert.match(aboveDetails, /aria-label="About Loop percentile"/);
   assert.doesNotMatch(aboveDetails, /tag-site ranker|rung builder/);
 });
 
