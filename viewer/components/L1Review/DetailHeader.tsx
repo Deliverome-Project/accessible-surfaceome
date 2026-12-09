@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   l1MemberRoleLabel,
   l1OrderedProteinLabel,
@@ -27,7 +26,6 @@ export function DetailHeader({
   go: (delta: number) => void;
   onSelect: (m: L1IndexMember) => void;
 }) {
-  const [copiedLink, setCopiedLink] = useState(false);
   const pickCount = memberPickCount(current);
   const showNav = visibleLength > 1;
 
@@ -66,22 +64,6 @@ export function DetailHeader({
               </span>
             </>
           ) : null}
-          <button
-            type="button"
-            className={styles.copyLinkBtn}
-            title="Copy direct link to this member"
-            onClick={() => {
-              try {
-                navigator.clipboard?.writeText(window.location.href);
-                setCopiedLink(true);
-                window.setTimeout(() => setCopiedLink(false), 1500);
-              } catch {
-                /* clipboard unavailable */
-              }
-            }}
-          >
-            {copiedLink ? "Copied ✓" : "Copy link"}
-          </button>
         </h2>
         <p className={styles.muted}>
           {current.species} {current.candidate_set?.replace(/_/g, " ")}
