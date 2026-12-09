@@ -42,7 +42,7 @@ import { SiteCard, SpMetricsBox } from "./SiteCards";
 import { ContactsTable, CuratedContacts, DesignContextCard, ExternalTagSitesTable } from "./ContextTables";
 import { ReviewPanel } from "./ReviewPanel";
 import { StructurePane, HOMOMER_TAB_ID } from "./StructurePane";
-import { COLORS, contactColor, formatSpSource, memberChipText, siteColor, suggestionOwnerLabel, type Draft } from "./helpers";
+import { COLORS, contactColor, formatSiteReason, formatSpSource, memberChipText, siteColor, suggestionOwnerLabel, type Draft } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export function MemberDetail({
@@ -318,7 +318,8 @@ export function MemberDetail({
   const flags = insertFlags(sites, member.ordered_length_aa);
   const modelMap = topology && model ? l1ModelMap(member, model, topology) : null;
   const sp = memberSp(member, topology || null);
-  const spSource = formatSpSource(sp.source, sp.why);
+  const spWhy = formatSiteReason(sp.why);
+  const spSource = formatSpSource(sp.source, spWhy);
   const pickLeader = sites.find((s) => s.is_primary !== false)?.leader ?? null;
   const diffLines = uniprotDiffLines(member.uniprot_diff ?? []);
   const curatedPositions = useMemo(() => {
@@ -340,7 +341,7 @@ export function MemberDetail({
             <dd>
               {sp.status ? <span className={styles.spTag}>{SP_LABEL[sp.status]}</span> : null} {sp.text}
               {spSource ? <span className={styles.muted}> · from {spSource}</span> : null}
-              {sp.why ? <span className={styles.spWhy}>{sp.why}</span> : null}
+              {spWhy ? <span className={styles.spWhy}>{spWhy}</span> : null}
               {member.sp_metrics ? <SpMetricsBox metrics={member.sp_metrics} /> : null}
             </dd>
             <dt>UniProt</dt>

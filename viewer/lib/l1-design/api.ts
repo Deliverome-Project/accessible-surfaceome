@@ -28,35 +28,51 @@ export type L1DesignFetch =
   | { kind: "empty" }
   | { kind: "error" };
 
-export async function fetchL1DesignResult(symbol: string, apiBase: string): Promise<L1DesignFetch> {
+async function fetchL1DesignOnce(
+  symbol: string,
+  apiBase: string,
+): Promise<{ result: L1DesignFetch; retryable: boolean }> {
   let res: Response;
   try {
     res = await fetch(`${apiBase}/v1/l1-design/${encodeURIComponent(symbol)}`);
   } catch {
-    return { kind: "error" };
+    return { result: { kind: "error" }, retryable: true };
   }
   // The Worker answers 200 with `members: []` for a gene the load does not
   // cover, so a 404 here means the ROUTE is missing (an older Worker), not
   // that the gene has no design — both are fetch failures, not absences.
-  if (!res.ok) return { kind: "error" };
+  if (!res.ok) {
+    return {
+      result: { kind: "error" },
+      retryable: res.status >= 500 || res.status === 429,
+    };
+  }
   let file: L1DesignFile | null;
   try {
     file = parseL1Design(await res.json());
   } catch {
-    return { kind: "error" };
+    return { result: { kind: "error" }, retryable: true };
   }
-  // Unparseable body: the payload is not a design load at all (an HTML error
-  // page, a shape change). Not an absence either.
-  if (!file) return { kind: "error" };
-  // `load: null` is the Worker's soft-fail: `l1Load` catches every D1 error and
-  // degrades to `{ load: null, members: [] }` with a 200 (see its own comment,
-  // "Missing tables ... degrade to `load: null` rather than a 500"). A gene the
-  // load genuinely does not cover still carries the load header with an empty
-  // member list, so a missing header means the load table did not answer — the
-  // one case where a 200 is a failure, and the one this card must not print as
-  // "no design is published".
-  if (!file.load) return { kind: "error" };
-  return file.members.length ? { kind: "ok", file } : { kind: "empty" };
+  if (!file) return { result: { kind: "error" }, retryable: false };
+  if (!file.load) return { result: { kind: "error" }, retryable: true };
+  return {
+    result: file.members.length ? { kind: "ok", file } : { kind: "empty" },
+    retryable: false,
+  };
+}
+
+export async function fetchL1DesignResult(
+  symbol: string,
+  apiBase: string,
+  { retryDelaysMs = [500, 1000] }: { retryDelaysMs?: number[] } = {},
+): Promise<L1DesignFetch> {
+  let attempt = await fetchL1DesignOnce(symbol, apiBase);
+  for (const delay of retryDelaysMs) {
+    if (attempt.result.kind !== "error" || !attempt.retryable) return attempt.result;
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    attempt = await fetchL1DesignOnce(symbol, apiBase);
+  }
+  return attempt.result;
 }
 
 /** Back-compat shape for callers that only need "a design or nothing"

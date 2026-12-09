@@ -128,6 +128,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   const seqRef = useRef(onSequenceReady);
   seqRef.current = onSequenceReady;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(0);
   const [membrane, setMembrane] = useState<MembraneSlab | null>(null);
   const [homomerMeta, setHomomerMeta] = useState<{ chains: string[]; refRange: [number, number] | null } | null>(null);
@@ -145,6 +146,7 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
   useEffect(() => {
     let live = true;
     setState("loading");
+    setErrorMsg(null);
     setMembrane(null);
     setHomomerMeta(null);
     setOverlayInfo(null);
@@ -189,15 +191,26 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
         }
         orientedPdbRef.current = pdbText;
         ref.current.innerHTML = "";
-        const v = $3Dmol.createViewer(ref.current, { backgroundColor: "white", antialias: true });
+        let v: Viewer3D;
+        try {
+          v = $3Dmol.createViewer(ref.current, { backgroundColor: "white", antialias: true });
+        } catch {
+          throw new Error("webgl_unavailable");
+        }
         v.addModel(pdbText, "pdb");
         viewerRef.current = v;
         setMembrane(slab);
         setState("ready");
         setLoaded((n) => n + 1);
         seqRef.current?.(primaryChain.seq || null);
-      } catch {
+      } catch (err) {
         if (live) {
+          const msg = err instanceof Error ? err.message : "";
+          setErrorMsg(
+            msg === "webgl_unavailable" || /getParameter|webgl/i.test(msg)
+              ? "3D structure viewer requires WebGL (check browser hardware acceleration)."
+              : `Could not load structure model${msg ? ` (${msg})` : ""}.`,
+          );
           setState("error");
           seqRef.current?.(null);
         }
@@ -387,7 +400,11 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
           style={onPick && hoverAtom ? { cursor: "pointer" } : undefined}
         />
         {state === "loading" && <p className={styles.viewerNote} role="status" aria-live="polite">Loading model…</p>}
-        {state === "error" && <p className={styles.viewerNote} role="alert">Could not load {pdbUrl}</p>}
+        {state === "error" && (
+          <p className={styles.viewerNote} role="alert">
+            {errorMsg ?? `Could not load ${pdbUrl}`}
+          </p>
+        )}
         {state === "ready" && hoverLabel ? (
           <span className={styles.viewerHover} aria-live="polite">{hoverLabel}</span>
         ) : null}

@@ -40,24 +40,8 @@ import { MemberSidebar } from "./MemberSidebar";
 import { DetailHeader } from "./DetailHeader";
 import styles from "./L1Review.module.css";
 
-export {
-  COLORS,
-  formatModelNote,
-  formatSpSource,
-  formatStatusDetailChips,
-  memberPickCount,
-  memberUrlParam,
-  resolveMemberParam,
-  structureTabLabel,
-  type L1IndexState,
-} from "./helpers";
-export {
-  L1IndexStatus,
-  RefoldFlagBanner,
-  SiteCard,
-  SpMetricsBox,
-  WelcomeCard,
-} from "./SiteCards";
+export { COLORS, formatModelNote, formatSpSource, formatStatusDetailChips, memberPickCount, memberUrlParam, resolveMemberParam, structureTabLabel, type L1IndexState } from "./helpers";
+export { L1IndexStatus, RefoldFlagBanner, SiteCard, SpMetricsBox, WelcomeCard } from "./SiteCards";
 export { DesignContextCard, ExternalTagSitesTable } from "./ContextTables";
 export { ReviewPanel } from "./ReviewPanel";
 
@@ -74,16 +58,13 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   }, []);
   const [filters, setFilters] = useState(readUrl);
   const [detail, setDetail] = useState<L1DesignFile | null>(null);
+  const [detailError, setDetailError] = useState(false);
+  const [detailRetry, setDetailRetry] = useState(0);
   const [reviewer, setReviewer] = useState("");
-  // Rows from the Worker's read endpoint (token-gated, so normally null on this page)
-  // plus the rows this browser saved since the page opened, so a reviewer sees their own.
   const [serverReviews, setServerReviews] = useState<L1Reviews | null>(null);
   const [savedHere, setSavedHere] = useState<L1Reviews>({ reviews: [], alt_tags: [] });
   const detailRef = useRef<HTMLDivElement | null>(null);
   const mobileScrolledMemberRef = useRef<string | null>(null);
-  // Unsaved review text, per member, for as long as the page is open. Held here because
-  // this component outlives the detail panel: stepping to another gene empties `detail`
-  // while the next design is fetched, which unmounts the panel the text was typed into.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [topologies, setTopologies] = useState<LibraryTopologyRow[]>([]);
   const [geneContext, setGeneContext] = useState<L1GeneContext | null>(null);
@@ -326,6 +307,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
   useEffect(() => {
     if (!current) {
       setDetail(null);
+      setDetailError(false);
       setTopologies([]);
       setGeneContext(null);
       setHomomer(null);
@@ -335,7 +317,12 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
     }
     let live = true;
     const ctl = new AbortController();
-    fetchL1Design(current.gene_symbol, API_BASE).then((d) => live && setDetail(d));
+    setDetailError(false);
+    fetchL1Design(current.gene_symbol, API_BASE).then((d) => {
+      if (!live) return;
+      setDetail(d);
+      setDetailError(!d);
+    });
     // Per-residue topologies and surface-biology context live on the gene record, not on
     // the design payload. Fetched once per gene in parallel with the design.
     setTopologies([]);
@@ -360,7 +347,7 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
       live = false;
       ctl.abort();
     };
-  }, [current?.gene_symbol]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current?.gene_symbol, detailRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fit the list to the window rather than to a guessed `calc(100vh - Nrem)`.
   useEffect(() => {
@@ -582,6 +569,13 @@ export function L1Review({ initialIndexState }: { initialIndexState?: L1IndexSta
                   setDrafts={setDrafts}
                   onSaved={onSaved}
                 />
+              ) : detailError ? (
+                <div className={styles.empty} role="alert">
+                  <p>Could not load {current.gene_symbol} from the API.</p>
+                  <button type="button" className={styles.primary} onClick={() => setDetailRetry((n) => n + 1)}>
+                    Retry
+                  </button>
+                </div>
               ) : (
                 <p className={styles.muted}>Loading {current.gene_symbol}…</p>
               )}
