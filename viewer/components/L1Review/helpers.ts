@@ -364,6 +364,9 @@ export function formatSiteReason(reason: string | null | undefined): string | nu
   if (/^round-2\s+SignalP\s*\([^)]*\)\s*:\s*tagged form keeps the cleavage$/i.test(out)) {
     return "SignalP 6 confirms the tagged construct preserves signal-peptide cleavage.";
   }
+  if (/^refold failed at every SignalP-passing form;\s*built and flagged under\b/i.test(out)) {
+    return "SignalP 6 confirms native signal-peptide cleavage; retained in v1 despite a static ColabFold flexible-tag note.";
+  }
   out = out
     .replace(/^No refold verdict yet\.?\s*/i, "")
     .replace(/^round-\d+\s+SignalP\s*\([^)]*\)\s*:\s*/i, "SignalP 6: ")
@@ -428,7 +431,9 @@ export function formatStatusDetailChips(
     .filter((p) => {
       if (!p || INTERNAL_NOISE_CHIPS.test(p)) return false;
       if (dedup?.hasIgkBadge && /^Igκ swap$/i.test(p)) return false;
-      if (dedup?.hasRefoldMetrics && /^refold verdict\s+(?:pass|fail)$/i.test(p)) return false;
+      if (dedup?.hasRefoldMetrics && /^(?:refold verdict\s+(?:pass|fail)(?::.*)?|refold fail:.*)$/i.test(p)) {
+        return false;
+      }
       if (dedup?.hasDecision && /^(?:internal loop|native SP|C-terminal|Igκ swap|snorkel(?:\s*\([^)]*\))?)$/i.test(p)) {
         return false;
       }

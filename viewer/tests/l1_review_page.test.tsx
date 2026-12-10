@@ -835,8 +835,8 @@ test("built refold-flagged constructs (CRHR2) show 'refold flag (kept)' and an e
   };
   assert.equal(structureTabLabel(crhr2Fold, [builtSite], false), "N-term");
   const banner = renderToStaticMarkup(React.createElement(RefoldFlagBanner, { model: crhr2Fold, site: builtSite }));
-  assert.match(banner, /Automated refold screen flagged \(kept as built\)/);
-  assert.match(banner, /SpyTag003 buried \(RSA 0\.17\)/);
+  assert.match(banner, /Refold note \(flexible tag\)/);
+  assert.match(banner, /flexible SpyTag003 peptide tucks/);
   // Passing or non-built folds do not render the kept-as-built banner.
   assert.equal(renderToStaticMarkup(React.createElement(RefoldFlagBanner, { model: { ...crhr2Fold, refold_verdict: "pass" }, site: builtSite })), "");
   assert.equal(renderToStaticMarkup(React.createElement(RefoldFlagBanner, { model: crhr2Fold, site: { status: "decided_not_built" } })), "");
@@ -1125,7 +1125,7 @@ test("DesignContextCard explains BST2 dual-anchor strategy, refold QC metrics, n
   assert.deepEqual(metrics.map((x) => [x.label, x.value, x.tone]), [
     ["Core fold intact", "(0.97)", "pass"],
     ["Local site intact", "(0.96)", "pass"],
-    ["SpyTag buried", "(17%)", "warn"],
+    ["SpyTag tucked", "(17%)", "neutral"],
     ["ALFA exposed", "(61%)", "pass"],
   ]);
 
@@ -1722,4 +1722,53 @@ test("SiteCard shows assessment InfoTip and review confidence next to verdict, a
   assert.deepEqual(filterIndex(idxMembers, { assessment: "concern_high" }).map((m) => m.gene_symbol), ["AAA"]);
   assert.deepEqual(filterIndex(idxMembers, { assessment: "updated" }).map((m) => m.gene_symbol), ["CCC"]);
   assert.deepEqual(filterIndex(idxMembers, { assessment: "verified" }).map((m) => m.gene_symbol), ["DDD"]);
+});
+
+test("flexible-tag ColabFold flags render as calm neutral notes while real core shifts keep amber warnings", async () => {
+  const { parseRefoldMetrics, classifyRefoldFlag } = await import("../lib/l1-design");
+  const { RefoldFlagBanner } = await import("../components/L1Review/SiteCards");
+  const { formatStatusDetailChips, formatSiteReason } = await import("../components/L1Review/helpers");
+
+  // AGTR1: disordered GPCR N-tail site lDDT 0.183 with intact core (0.865) and exposed epitopes.
+  const agtr1Note = "rung multipass; insert after 0; folded-core lDDT 0.865; folded-core TM 0.93; site lDDT 0.183; SpyTag003 RSA 0.313; ALFA RSA 0.764; lDDT within 15 of the site 0.183 < 0.7";
+  const agtr1Metrics = parseRefoldMetrics(agtr1Note);
+  assert.equal(agtr1Metrics.find((m) => m.label === "N-tail flexible")?.tone, "neutral");
+  assert.equal(classifyRefoldFlag({ kind: "tagged", refold_verdict: "fail", note: agtr1Note }).kind, "flexible_tag_note");
+
+  // AVPR1A: GPCR SpyTag tucked in peptide cleft while core intact (0.983) and ALFA exposed (65%).
+  const avpr1aNote = "rung multipass; insert after 0; folded-core lDDT 0.983; folded-core TM 0.994; SpyTag003 RSA 0.131; ALFA RSA 0.653; SpyTag003 buried (RSA 0.131)";
+  const avpr1aMetrics = parseRefoldMetrics(avpr1aNote);
+  assert.equal(avpr1aMetrics.find((m) => m.label === "SpyTag tucked")?.tone, "neutral");
+  const avpr1aHtml = renderToStaticMarkup(
+    React.createElement(RefoldFlagBanner, {
+      model: { kind: "tagged", refold_verdict: "fail", note: avpr1aNote },
+      site: { status: "built", rung: "N at residue 1, multipass", status_detail: "decided; GPCR=1" },
+    }),
+  );
+  assert.match(avpr1aHtml, /Refold note \(flexible tag\):/);
+  assert.doesNotMatch(avpr1aHtml, /rung multipass/);
+
+  // ACHE: intact core (1.0), exposed SpyTag/ALFA, only epitope-packing note; strips redundant detail chip & humanizes reason.
+  const acheNote = "rung nterm; insert after 32; folded-core lDDT 1.0; folded-core TM 1.0; site lDDT 1.0; SpyTag003 RSA 0.631; ALFA RSA 0.347; 8 epitope residues confidently packed on the native domain";
+  assert.equal(classifyRefoldFlag({ kind: "tagged", refold_verdict: "fail", note: acheNote }).kind, "flexible_tag_note");
+  assert.deepEqual(
+    formatStatusDetailChips("native_site; refold verdict fail: 8 epitope residues confidently packed on the native domain", { hasRefoldMetrics: true, hasDecision: true }),
+    [],
+  );
+  assert.match(
+    formatSiteReason("refold failed at every SignalP-passing form; built and flagged under the multipass rung's design rule") ?? "",
+    /static ColabFold flexible-tag note/,
+  );
+
+  // EMP1: real native-region core lDDT shift (< 0.85) keeps amber warning with clean plain-English summary.
+  const emp1Note = "rung loop; insert after 123; folded-core lDDT 0.76; folded-core TM 0.84; site lDDT 0.716; SpyTag003 RSA 0.586; ALFA RSA 0.596; native-region lDDT 0.717 < 0.85";
+  const emp1Html = renderToStaticMarkup(
+    React.createElement(RefoldFlagBanner, {
+      model: { kind: "tagged", refold_verdict: "fail", note: emp1Note },
+      site: { status: "built", rung: "internal", status_detail: "internal_loop" },
+    }),
+  );
+  assert.match(emp1Html, /Automated refold screen flagged \(kept as built\):/);
+  assert.match(emp1Html, /Native core fold shifted \(lDDT 0\.76 &lt; 0\.85\)/);
+  assert.doesNotMatch(emp1Html, /rung loop/);
 });
