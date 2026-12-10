@@ -3,11 +3,38 @@ import { Shell } from "../../components/Shell/Shell";
 import { L1Review } from "../../components/L1Review/L1Review";
 import styles from "./page.module.css";
 
+const V1_REVIEW_TITLE = "Deliverome v1 Surfaceome Library — 3D Viewer";
+const V1_REVIEW_DESCRIPTION =
+  "Inspect all 3,341 epitope-tagged constructs across 2,397 human genes and orthologs in 3D, review tag sites and refold models, and leave feedback before synthesis.";
+
 export const metadata: Metadata = {
-  title: "v1 library review — Surfaceome",
-  description:
-    "Review the Deliverome surfaceome library v1 member by member: each protein's rung, tag sites with the rationale behind each pick, folded models and contact sites.",
-  robots: { index: false, follow: false },
+  title: V1_REVIEW_TITLE,
+  description: V1_REVIEW_DESCRIPTION,
+  alternates: { canonical: "/v1-review/" },
+  openGraph: {
+    type: "website",
+    siteName: "Surfaceome — Deliverome",
+    title: V1_REVIEW_TITLE,
+    description: V1_REVIEW_DESCRIPTION,
+    url: "https://surfaceome.deliverome.org/v1-review/",
+    locale: "en_US",
+    images: [
+      {
+        url: "/assets/og-v1-review.png",
+        width: 2400,
+        height: 1260,
+        alt: "Deliverome v1 surfaceome ORF library — interactive 3D structure viewer showing an epitope-tagged GLUT4 construct",
+        type: "image/png",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: V1_REVIEW_TITLE,
+    description: V1_REVIEW_DESCRIPTION,
+    images: ["/assets/og-v1-review.png"],
+  },
+  robots: { index: true, follow: true },
 };
 
 /**
