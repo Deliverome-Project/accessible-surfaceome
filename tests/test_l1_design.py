@@ -1683,9 +1683,31 @@ def test_final_refold_manifest_overrides_the_index_verdict():
     spec = {"release": "2026-11-12", "decided_by": "d", "implemented_by": "i"}
     (t,) = L._tagged_refold_v1(spec, (head + row).encode(), b"", R, {}, manifest)
     assert t["refold_verdict"] == "fail"
+    assert t["model_length_aa"] == 251
     assert "SpyTag003 RSA 0.12" in t["note"] and "epitope packed" in t["note"]
     (t,) = L._tagged_refold_v1(spec, (head + row).encode(), b"", R, {})
     assert t["refold_verdict"] == "pass"
+    assert t["model_length_aa"] == 251
+
+
+def test_tagged_refold_infers_model_length_without_metrics_row_only_for_pure_insertions():
+    L = _loader()
+    member = {"member_id": "l1-p0188", "design_id": "l1-p0188", "gene_symbol": "BST2", "species": "human",
+              "candidate_set": "library_reference", "rung": "internal", "ordered_length_aa": 180,
+              "sequence_sha256": "a" * 64}  # fmt: skip
+    R = L.Resolver({"l1-p0188": member})
+    head = ("fold_id\tkind\trung\tdesign_id\tgene_symbol\ttagged_sha256\tnative_sha256\tcassette_start_1based\t"
+            "cassette_end_1based\tinsert_after_native_residue\tmean_plddt\tverdict\tpdb_key\n")  # fmt: skip
+    row = f"t.bst2\ttagged\tloop\tl1-p0188\tBST2\t{'9' * 64}\t{'a' * 64}\t150\t200\t149\t71.6\tpass\tprocessed://x/t.bst2.pdb\n"
+    spec = {"release": "2026-11-12", "decided_by": "d", "implemented_by": "i"}
+    site_plain = {"site_id": "l1-p0188-a3", "design_id": "l1-p0188", "is_primary": 1, "status": "built",
+                  "insert_after_residue": 149, "leader": None, "tagged_protein_sha256": "9" * 64}  # fmt: skip
+    (t,) = L._tagged_refold_v1(spec, (head + row).encode(), b"", R, {"l1-p0188": [site_plain]})
+    assert t["model_length_aa"] == 231
+    # If the site uses a leader, never guess model_length_aa from ordered_length_aa.
+    site_leader = {**site_plain, "leader": "Igk"}
+    (t_lead,) = L._tagged_refold_v1(spec, (head + row).encode(), b"", R, {"l1-p0188": [site_leader]})
+    assert t_lead["model_length_aa"] is None
 
 
 def test_type3_igk_mature_sha_is_the_built_protein_minus_the_leader():
