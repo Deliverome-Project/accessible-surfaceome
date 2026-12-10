@@ -15,6 +15,7 @@ import {
 import type { SchwekeHomomerLoaderRow } from "../../lib/structure-viewer-types";
 import { InfoTip } from "../InfoTip/InfoTip";
 import { L1Structure3D, type L1Mark } from "./L1Structure3D";
+import { PlasmidDownload } from "./PlasmidDownload";
 import type { insertFlags } from "./L1TopologyStrip";
 import { RefoldFlagBanner } from "./SiteCards";
 import {
@@ -584,6 +585,7 @@ export function StructurePane({
             >
               {copiedSeq ? "Copied FASTA ✓" : "Copy FASTA"}
             </button>
+            <PlasmidDownload model={model} sites={sites} className={styles.copySeqBtn} />
           </div>
         );
       })() : null}
