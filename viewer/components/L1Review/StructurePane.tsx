@@ -2,6 +2,7 @@
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
 import {
+  classifyRefoldFlag,
   l1ModelMap,
   l1ResidueSegments,
   modelToMember,
@@ -188,7 +189,7 @@ export function StructurePane({
                   m.kind === "tagged" ? "Tagged ColabFold refold" : "Native untagged model",
                   m.source === "alphafold_db" ? "AlphaFold DB" : "ColabFold",
                   m.mean_plddt != null ? `mean pLDDT ${m.mean_plddt.toFixed(0)}` : null,
-                  m.refold_verdict ? `refold ${m.refold_verdict}` : null,
+                  classifyRefoldFlag(m, tabSite).kind === "flexible_tag_note" ? "refold: core intact (flexible tag note)" : m.refold_verdict ? `refold ${m.refold_verdict}` : null,
                   i < 9 ? `key ${i + 1}` : null,
                 ].filter(Boolean).join(" · ")}
               >
@@ -230,16 +231,8 @@ export function StructurePane({
           <div className={styles.structureControls} aria-label="Structure overlays">
             {canOverlay ? (
               <span className={styles.ctrlGroup}>
-                <label
-                  className={showOverlay ? styles.ctrlOn : styles.ctrl}
-                  style={{ color: "#475569", borderColor: showOverlay ? "#475569" : undefined }}
-                >
-                  <input
-                    type="checkbox"
-                    style={{ accentColor: "#475569" }}
-                    checked={showOverlay}
-                    onChange={(e) => setShowOverlay(e.target.checked)}
-                  />
+                <label className={showOverlay ? styles.ctrlOn : styles.ctrl} style={{ color: "#475569", borderColor: showOverlay ? "#475569" : undefined }}>
+                  <input type="checkbox" style={{ accentColor: "#475569" }} checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} />
                   Native overlay
                 </label>
                 <InfoTip align="end" label="About native overlay">

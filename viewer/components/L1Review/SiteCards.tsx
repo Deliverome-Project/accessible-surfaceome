@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   STATUS_HELP,
   STATUS_LABEL,
+  classifyRefoldFlag,
   explainDecision,
   l1SiteLabel,
   nearestContactInfo,
@@ -334,25 +335,33 @@ export function SiteCard({
               </InfoTip>
             </span>
           ))}
-          {refoldMetrics.map((m) => (
-            <span
-              key={m.label}
-              className={
-                m.tone === "pass" ? styles.metricPass : m.tone === "warn" ? styles.metricWarn : styles.metricNeutral
-              }
-              title={m.help}
-            >
-              {m.label} {m.value}
-            </span>
-          ))}
-          {refoldMetrics.length > 0 ? (
-            <InfoTip align="start" wide label="About ColabFold refold QC metrics">
-              <strong>Core fold intact</strong>: confident-region lDDT of the tagged ColabFold model vs. native (pass
-              ≥ 0.85). <strong>Local site intact</strong>: lDDT within 15 Å of the insertion (pass ≥ 0.70).{" "}
-              <strong>SpyTag / ALFA exposed</strong>: relative solvent accessibility of each epitope so binders can
-              reach the tag.
-            </InfoTip>
-          ) : null}
+          {refoldMetrics.map((m, idx) => {
+            const pill = (
+              <span
+                key={m.label}
+                className={
+                  m.tone === "pass" ? styles.metricPass : m.tone === "warn" ? styles.metricWarn : styles.metricNeutral
+                }
+                title={m.help}
+              >
+                {m.label} {m.value}
+              </span>
+            );
+            if (idx !== refoldMetrics.length - 1) return pill;
+            return (
+              <span key={m.label} className={styles.pillTipGroup}>
+                {pill}
+                <InfoTip align="start" wide label="About ColabFold refold QC metrics">
+                  <strong>Core fold intact</strong>: confident-region lDDT of the tagged ColabFold model vs. native
+                  (pass ≥ 0.85). <strong>Local site intact</strong>: lDDT within 15 Å of the insertion (pass ≥ 0.70;
+                  N-terminal disordered tails reflect tail flexibility rather than core disruption).{" "}
+                  <strong>SpyTag / ALFA exposed</strong>: relative solvent accessibility of each epitope so binders can
+                  reach the tag (static SpyTag tucking with an intact core and exposed ALFA is typical for flexible
+                  peptide tags).
+                </InfoTip>
+              </span>
+            );
+          })}
           {nearest ? (
             <span
               className={nearest.distanceAa <= 10 ? styles.metricWarn : styles.metricPass}
@@ -478,11 +487,14 @@ export function SpMetricsBox({ metrics }: { metrics: L1SpMetrics }) {
         <span className={styles.spMetricsCut}>
           DeepTMHMM v1 {metrics.deeptmhmm_v1_cut != null ? `@${metrics.deeptmhmm_v1_cut}` : "—"} · SignalP 6 pre {preCut}
           {spread != null && spread > 0 ? ` (Δ ${spread} aa)` : spread === 0 ? " (exact match)" : ""}
+          <span className={styles.pillTipGroup}>
+            {"\u00A0"}
+            <InfoTip label="About signal peptide checks">
+              Compares DeepTMHMM v1 and SignalP 6 predicted cleavage sites before and after inserting the N-terminal tag.
+              SP p = signal peptide probability; cut p = cleavage-site probability; Δ = distance between the two predictors&apos; cut sites.
+            </InfoTip>
+          </span>
         </span>
-        <InfoTip label="About signal peptide checks">
-          Compares DeepTMHMM v1 and SignalP 6 predicted cleavage sites before and after inserting the N-terminal tag.
-          SP p = signal peptide probability; cut p = cleavage-site probability; Δ = distance between the two predictors&apos; cut sites.
-        </InfoTip>
       </div>
       <div className={styles.spMetricsRows}>
         <span>
@@ -508,14 +520,21 @@ export function RefoldFlagBanner({
   site,
 }: {
   model: Pick<L1Structure, "kind" | "refold_verdict" | "note"> | undefined;
-  site: Pick<L1Site, "status"> | undefined;
+  site: Pick<L1Site, "status" | "rung" | "status_detail"> | undefined;
 }) {
   if (!model || model.kind !== "tagged" || model.refold_verdict !== "fail" || site?.status !== "built") return null;
+  const flag = classifyRefoldFlag(model, site);
+  if (flag.kind === "flexible_tag_note") {
+    return (
+      <p className={styles.refoldNoteBanner} role="note">
+        <strong>Refold note (flexible tag):</strong> {flag.summary} Kept as built.
+      </p>
+    );
+  }
   return (
     <p className={styles.refoldFlagBanner} role="note">
-      <strong>Automated refold screen flagged (kept as built):</strong>{" "}
-      {model.note ? `${model.note}. ` : ""}
-      This construct was reviewed and retained in library v1 (flagged for experimental follow-up — e.g., low-confidence AF2 tag compaction while the native fold and/or ALFA control remain exposed).
+      <strong>Automated refold screen flagged (kept as built):</strong> {flag.summary}. Retained in v1 for experimental
+      follow-up.
     </p>
   );
 }
