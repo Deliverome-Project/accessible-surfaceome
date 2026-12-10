@@ -15,3 +15,4 @@ export * from "./l1-design/reviews";
 export * from "./l1-design/models";
 export * from "./l1-design/metrics-and-context";
 export * from "./l1-design/homomer";
+export * from "./l1-design/plasmids";

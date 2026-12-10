@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from "react";
 import {
   classifyRefoldFlag,
+  fetchL1PlasmidIndex,
+  l1PlasmidMapUrl,
+  l1PlasmidSiteId,
+  L1_PLASMID_RELEASE_URL,
   l1ModelMap,
   l1ResidueSegments,
   modelToMember,
   visibleContacts,
   type CuratedContacts as CuratedContactsData,
+  type L1PlasmidIndex,
   type L1Member,
   type L1Site,
   type L1Structure,
@@ -130,6 +135,17 @@ export function StructurePane({
 }) {
   const [loadedSeq, setLoadedSeq] = useState<string | null>(null);
   const [copiedSeq, setCopiedSeq] = useState(false);
+  const [plasmidIndex, setPlasmidIndex] = useState<L1PlasmidIndex | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchL1PlasmidIndex().then((idx) => {
+      if (live) setPlasmidIndex(idx);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const plasmidUrl = l1PlasmidMapUrl(plasmidIndex, l1PlasmidSiteId(model, sites));
   const multiFold = models.filter((x) => x.kind === "tagged").length > 1;
   const hasRankerAlt = sites.some((s) => s.is_primary === false && s.site_source !== "agent_proposer");
   const hasAgentAlt = sites.some((s) => s.is_primary === false && s.site_source === "agent_proposer");
@@ -584,6 +600,16 @@ export function StructurePane({
             >
               {copiedSeq ? "Copied FASTA ✓" : "Copy FASTA"}
             </button>
+            {plasmidUrl ? (
+              <a
+                className={styles.copySeqBtn}
+                href={plasmidUrl}
+                download
+                title={`Full plasmid map (p0076 backbone + this insert), annotated GenBank. All maps: ${L1_PLASMID_RELEASE_URL}`}
+              >
+                Plasmid (.gb)
+              </a>
+            ) : null}
           </div>
         );
       })() : null}
