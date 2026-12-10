@@ -613,6 +613,15 @@ span.insertSuggested { pointer-events: none; }
 .spConcernWarn { background: #fffbeb; color: #92400e; border: 1px solid #f59e0b; }
 .spConcernReasons { margin-top: 0.2rem; color: #92400e; font-size: 0.75rem; }
 
+/* Keeps an inline InfoTip attached to its preceding pill/text so it never orphans onto a new line. */
+.pillTipGroup { display: inline-flex; align-items: center; gap: 0.22rem; white-space: nowrap; }
+
+/* Calm neutral note for benign static-snapshot flexible-tag ColabFold flags (core intact, ALFA exposed). */
+.refoldNoteBanner {
+  margin: 0.35rem 0 0; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--line); background: var(--bg-soft); color: var(--ink-soft); font-size: 0.76rem; line-height: 1.4;
+}
+
 /* Clarifies why a built construct carries an automated refold screen flag. */
 .refoldFlagBanner {
   margin: 0.35rem 0 0; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm, 6px);

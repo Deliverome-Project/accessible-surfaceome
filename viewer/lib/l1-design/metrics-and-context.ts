@@ -12,6 +12,13 @@ export interface L1RefoldMetric {
   help: string;
 }
 
+export type L1RefoldFlagKind = "flexible_tag_note" | "fold_shift" | null;
+
+export interface L1RefoldFlagSummary {
+  kind: L1RefoldFlagKind;
+  summary: string | null;
+}
+
 /**
  * Parse quantitative refold QC metrics (`TM to native`, `site lDDT`, `native-region lDDT`,
  * `SpyTag003 RSA`, `ALFA RSA`) out of `model.note` and/or `site.status_detail` so they can
@@ -31,7 +38,15 @@ export function parseRefoldMetrics(
     }
   };
 
+  const isRes1Nterm = /\brung\s+(?:multipass|type3)\b/i.test(joined);
   const coreLddt = /(?:folded-core lDDT|native-region lDDT)\s+([0-9.]+)/i.exec(joined);
+  const tm = /(?:folded-core TM|TM to native)\s+([0-9.]+)/i.exec(joined);
+  const coreOk = coreLddt ? Number(coreLddt[1]) >= 0.85 : tm ? Number(tm[1]) >= 0.8 : true;
+
+  const alfa = /ALFA\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
+  const alfaBuried = alfa ? /ALFA\s+buried/i.test(joined) || Number(alfa[1]) < 0.25 : /ALFA\s+buried/i.test(joined);
+  const alfaOk = !alfaBuried;
+
   if (coreLddt) {
     const v = Number(coreLddt[1]);
     const ok = v >= 0.85;
@@ -41,53 +56,139 @@ export function parseRefoldMetrics(
       tone: ok ? "pass" : "warn",
       help: "Folded-core lDDT across confident native residues (pLDDT ≥ 70), excluding disordered tails. ≥ 0.85 passes.",
     });
-  } else {
-    const tm = /(?:folded-core TM|TM to native)\s+([0-9.]+)/i.exec(joined);
-    if (tm) {
-      const v = Number(tm[1]);
-      const ok = v >= 0.8;
-      add("core", {
-        label: ok ? "Core fold intact" : "Core fold shifted",
-        value: `(TM ${v.toFixed(2)})`,
-        tone: ok ? "pass" : "warn",
-        help: "TM-score comparing the tagged refold to the native structure (≥ 0.80 = fold preserved).",
-      });
-    }
+  } else if (tm) {
+    const v = Number(tm[1]);
+    const ok = v >= 0.8;
+    add("core", {
+      label: ok ? "Core fold intact" : "Core fold shifted",
+      value: `(TM ${v.toFixed(2)})`,
+      tone: ok ? "pass" : "warn",
+      help: "TM-score comparing the tagged refold to the native structure (≥ 0.80 = fold preserved).",
+    });
   }
   const siteLddt = /(?:site lDDT|lDDT within 15 of the site)\s+([0-9.]+)/i.exec(joined);
   if (siteLddt) {
     const v = Number(siteLddt[1]);
     const ok = v >= 0.7;
-    add("site", {
-      label: ok ? "Local site intact" : "Local site shifted",
-      value: `(${v.toFixed(2)})`,
-      tone: ok ? "pass" : "warn",
-      help: "Site lDDT within ±15 residues of the tag insertion. ≥ 0.70 passes.",
-    });
+    if (!ok && isRes1Nterm && coreOk) {
+      add("site", {
+        label: "N-tail flexible",
+        value: `(lDDT ${v.toFixed(2)})`,
+        tone: "neutral",
+        help: "First ~15 N-terminal residues are intrinsically flexible/disordered, so local lDDT reflects tail flexibility rather than core fold disruption.",
+      });
+    } else {
+      add("site", {
+        label: ok ? "Local site intact" : "Local site shifted",
+        value: `(${v.toFixed(2)})`,
+        tone: ok ? "pass" : "warn",
+        help: "Site lDDT within ±15 residues of the tag insertion. ≥ 0.70 passes.",
+      });
+    }
   }
   const spy = /SpyTag003\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
   if (spy) {
     const v = Number(spy[1]);
     const buried = /SpyTag003\s+buried/i.test(joined) || v < 0.25;
+    const flexibleTuck = buried && coreOk && alfaOk;
     add("spy", {
-      label: buried ? "SpyTag buried" : "SpyTag exposed",
+      label: flexibleTuck ? "SpyTag tucked" : buried ? "SpyTag buried" : "SpyTag exposed",
       value: `(${Math.round(v * 100)}%)`,
-      tone: buried ? "warn" : "pass",
-      help: "SpyTag003 relative solvent accessibility in the tagged refold. ≥ 25% passes; < 25% flags as buried.",
+      tone: flexibleTuck ? "neutral" : buried ? "warn" : "pass",
+      help: flexibleTuck
+        ? "In this static ColabFold snapshot, the flexible SpyTag003 peptide packs onto the native surface or ligand cleft while the core fold stays intact and ALFA remains exposed."
+        : "SpyTag003 relative solvent accessibility in the tagged refold. ≥ 25% passes; < 25% flags as buried.",
     });
   }
-  const alfa = /ALFA\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
   if (alfa) {
     const v = Number(alfa[1]);
-    const buried = /ALFA\s+buried/i.test(joined) || v < 0.25;
     add("alfa", {
-      label: buried ? "ALFA buried" : "ALFA exposed",
+      label: alfaBuried ? "ALFA buried" : "ALFA exposed",
       value: `(${Math.round(v * 100)}%)`,
-      tone: buried ? "warn" : "pass",
+      tone: alfaBuried ? "warn" : "pass",
       help: "ALFA tag relative solvent accessibility in the tagged refold. ≥ 25% passes; < 25% flags as buried.",
     });
   }
   return out;
+}
+
+/**
+ * Classify a tagged ColabFold refold `fail` verdict into either a benign static-snapshot
+ * flexible-tag artifact (core fold intact and ALFA exposed) or a genuine core/local fold
+ * shift, returning a concise plain-English summary (never raw semicolon-delimited notes).
+ */
+export function classifyRefoldFlag(
+  model: { kind?: string; refold_verdict?: string | null; note?: string | null } | null | undefined,
+  site?: { rung?: string | null; status_detail?: string | null } | null,
+): L1RefoldFlagSummary {
+  if (!model || model.kind !== "tagged" || model.refold_verdict !== "fail") {
+    return { kind: null, summary: null };
+  }
+  const joined = [model.note, site?.status_detail].filter(Boolean).join("; ");
+  const coreM = /(?:folded-core lDDT|native-region lDDT)\s+([0-9.]+)/i.exec(joined);
+  const coreVal = coreM ? Number(coreM[1]) : null;
+  const coreFail = (coreVal != null && coreVal < 0.85) || /native-region lDDT\s+[0-9.]+\s*<\s*0\.85/i.test(joined);
+
+  const alfaM = /ALFA\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
+  const alfaVal = alfaM ? Number(alfaM[1]) : null;
+  const alfaFail = /ALFA\s+buried/i.test(joined) || (alfaVal != null && alfaVal < 0.25);
+
+  const isRes1Nterm =
+    /\brung\s+(?:multipass|type3)\b/i.test(joined) || (site?.rung != null && /^n at residue 1/i.test(site.rung));
+  const siteM = /(?:site lDDT|lDDT within 15 of the site)\s+([0-9.]+)/i.exec(joined);
+  const siteVal = siteM ? Number(siteM[1]) : null;
+  const siteFail = (siteVal != null && siteVal < 0.7) || /lDDT within 15 of the site\s+[0-9.]+\s*<\s*0\.7/i.test(joined);
+
+  if (!coreFail && !alfaFail && (!siteFail || isRes1Nterm)) {
+    const spyM = /SpyTag003\s+(?:buried\s*\()?RSA\s+([0-9.]+)/i.exec(joined);
+    const spyBuried = /SpyTag003\s+buried/i.test(joined) || (spyM != null && Number(spyM[1]) < 0.25);
+    if (spyBuried) {
+      return {
+        kind: "flexible_tag_note",
+        summary:
+          "Native core fold is intact and ALFA remains exposed; in this static ColabFold snapshot the flexible SpyTag003 peptide tucks against the native surface or empty ligand cleft (typical for flexible peptide tags on GPCRs and ectodomains).",
+      };
+    }
+    if (/epitope residues confidently packed/i.test(joined)) {
+      return {
+        kind: "flexible_tag_note",
+        summary:
+          "Native core fold is intact and both epitopes remain solvent-accessible; ColabFold packed a few flexible tag residues loosely against the native surface in this static snapshot.",
+      };
+    }
+    if (/helix inside the cassette/i.test(joined)) {
+      return {
+        kind: "flexible_tag_note",
+        summary:
+          "Native core fold is intact and both epitopes remain exposed; ColabFold modeled a short transient helix inside the flexible tag cassette.",
+      };
+    }
+    if (isRes1Nterm && siteFail) {
+      return {
+        kind: "flexible_tag_note",
+        summary:
+          "Native core fold is intact and both epitopes remain exposed; low local lDDT reflects the intrinsically flexible N-terminal tail rather than core fold disruption.",
+      };
+    }
+    return {
+      kind: "flexible_tag_note",
+      summary:
+        "Native core fold is intact and ALFA remains exposed; this flag reflects static ColabFold placement of the flexible tag cassette.",
+    };
+  }
+
+  const reasons: string[] = [];
+  if (coreFail) {
+    reasons.push(coreVal != null ? `native core fold shifted (lDDT ${coreVal.toFixed(2)} < 0.85)` : "native core fold shifted");
+  }
+  if (siteFail && !isRes1Nterm) {
+    reasons.push(siteVal != null ? `local site shifted (site lDDT ${siteVal.toFixed(2)} < 0.70)` : "local site shifted");
+  }
+  if (alfaFail) {
+    reasons.push(alfaVal != null ? `ALFA epitope buried (RSA ${Math.round(alfaVal * 100)}%)` : "ALFA epitope buried");
+  }
+  const summary = reasons.length ? `${reasons[0][0].toUpperCase()}${reasons[0].slice(1)}${reasons.length > 1 ? `; ${reasons.slice(1).join("; ")}` : ""}` : "Automated refold thresholds were not met";
+  return { kind: "fold_shift", summary };
 }
 
 const DECISION_LABELS: Record<string, string> = {
