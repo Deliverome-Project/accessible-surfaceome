@@ -30,6 +30,8 @@ USER_AGENT = "deliverome-ci-integrity/1.0"
 
 # Sentinel genes covering all 6 post-Nov-5 topology batches + multi-arm internal + homomer.
 SENTINEL_GENES = (
+    "BST2",
+    "PRND",
     "FCGR2C",
     "KCNC3",
     "MS4A1",
@@ -124,6 +126,15 @@ def check_live_api(api_base: str, sample_size: int) -> list[str]:
                 errors.append(
                     f"{gene} ({did}): missing DeepTMHMM v1 topology on /v1/genes/{gene}"
                 )
+            for st in m.get("structures") or []:
+                if st.get("kind") == "tagged" and (
+                    st.get("model_length_aa") is None
+                    or st.get("cassette_first_model_residue") is None
+                    or st.get("cassette_last_model_residue") is None
+                ):
+                    errors.append(
+                        f"{gene} ({st.get('structure_id')}): tagged structure missing model_length_aa or cassette bounds"
+                    )
             for s in m.get("sites") or []:
                 rat = s.get("rationale") or {}
                 if (
@@ -150,35 +161,56 @@ def check_d1_topology_joins() -> list[str]:
         SELECT COUNT(*) AS n
         FROM library_topology_public lt
         LEFT JOIN topology_public t
-          ON t.gene_symbol = lt.gene_symbol
+          ON t.topology_version = lt.topology_version
          AND t.cohort = lt.topology_cohort
-         AND t.topology_version = lt.topology_version
-         AND t.sequence_sha256 = lt.sequence_sha256
-        WHERE t.per_residue_topology IS NULL
+         AND t.uniprot_acc_full = lt.topology_acc
+        WHERE lt.library = 'l1'
+          AND (t.per_residue_topology IS NULL OR LENGTH(t.per_residue_topology) != lt.ordered_length_aa)
         """
     )
     n_dangling = int(dangling[0]["n"])
     if n_dangling > 0:
         errors.append(
-            f"D1 surfaceome_public has {n_dangling} dangling library_topology_public -> topology_public rows"
+            f"D1 surfaceome_public has {n_dangling} dangling or length-mismatched library_topology_public -> topology_public rows"
         )
 
     missing_l1 = _d1_query(
         """
         SELECT COUNT(*) AS n
-        FROM l1_design_members_public m
+        FROM l1_member_public m
         LEFT JOIN library_topology_public lt
           ON lt.candidate_id = m.design_id
         WHERE m.load_version = (
-            SELECT load_version FROM l1_design_loads_public ORDER BY created_at DESC LIMIT 1
+            SELECT load_version FROM l1_design_load_public ORDER BY created_at DESC LIMIT 1
         )
-          AND lt.candidate_id IS NULL
+          AND (lt.candidate_id IS NULL OR lt.sequence_sha256 != m.sequence_sha256)
         """
     )
     n_missing = int(missing_l1[0]["n"])
     if n_missing > 0:
         errors.append(
             f"D1 surfaceome_public has {n_missing} active L1 design members missing from library_topology_public"
+        )
+
+    null_tagged_ml = _d1_query(
+        """
+        SELECT COUNT(*) AS n
+        FROM l1_structure_design_public
+        WHERE load_version = (
+            SELECT load_version FROM l1_design_load_public ORDER BY created_at DESC LIMIT 1
+        )
+          AND kind = 'tagged'
+          AND (
+            model_length_aa IS NULL
+            OR cassette_first_model_residue IS NULL
+            OR cassette_last_model_residue IS NULL
+          )
+        """
+    )
+    n_null_ml = int(null_tagged_ml[0]["n"])
+    if n_null_ml > 0:
+        errors.append(
+            f"D1 surfaceome_public has {n_null_ml} active tagged structures missing model_length_aa or cassette bounds"
         )
     return errors
 

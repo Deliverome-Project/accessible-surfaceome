@@ -267,7 +267,26 @@ def _tagged_refold_v1(
                     for s in mine
                     if res is not None and s["insert_after_residue"] == res
                 ]
-            site_id = cands[0]["site_id"] if len(cands) == 1 else None
+            site = cands[0] if len(cands) == 1 else None
+            site_id = site["site_id"] if site else None
+            cf = _int(r.get("cassette_start_1based"))
+            cl = _int(r.get("cassette_end_1based"))
+            model_len = _int(
+                met.get("tagged_aa") or r.get("tagged_aa") or fin.get("tagged_aa")
+            )
+            if (
+                model_len is None
+                and m.get("ordered_length_aa") is not None
+                and cf is not None
+                and cl is not None
+                and cl >= cf
+                and res is not None
+                and cf == res + 1
+                and (site is None or not site.get("leader"))
+            ):
+                # Pure cassette insertion into the intact native sequence (e.g. audit
+                # refolds appended to tag_refold_structures.tsv without a metrics row).
+                model_len = int(m["ordered_length_aa"]) + (cl - cf + 1)
             row = {c: None for c in STRUCT_COLS}
             row.update(
                 structure_id=f"{m['design_id']}-tagged-{r['fold_id']}-{date}",
@@ -275,10 +294,10 @@ def _tagged_refold_v1(
                 kind="tagged", site_id=site_id, source="colabfold_tagged", release=date,
                 s3_uri=r["pdb_key"], r2_key=f"{TAGGED_R2_PREFIX}/{date}/{pdb}",
                 proteoform_match="tagged_construct", residue_offset=0,
-                ordered_length_aa=m.get("ordered_length_aa"), model_length_aa=_int(met.get("tagged_aa")),
+                ordered_length_aa=m.get("ordered_length_aa"), model_length_aa=model_len,
                 is_chosen=1, mean_plddt=_float(plddt),
-                cassette_first_model_residue=_int(r.get("cassette_start_1based")),
-                cassette_last_model_residue=_int(r.get("cassette_end_1based")),
+                cassette_first_model_residue=cf,
+                cassette_last_model_residue=cl,
                 refold_verdict=verdict,
                 note="; ".join(x for x in (
                     f"fold of retired rescue twin {r['design_id']}, same mature protein" if twin else "",
