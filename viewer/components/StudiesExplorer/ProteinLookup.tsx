@@ -86,7 +86,7 @@ export function ProteinLookup() {
         <div className={styles.lookupCard}>
           <p className={styles.lookupHead}>
             {entry.d && entry.s ? (
-              <Link href={`/${entry.s}/`} className={styles.protein}>
+              <Link href={`/${entry.s}/`} prefetch={false} className={styles.protein}>
                 {entry.s}
               </Link>
             ) : (
@@ -95,7 +95,7 @@ export function ProteinLookup() {
             <span className={styles.sub}>{entry.n ?? ""}</span>
             <TierPill tier={tierOf(entry)} />
             {entry.d && entry.s ? (
-              <Link href={`/${entry.s}/`} className={styles.linkButton}>
+              <Link href={`/${entry.s}/`} prefetch={false} className={styles.linkButton}>
                 open the {entry.s} page
               </Link>
             ) : null}

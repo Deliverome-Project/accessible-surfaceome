@@ -283,9 +283,13 @@ out.whoami_none = await call(baseEnv(), { method: "GET", path: "/v1/l1-review/wh
   };
 }
 
-// Usage page classification covers /v1-review/ and /surface-proteomics/.
+// Usage page classification covers /v1-review/, /v1-review/<slug>, and /surface-proteomics/.
 out.usage = {
   v1_review: classifyUsagePage("/v1-review/"),
+  v1_review_gene: classifyUsagePage("/v1-review/FCGRT"),
+  v1_review_ortholog: classifyUsagePage("/v1-review/FAP-mouse/"),
+  l1_review_gene: classifyUsagePage("/l1-review/egfr"),
+  v1_review_deep: classifyUsagePage("/v1-review/FCGRT/extra"),
   surface_proteomics: classifyUsagePage("/surface-proteomics/"),
 };
 
@@ -478,6 +482,10 @@ def test_feedback_moderation_requires_post(results: dict) -> None:
 
 def test_usage_sections_classify_v1_review_and_surface_proteomics(results: dict) -> None:
     assert results["usage"]["v1_review"] == {"page": "v1-review", "gene": ""}
+    assert results["usage"]["v1_review_gene"] == {"page": "v1-review", "gene": "FCGRT"}
+    assert results["usage"]["v1_review_ortholog"] == {"page": "v1-review", "gene": "FAP-MOUSE"}
+    assert results["usage"]["l1_review_gene"] == {"page": "l1-review", "gene": "EGFR"}
+    assert results["usage"]["v1_review_deep"] == {"page": "other", "gene": ""}
     assert results["usage"]["surface_proteomics"] == {"page": "surface-proteomics", "gene": ""}
 
 

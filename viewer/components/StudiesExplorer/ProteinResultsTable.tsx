@@ -111,7 +111,7 @@ export function ProteinResultsTable({
               <tr key={p.acc}>
                 <td>
                   {p.deep && p.symbol ? (
-                    <Link href={`/${p.symbol}/`} className={styles.protein}>
+                    <Link href={`/${p.symbol}/`} prefetch={false} className={styles.protein}>
                       {p.symbol}
                     </Link>
                   ) : (

@@ -226,10 +226,11 @@ async function dispatchRead(request, env, ctx, path, url) {
     if (path === "/v1/l1-review/public") return handleL1ReviewPublic(env);
     if (path === "/v1/l1-review/whoami") return handleL1ReviewWhoami(request, env);
     if (path === "/v1/l1-review/export.tsv") return handleL1ReviewExport(request, env);
-    // Not behind withEdgeCache: its KV tier holds a read for up to an hour, and a new
-    // L1 load must show within a minute (overnight reloads). Indexed, small queries.
-    if (path === "/v1/l1-design") return handleL1DesignIndex(env);
-    if ((m = path.match(/^\/v1\/l1-design\/([^/]+)$/))) return handleL1Design(env, m[1]);
+    // Edge-only cache (skipKv: true): caches.default honors l1Fresh()'s 30 s max-age
+    // without stale-while-revalidate or the 1 h KV tier, absorbing concurrent D1
+    // bursts while new L1 loads still appear within 30 s.
+    if (path === "/v1/l1-design") return withEdgeCache(request, env, ctx, () => handleL1DesignIndex(env), { skipKv: true });
+    if ((m = path.match(/^\/v1\/l1-design\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleL1Design(env, m[1]), { skipKv: true });
     if ((m = path.match(/^\/v1\/l1-design\/([^/]+)\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleL1Design(env, m[1], m[2]));
     if ((m = path.match(/^\/v1\/orthologs\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleOrthologs(env, m[1]));
     if ((m = path.match(/^\/v1\/benchmark\/([^/]+)$/))) return withEdgeCache(request, env, ctx, () => handleBenchmarkOne(env, m[1]));
