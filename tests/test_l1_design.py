@@ -1554,6 +1554,67 @@ for (const path of ["/v1/l1-design", "/v1/l1-design/TFRC"]) {
   assert.deepEqual(r.body, { error: "l1_design_unavailable" }, path);
 }
 
+// (e) Unpinned /v1/l1-design routes use edge caches.default (30s) with skipKv: true
+// (never touching RECORD_CACHE KV) and never cache 503s.
+{
+  const edge = new Map();
+  let kvGets = 0;
+  let kvPuts = 0;
+  const prevCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      match: async (req) => edge.get(req.url)?.clone(),
+      put: async (req, res) => { edge.set(req.url, res.clone()); },
+    },
+  };
+  try {
+    const kvSpy = {
+      getWithMetadata: async () => { kvGets += 1; return null; },
+      put: async () => { kvPuts += 1; },
+    };
+    const pending = [];
+    const waitCtx = { waitUntil(p) { pending.push(p); }, passThroughOnException() {} };
+    let dbHits = 0;
+    const countingEmpty = {
+      prepare(sql) {
+        const inner = d1(migratedEmptyPath).prepare(sql);
+        return {
+          bind(...v) { inner.bind(...v); return this; },
+          async first() { dbHits += 1; return inner.first(); },
+          async all() { dbHits += 1; return inner.all(); },
+        };
+      },
+    };
+    for (const path of ["/v1/l1-design", "/v1/l1-design/TFRC"]) {
+      const before = dbHits;
+      const r1 = await worker.fetch(new Request(`https://api.test${path}`), { DB: countingEmpty, RECORD_CACHE: kvSpy }, waitCtx);
+      await Promise.all(pending.splice(0));
+      assert.equal(r1.status, 200, path);
+      assert.equal(r1.headers.get("Cache-Control"), "public, max-age=30", path);
+      const afterFirst = dbHits;
+      assert.ok(afterFirst > before, `${path} should query D1 on cache miss`);
+      const r2 = await worker.fetch(new Request(`https://api.test${path}`), { DB: countingEmpty, RECORD_CACHE: kvSpy }, waitCtx);
+      await Promise.all(pending.splice(0));
+      assert.equal(r2.status, 200, path);
+      assert.equal(dbHits, afterFirst, `${path} should hit caches.default on repeat request`);
+    }
+    assert.equal(kvGets, 0, "skipKv must not read RECORD_CACHE KV");
+    assert.equal(kvPuts, 0, "skipKv must not write RECORD_CACHE KV");
+
+    edge.clear();
+    const r503 = await worker.fetch(
+      new Request("https://api.test/v1/l1-design"),
+      { DB: failingDb("D1_ERROR: overloaded"), RECORD_CACHE: kvSpy },
+      waitCtx,
+    );
+    await Promise.all(pending.splice(0));
+    assert.equal(r503.status, 503);
+    assert.equal(edge.size, 0, "503 responses must never be stored in caches.default");
+  } finally {
+    globalThis.caches = prevCaches;
+  }
+}
+
 console.log("ok");
 """
 

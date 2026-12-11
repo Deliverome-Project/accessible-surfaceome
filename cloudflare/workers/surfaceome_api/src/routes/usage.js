@@ -19,12 +19,19 @@ const USAGE_SECTIONS = new Set([
 ]);
 const USAGE_ORIGIN_RE = /^(https:\/\/([a-z0-9-]+\.)*deliverome\.org|http:\/\/localhost(:\d+)?)$/;
 
-/** `/EGFR/` → { page: "gene", gene: "EGFR" }; `/benchmark/` → { page: "benchmark" }. */
+/** `/EGFR/` → { page: "gene", gene: "EGFR" }; `/v1-review/FCGRT/` → { page: "v1-review", gene: "FCGRT" }; `/benchmark/` → { page: "benchmark" }. */
 export function classifyUsagePage(pathname) {
   const segments = String(pathname).split("/").filter(Boolean);
   if (segments.length === 0) return { page: "home", gene: "" };
   const first = segments[0].toLowerCase();
   if (segments.length === 1 && USAGE_SECTIONS.has(first)) return { page: first, gene: "" };
+  if (
+    segments.length === 2 &&
+    (first === "v1-review" || first === "l1-review") &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(segments[1])
+  ) {
+    return { page: first, gene: segments[1].toUpperCase() };
+  }
   if (segments.length === 1 && /^[A-Za-z0-9][A-Za-z0-9.-]{0,24}$/.test(segments[0])) {
     return { page: "gene", gene: segments[0].toUpperCase() };
   }

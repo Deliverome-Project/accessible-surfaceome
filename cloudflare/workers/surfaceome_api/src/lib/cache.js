@@ -100,7 +100,7 @@ export function cacheEpoch(env) {
 }
 
 
-export async function withEdgeCache(request, env, ctx, handler, { includeQuery = false } = {}) {
+export async function withEdgeCache(request, env, ctx, handler, { includeQuery = false, skipKv = false } = {}) {
   // Archiver reads the live state: no cache read, no cache write. The echo
   // header lets the archiver refuse to archive if the bypass was NOT honoured
   // (wrong token / old Worker) instead of silently archiving cached bytes.
@@ -122,7 +122,7 @@ export async function withEdgeCache(request, env, ctx, handler, { includeQuery =
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const kv = env && env.RECORD_CACHE;
+  const kv = skipKv ? null : env && env.RECORD_CACHE;
   const kvKey = cacheKey.url;
 
   // (2) shared global KV mirror
@@ -179,8 +179,10 @@ export async function withEdgeCache(request, env, ctx, handler, { includeQuery =
         kv.put(kvKey, body, { expirationTtl, metadata: meta }),
         cache.put(cacheKey, response.clone()),
       ]));
+    } else if (ctx && typeof ctx.waitUntil === "function") {
+      // Edge-only caches.default path (KV binding absent or skipKv: true).
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
     } else {
-      // Old caches.default-only path (KV binding absent / pre-binding).
       await cache.put(cacheKey, response.clone());
     }
   }
