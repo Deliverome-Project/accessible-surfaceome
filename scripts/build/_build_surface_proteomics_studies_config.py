@@ -9,10 +9,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 HGNC_TSV = REPO_ROOT / "data" / "external" / "hgnc" / "hgnc_complete_set.tsv"
 
-SNAPSHOT = "2026-12-07-abundance-v12"
+SNAPSHOT = "2026-12-12-abundance-v16"
 # Non-baseline states of the sweep's inputs (senescent, infected, knockout, treated cells),
 # one shown-not-counted arm each; built by the analysis repo's perturbed_arms.py from SNAPSHOT.
-PERTURBED_SNAPSHOT = "2026-12-07-perturbed-v10"
+PERTURBED_SNAPSHOT = "2026-12-12-perturbed-v14"
 PROCESSED_PREFIX = "sprint3/s3e8-cross-method-surfaceome"
 ANALYSIS_DIR = "analysis/sprint3/s3e8-cross-method-surfaceome"
 METHOD_AUDIT_PATH = f"{ANALYSIS_DIR}/method_audit.json"
@@ -287,6 +287,9 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "mcquade-hesc-membrane-2009",
     ),
     "other_normal": (
+        # sweep-v27: human iCE-BEC and hCMEC/D3 brain endothelial cell sulfo-NHS-SS-biotin (Wu et al. 2026 preprint, GO-filtered).
+        "wu-icebec-2026",
+        "wu-hcmecd3-2026",
         # sweep-v22: 5 non-malignant breast samples (primary HMEC_1-3, MCF10A, MCF12A; Timpe lab).
         "yen-breast-normal-2017",
         # sweep-v19: immortalized fallopian tube epithelium (FT194, FT237).
