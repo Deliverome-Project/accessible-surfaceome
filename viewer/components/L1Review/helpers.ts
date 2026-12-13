@@ -88,6 +88,7 @@ function siblingFormKind(m: Pick<L1IndexMember, "candidate_set" | "species">): s
   const cs = (m.candidate_set ?? "").trim().toLowerCase();
   const sp = (m.species ?? "").trim().toLowerCase();
   if (cs.includes("isoform")) return "iso";
+  if (cs.includes("giant")) return "trunc";
   if (cs.includes("ortholog") || (sp && sp !== "human" && sp !== "homo sapiens")) {
     return speciesSlug(m.species);
   }
@@ -153,7 +154,8 @@ export function resolveMemberParam(
       (m) =>
         m.gene_symbol.trim().toUpperCase() === genePart &&
         m.candidate_set !== "library_reference" &&
-        !((m.candidate_set ?? "").toLowerCase().includes("isoform")),
+        !((m.candidate_set ?? "").toLowerCase().includes("isoform")) &&
+        !((m.candidate_set ?? "").toLowerCase().includes("giant")),
     );
     if (ortho) return ortho;
   }

@@ -5,7 +5,7 @@ import styles from "./page.module.css";
 
 const V1_REVIEW_TITLE = "Deliverome v1 Surfaceome Library — 3D Viewer";
 const V1_REVIEW_DESCRIPTION =
-  "Inspect all 3,341 epitope-tagged constructs across 2,397 human genes and orthologs in 3D, review tag sites and refold models, and leave feedback before synthesis.";
+  "Inspect all 3,345 epitope-tagged constructs across 2,439 human genes (including 23 pure-ectodomain giant truncations), isoforms, and orthologs in 3D, review tag sites and refold models, and leave feedback before synthesis.";
 
 export const metadata: Metadata = {
   title: V1_REVIEW_TITLE,

@@ -422,6 +422,21 @@ test("a member's tab is named for the proteoform it encodes, falling back to can
   assert.equal(l1MemberTabLabel(human), "Reference");
   assert.equal(l1MemberTabLabel(cyno), "Cyno ortholog");
   assert.equal(l1MemberTabLabel({ candidate_set: "isoform", species: "human" }), "Isoform");
+  assert.equal(l1MemberTabLabel({ candidate_set: "giant_truncation", species: "human" }), "Truncation");
+});
+
+test("giant_truncation siblings get clean -trunc slugs and never hijack -ortho", async () => {
+  const { memberUrlParam, resolveMemberParam } = await import("../components/L1Review/helpers");
+  const members = [
+    { member_id: "l1-p3398", design_id: "l1-p3398", gene_symbol: "LRP1", candidate_set: "giant_truncation", species: "human", ordered_length_aa: 1275 },
+    { member_id: "l1-p3393", design_id: "l1-p3393", gene_symbol: "LRP1", candidate_set: "giant_truncation", species: "human", ordered_length_aa: 1122 },
+    { member_id: "l1-p3399", design_id: "l1-p3399", gene_symbol: "IGF2R", candidate_set: "giant_truncation", species: "human", ordered_length_aa: 1312 },
+  ];
+  assert.equal(memberUrlParam(members[0], members), "LRP1-trunc1");
+  assert.equal(memberUrlParam(members[1], members), "LRP1-trunc2");
+  assert.equal(memberUrlParam(members[2], members), "IGF2R");
+  assert.equal(resolveMemberParam("LRP1-trunc2", members as never)?.design_id, "l1-p3393");
+  assert.equal(resolveMemberParam("LRP1-ortho", members as never), undefined);
 });
 
 test("every current pick gets a flag, ordered along the sequence and numbered sequentially", async () => {
