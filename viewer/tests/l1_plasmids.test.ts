@@ -15,7 +15,7 @@ import {
 } from "../lib/l1-design/plasmids";
 
 const INDEX: L1PlasmidIndex = {
-  release: "full-vectors-2026-12-09",
+  release: "full-vectors-2026-12-13",
   load_version: "l1d-test",
   sites: { "l1-p0168-nsp-34": "p0076_l1-p0168-a1" },
 };

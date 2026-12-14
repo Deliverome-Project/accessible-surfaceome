@@ -1,7 +1,7 @@
 /*
  * Full-plasmid GenBank maps for built L1 sites: each order insert in the p0076 backbone,
  * annotated like the AXL example map. Published as the library repository's release
- * `full-vectors-2026-12-09` and mirrored to the public structures bucket by
+ * `full-vectors-2026-12-13` and mirrored to the public structures bucket by
  * scripts/cloud/ingest_l1_plasmid_maps_to_r2.py, with an index of site_id -> plasmid.
  *
  * The index was joined on the tagged protein's SHA-256, not on residue numbering, so a
@@ -11,7 +11,7 @@
  */
 import { STRUCTURES_BASE } from "../structure-viewer-types";
 
-export const L1_PLASMID_RELEASE = "full-vectors-2026-12-09";
+export const L1_PLASMID_RELEASE = "full-vectors-2026-12-13";
 export const L1_PLASMID_BASE = `${STRUCTURES_BASE}/l1-plasmids/${L1_PLASMID_RELEASE}`;
 export const L1_PLASMID_RELEASE_URL =
   "https://github.com/Deliverome-Project/deliverome-surfaceome-library-v1/releases/tag/" +
