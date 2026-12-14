@@ -13,9 +13,11 @@ in public D1 ``l1_tag_site_design_public`` for the current load, one-to-one. Joi
 viewer residue numbering differ. Any unmatched map or site stops the run before upload.
 
 Objects go to ``surfaceome-structures`` under ``l1-plasmids/<release>/``:
-``<plasmid_id>.gb`` (served as an attachment named ``<plasmid_id>_<GENE>.gb``) and
-``index.json`` (``{site_id: plasmid_id}``). Uploads use R2's S3-compatible API, which keeps
-3,000+ PUTs off the shared Cloudflare API budget, and skip keys already present.
+``<plasmid_id>.gb`` (served as an attachment named ``<plasmid_id>_<GENE>.gb``),
+``index.json`` (``{release, load_version, sites: {site_id: plasmid_id}}``), and the
+mutable pointer ``l1-plasmids/latest.json`` (5-minute cache) so the viewer flips to
+new releases atomically without a frontend deploy. Uploads use R2's S3-compatible API,
+which keeps 3,000+ PUTs off the shared Cloudflare API budget, and skip keys already present.
 
     uv run python scripts/cloud/ingest_l1_plasmid_maps_to_r2.py \
         --maps-dir /tmp/full-vectors/genbank --release full-vectors-2026-12-09 --dry-run
@@ -141,12 +143,20 @@ def upload(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(put, todo))
     body = {"release": prefix.rsplit("/", 1)[-1], "load_version": load, "sites": index}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     s3.put_object(
         Bucket=BUCKET,
         Key=f"{prefix}/index.json",
-        Body=json.dumps(body, sort_keys=True, separators=(",", ":")).encode(),
+        Body=payload,
         ContentType="application/json",
         CacheControl="public, max-age=3600",
+    )
+    s3.put_object(
+        Bucket=BUCKET,
+        Key=f"{KEY_PREFIX}/latest.json",
+        Body=payload,
+        ContentType="application/json",
+        CacheControl="public, max-age=300",
     )
     return len(todo)
 
@@ -168,7 +178,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     prefix = f"{KEY_PREFIX}/{args.release}"
     n = upload(r2_s3_client(), prefix, maps, index, load, args.workers)
-    print(f"uploaded {n} map(s) and index.json under {BUCKET}/{prefix}/")
+    print(
+        f"uploaded {n} map(s), {prefix}/index.json, and {KEY_PREFIX}/latest.json under {BUCKET}/"
+    )
     return 0
 
 
