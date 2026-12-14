@@ -167,7 +167,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  {TABLE} ensured")
 
     window = staged_replace(
-        account, db, token, table=TABLE, cols=COLS, rows=rows, releases=releases
+        account,
+        db,
+        token,
+        table=TABLE,
+        cols=COLS,
+        rows=rows,
+        releases=releases,
+        replace_all=True,
     )
     print(f"  swap completed in {window * 1000:.0f} ms")
 
