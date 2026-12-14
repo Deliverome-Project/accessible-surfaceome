@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import {
   fetchL1PlasmidIndex,
   l1PlasmidMapUrl,
+  l1PlasmidReleaseUrl,
   l1PlasmidSiteId,
-  L1_PLASMID_RELEASE_URL,
   type L1PlasmidIndex,
 } from "../../lib/l1-design";
 
@@ -39,7 +39,7 @@ export function PlasmidDownload({
       className={className}
       href={url}
       download
-      title={`Full plasmid map (p0076 backbone + this insert), annotated GenBank. All maps: ${L1_PLASMID_RELEASE_URL}`}
+      title={`Full plasmid map (p0076 backbone + this insert), annotated GenBank. All maps: ${l1PlasmidReleaseUrl(index)}`}
     >
       Plasmid (.gb)
     </a>
