@@ -312,6 +312,7 @@ export function l1MemberTabLabel(
   const species = (member.species ?? "").toLowerCase();
   if (set === "ortholog") return species ? `${species[0].toUpperCase()}${species.slice(1)} ortholog` : "Ortholog";
   if (set === "isoform") return "Isoform";
+  if (set === "giant_truncation") return "Truncation";
   if (set === "library_reference") return species && species !== "human" ? `Reference (${species})` : "Reference";
   if (set === "expression_rescue") return "Rescue arm";
   return set ? set.replace(/_/g, " ") : "Member";
@@ -333,6 +334,7 @@ export function l1MemberRoleLabel(member: Pick<L1IndexMember, "candidate_set" | 
   const sp = species ? `${species[0].toUpperCase()}${species.slice(1)}` : "";
   if (set === "library_reference") return species && species !== "human" ? `${sp} reference CDS` : "Reference CDS";
   if (set === "isoform") return "Isoform CDS";
+  if (set === "giant_truncation") return "Ectodomain truncation CDS";
   if (set === "ortholog") return sp ? `${sp} ortholog CDS` : "Ortholog CDS";
   if (set === "expression_rescue") return "Rescue-arm CDS";
   return set ? `${set.replace(/_/g, " ")} CDS` : "Member CDS";
