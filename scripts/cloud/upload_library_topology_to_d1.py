@@ -81,6 +81,7 @@ COLS = [
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--payload", type=Path, default=PAYLOAD)
     args = ap.parse_args(argv)
 
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
@@ -92,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
             "CLOUDFLARE_D1_SURFACEOME_PUBLIC_ID"
         )
 
-    with PAYLOAD.open() as fh:
+    with args.payload.open() as fh:
         rows = list(csv.DictReader(fh, delimiter="\t"))
     releases = {r["release"] for r in rows}
     print(
@@ -142,11 +143,18 @@ def main(argv: list[str] | None = None) -> int:
             query(account, db, token, stmt)
     print(f"  {TABLE} ensured")
 
-    # Replace these releases wholesale: a new resolve is a new set of pointers, not an
-    # edit of the old ones, and a half-replaced release would mix two answers for one
-    # member. Staged and swapped in one request so the public page never sees the gap.
+    # Replace the full table wholesale: the Worker joins with no release filter and the
+    # post-check requires COUNT(*) == len(rows), so changing --release between cuts must
+    # clear prior releases atomically in the same request.
     window = staged_replace(
-        account, db, token, table=TABLE, cols=COLS, rows=rows, releases=sorted(releases)
+        account,
+        db,
+        token,
+        table=TABLE,
+        cols=COLS,
+        rows=rows,
+        releases=sorted(releases),
+        replace_all=True,
     )
     print(f"  swap completed in {window * 1000:.0f} ms")
 

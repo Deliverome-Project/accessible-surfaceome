@@ -115,10 +115,13 @@ def staged_replace(
     table: str,
     cols: list[str],
     rows: list[dict],
-    releases: list[str],
+    releases: list[str] | None = None,
+    replace_all: bool = False,
     progress: bool = True,
 ) -> float:
-    """Replace ``releases`` in ``table`` with ``rows``. Returns the swap duration, seconds.
+    """Replace ``releases`` (or the full table when ``replace_all=True``) in ``table`` with ``rows``.
+
+    Returns the swap duration in seconds.
 
     The stage table is created from the live one with ``WHERE 0``, so its column types
     follow the live table and cannot drift from it. ``synced_at`` is deliberately not
@@ -127,11 +130,14 @@ def staged_replace(
     """
     stage = f"{table}__stage"
     collist = ", ".join(cols)
-    # The swap interpolates the release into SQL (a bound parameter cannot be mixed into a
-    # multi-statement request here), so the release must be a plain identifier-ish string.
-    for r in releases:
-        if not re.fullmatch(r"[A-Za-z0-9._-]+", r):
-            raise SystemExit(f"refusing to interpolate release {r!r} into SQL")
+    if not replace_all:
+        if not releases:
+            raise SystemExit("staged_replace requires releases when replace_all=False")
+        # The swap interpolates the release into SQL (a bound parameter cannot be mixed into a
+        # multi-statement request here), so the release must be a plain identifier-ish string.
+        for r in releases:
+            if not re.fullmatch(r"[A-Za-z0-9._-]+", r):
+                raise SystemExit(f"refusing to interpolate release {r!r} into SQL")
     query(account, db, token, f"DROP TABLE IF EXISTS {stage}")
     query(
         account,
@@ -163,9 +169,14 @@ def staged_replace(
         )
     print(f"\n  staged {n} row(s) in {stage}; swapping")
 
+    delete_stmts = (
+        [f"DELETE FROM {table}"]
+        if replace_all
+        else [f"DELETE FROM {table} WHERE release = '{r}'" for r in (releases or [])]
+    )
     swap = ";\n".join(
         [
-            *(f"DELETE FROM {table} WHERE release = '{r}'" for r in releases),
+            *delete_stmts,
             f"INSERT INTO {table} ({collist}) SELECT {collist} FROM {stage}",
             f"DROP TABLE {stage}",
         ]
