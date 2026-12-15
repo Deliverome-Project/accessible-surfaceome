@@ -153,6 +153,8 @@ export interface L1Member {
   gene_symbol: string;
   species: string | null;
   candidate_set: string | null;
+  /** Short truncation/variant name (e.g. "mLRP4 (Cluster IV)") for giant_truncation members. */
+  variant_label?: string | null;
   rung: string;
   membrane_class?: string;
   n_tm?: number | null;
@@ -198,6 +200,8 @@ export interface L1IndexMember {
   gene_symbol: string;
   species: string | null;
   candidate_set: string | null;
+  /** Short truncation/variant name (e.g. "mLRP4 (Cluster IV)") for giant_truncation members. */
+  variant_label?: string | null;
   rung: string;
   membrane_class: string;
   n_tm: number | null;

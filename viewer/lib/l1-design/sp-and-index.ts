@@ -142,6 +142,7 @@ export function filterIndex(
         (q.length >= 3 &&
           (m.membrane_class.toUpperCase().includes(q) ||
             m.rung.toUpperCase().includes(q) ||
+            (m.variant_label ?? "").toUpperCase().includes(q) ||
             (memberHasSnorkel(m) === true && "SNORKEL".includes(q)) ||
             SP_SEARCH[indexSpStatus(m) ?? ""]?.some((w) => w.includes(q)) === true)),
     )
@@ -328,13 +329,21 @@ export function l1MemberTabLabel(
  * "Canonical 75 aa" and "Designed ORF 103 aa" looked like a canonical-vs-design toggle,
  * when they are the reference member and the isoform member, both ordered.
  */
-export function l1MemberRoleLabel(member: Pick<L1IndexMember, "candidate_set" | "species">): string {
+export function l1MemberRoleLabel(
+  member: Pick<L1IndexMember, "candidate_set" | "species"> & {
+    variant_label?: string | null;
+    proteoform?: { decision?: string; target?: string } | null;
+  },
+): string {
   const set = (member.candidate_set ?? "").toLowerCase();
   const species = (member.species ?? "").toLowerCase();
   const sp = species ? `${species[0].toUpperCase()}${species.slice(1)}` : "";
   if (set === "library_reference") return species && species !== "human" ? `${sp} reference CDS` : "Reference CDS";
   if (set === "isoform") return "Isoform CDS";
-  if (set === "giant_truncation") return "Ectodomain truncation CDS";
+  if (set === "giant_truncation") {
+    const label = (member.variant_label ?? member.proteoform?.target ?? "").trim();
+    return label || "Ectodomain truncation CDS";
+  }
   if (set === "ortholog") return sp ? `${sp} ortholog CDS` : "Ortholog CDS";
   if (set === "expression_rescue") return "Rescue-arm CDS";
   return set ? `${set.replace(/_/g, " ")} CDS` : "Member CDS";

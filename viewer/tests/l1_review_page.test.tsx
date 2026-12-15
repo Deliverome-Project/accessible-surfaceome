@@ -1787,3 +1787,73 @@ test("flexible-tag ColabFold flags render as calm neutral notes while real core 
   assert.match(emp1Html, /Native core fold shifted \(lDDT 0\.76 &lt; 0\.85\)/);
   assert.doesNotMatch(emp1Html, /rung loop/);
 });
+
+test("giant_truncation members show distinct truncation names in tabs, header, chips, and search", async () => {
+  const { DetailHeader } = await import("../components/L1Review/DetailHeader");
+  const { memberChipText } = await import("../components/L1Review/helpers");
+  const { l1MemberRoleLabel } = await import("../lib/l1-design");
+
+  const lrp1Dii: L1IndexMember = {
+    member_id: "l1-p3393",
+    design_id: "l1-p3393",
+    gene_symbol: "LRP1",
+    species: "human",
+    candidate_set: "giant_truncation",
+    variant_label: "mLRP2 (Cluster II)",
+    rung: "N after SP",
+    membrane_class: "single-pass type I",
+    n_tm: 1,
+    ordered_length_aa: 1122,
+    sequence_sha256: null,
+    pick_status: ["built"],
+  };
+  const lrp1Civ: L1IndexMember = {
+    ...lrp1Dii,
+    member_id: "l1-p3398",
+    design_id: "l1-p3398",
+    variant_label: "mLRP4 (Cluster IV)",
+    ordered_length_aa: 1275,
+  };
+  const stab1Nterm: L1IndexMember = {
+    ...lrp1Dii,
+    member_id: "l1-p3392",
+    design_id: "l1-p3392",
+    gene_symbol: "STAB1",
+    variant_label: "N-term (bexmarilimab)",
+    ordered_length_aa: 1100,
+  };
+
+  assert.equal(l1MemberRoleLabel(lrp1Dii), "mLRP2 (Cluster II)");
+  assert.equal(l1MemberRoleLabel(lrp1Civ), "mLRP4 (Cluster IV)");
+  assert.equal(
+    memberChipText(
+      {
+        candidate_set: "giant_truncation",
+        species: "human",
+        proteoform: { decision: "ectodomain truncation", target: "mLRP4 (Cluster IV)" },
+      },
+      null,
+    ),
+    "Ectodomain truncation · mLRP4 (Cluster IV)",
+  );
+
+  const headerHtml = renderToStaticMarkup(
+    React.createElement(DetailHeader, {
+      current: lrp1Civ,
+      siblings: [lrp1Dii, lrp1Civ],
+      topoFor: () => null,
+      pos: 0,
+      visibleLength: 2,
+      go: () => {},
+      onSelect: () => {},
+    }),
+  );
+  assert.match(headerHtml, /mLRP4 \(Cluster IV\)/);
+  assert.match(headerHtml, /mLRP2 \(Cluster II\)/);
+  assert.match(headerHtml, /Ectodomain truncation/);
+  assert.doesNotMatch(headerHtml, /designed ORF \(no UniProt entry\)/);
+
+  const pool = [lrp1Dii, lrp1Civ, stab1Nterm];
+  assert.deepEqual(filterIndex(pool, { query: "mLRP4" }).map((x) => x.design_id), ["l1-p3398"]);
+  assert.deepEqual(filterIndex(pool, { query: "bexmarilimab" }).map((x) => x.design_id), ["l1-p3392"]);
+});
