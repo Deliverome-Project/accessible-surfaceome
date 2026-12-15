@@ -62,6 +62,29 @@ test("Deliverome R2 raw-data mirror links both Deliverome R2 and the original re
   assert.match(html, /href="https:\/\/proteomecentral\.proteomexchange\.org\/cgi\/GetDataset\?ID=PXD052910"[^>]*>PRIDE PXD052910<\/a>/);
 });
 
+test("Deliverome R2 author-shared deposit links directly even with no repository accession", () => {
+  const html = renderToStaticMarkup(
+    <ArmSources
+      arm={arm({
+        sheet_tab: "sugden-jurkat-silica-2017",
+        repository: "Deliverome R2",
+        repository_ids: [],
+        raw_data: {
+          flag: "processed_only",
+          repository: "Deliverome R2",
+          accessions: [],
+          url: "https://data.deliverome.org/surface-proteomics/sugden-jurkat-silica-2017/index.html",
+        },
+      })}
+      studyList={LIST}
+    />,
+  );
+  assert.match(
+    html,
+    /href="https:\/\/data\.deliverome\.org\/surface-proteomics\/sugden-jurkat-silica-2017\/index\.html"[^>]*>Deliverome R2<\/a>: processed files only, no raw files/,
+  );
+});
+
 test("surface overlap and reference are defined", () => {
   const ov = renderToStaticMarkup(<>{tooltips.surface_overlap}</>);
   assert.match(ov, /Canonical or Likely/);
