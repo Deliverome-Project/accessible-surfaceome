@@ -9,10 +9,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "viewer" / "public" / "data" / "surface-proteomics"
 HGNC_TSV = REPO_ROOT / "data" / "external" / "hgnc" / "hgnc_complete_set.tsv"
 
-SNAPSHOT = "2026-12-12-abundance-v16"
+SNAPSHOT = "2026-12-15-abundance-v17"
 # Non-baseline states of the sweep's inputs (senescent, infected, knockout, treated cells),
 # one shown-not-counted arm each; built by the analysis repo's perturbed_arms.py from SNAPSHOT.
-PERTURBED_SNAPSHOT = "2026-12-12-perturbed-v14"
+PERTURBED_SNAPSHOT = "2026-12-15-perturbed-v15"
 PROCESSED_PREFIX = "sprint3/s3e8-cross-method-surfaceome"
 ANALYSIS_DIR = "analysis/sprint3/s3e8-cross-method-surfaceome"
 METHOD_AUDIT_PATH = f"{ANALYSIS_DIR}/method_audit.json"
@@ -67,6 +67,8 @@ CELL_GROUPS: dict[str, tuple[str, ...]] = {
         "george-aml-2026",
         "sanchez-jurkat-2026",
         "floyd-jurkat-wgahrp-2026",
+        "sugden-jurkat-silica-2017",
+        "sugden-jurkat-silica-2017--vpu-induced",
         "ho-k562-csc-2026",
         "ho-k562-conaey-2026",
         "ho-k562-wgaey-2026",

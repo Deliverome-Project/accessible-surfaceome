@@ -244,7 +244,7 @@ export function ArmSources({
   return (
     <div className={styles.paperLinks}>
       {raw ? (
-        raw.flag === "raw_not_deposited" || raw.flag === "accession_invalid" || !accs.length ? (
+        raw.flag === "raw_not_deposited" || raw.flag === "accession_invalid" ? (
           <span className={styles.sub}>{RAW_FLAG_LABEL[raw.flag]}</span>
         ) : raw.repository === "Deliverome R2" && rawHref ? (
           <>
@@ -267,6 +267,8 @@ export function ArmSources({
               </span>
             ) : null}
           </>
+        ) : !accs.length ? (
+          <span className={styles.sub}>{RAW_FLAG_LABEL[raw.flag]}</span>
         ) : (
           <span className={styles.sub}>
             {rawHref ? (
