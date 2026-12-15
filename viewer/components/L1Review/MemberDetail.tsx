@@ -394,12 +394,22 @@ export function MemberDetail({
             />
           ) : null}
           {member.proteoform?.decision ? (
-            <p className={styles.caveat}>
-              <strong>Proteoform audit: {member.proteoform.decision}</strong>
-              {member.proteoform.target ? ` → ${member.proteoform.target}` : ""}
-              {member.proteoform.reason ? `. ${member.proteoform.reason}` : ""}
-              {member.proteoform.decided_by ? ` (decided by ${member.proteoform.decided_by})` : ""}
-            </p>
+            member.candidate_set === "giant_truncation" || member.proteoform.decision === "ectodomain truncation" ? (
+              <p className={styles.caveat}>
+                <strong>
+                  Ectodomain truncation
+                  {member.proteoform.target ? ` — ${member.proteoform.target}` : ""}
+                </strong>
+                {member.proteoform.reason ? `: ${member.proteoform.reason}` : ""}
+              </p>
+            ) : (
+              <p className={styles.caveat}>
+                <strong>Proteoform audit: {member.proteoform.decision}</strong>
+                {member.proteoform.target ? ` → ${member.proteoform.target}` : ""}
+                {member.proteoform.reason ? `. ${member.proteoform.reason}` : ""}
+                {member.proteoform.decided_by ? ` (decided by ${member.proteoform.decided_by})` : ""}
+              </p>
+            )
           ) : null}
           <ReviewPanel
             member={member}

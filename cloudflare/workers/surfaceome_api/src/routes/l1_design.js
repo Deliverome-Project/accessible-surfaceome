@@ -113,7 +113,8 @@ export async function handleL1DesignIndex(env) {
     [members, picks, leaders, annotations] = await Promise.all([
       env.DB.prepare(
         `SELECT member_id, design_id, gene_symbol, species, candidate_set, rung, membrane_class,
-                n_tm, ordered_length_aa, sequence_sha256
+                n_tm, ordered_length_aa, sequence_sha256,
+                json_extract(proteoform_json, '$.target') AS proteoform_target
            FROM l1_member_public WHERE load_version = ? ORDER BY member_id`
       ).bind(lv).all().then((r) => r?.results ?? []),
       env.DB.prepare(
@@ -182,6 +183,7 @@ export async function handleL1DesignIndex(env) {
         gene_symbol: m.gene_symbol,
         species: m.species ?? null,
         candidate_set: m.candidate_set ?? null,
+        variant_label: m.candidate_set === "giant_truncation" ? (m.proteoform_target ?? null) : null,
         rung: m.rung,
         membrane_class: m.membrane_class,
         n_tm: m.n_tm == null ? null : Number(m.n_tm),

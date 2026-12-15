@@ -481,9 +481,12 @@ export function formatSpSource(source: string, why: string | null): string {
 
 /** "Reference CDS · UniProt canonical": which library CDS, and the protein it orders. */
 export function memberChipText(
-  m: Pick<L1Member, "candidate_set" | "species">,
+  m: Pick<L1Member, "candidate_set" | "species" | "proteoform">,
   topo: LibraryTopologyRow | null,
 ): string {
+  if ((m.candidate_set ?? "").toLowerCase() === "giant_truncation" && m.proteoform?.target) {
+    return `Ectodomain truncation · ${m.proteoform.target}`;
+  }
   const protein = l1OrderedProteinLabel(topo);
   return protein ? `${l1MemberRoleLabel(m)} · ${protein}` : l1MemberRoleLabel(m);
 }

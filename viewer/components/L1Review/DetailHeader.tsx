@@ -57,6 +57,17 @@ export function DetailHeader({
           >
             {current.gene_symbol}
           </a>
+          {current.variant_label ? (
+            <>
+              {" "}
+              <span
+                className={styles.badge}
+                title="Curated ectodomain truncation construct"
+              >
+                {current.variant_label}
+              </span>
+            </>
+          ) : null}
           {pickCount > 1 ? (
             <>
               {" "}
@@ -87,19 +98,21 @@ export function DetailHeader({
           <div className={styles.detailTabs} role="group" aria-label={`${current.gene_symbol} forms`}>
             {siblings.map((m) => {
               const on = m.member_id === current.member_id;
+              const subLabel =
+                m.candidate_set === "giant_truncation" && m.variant_label
+                  ? "Ectodomain truncation"
+                  : l1OrderedProteinLabel(topoFor(m));
               return (
                 <button
                   key={m.member_id}
                   type="button"
                   aria-pressed={on}
                   className={on ? styles.memberTabOn : styles.memberTab}
-                  title={`${m.member_id}${m.ordered_length_aa ? ` · ${m.ordered_length_aa} aa` : ""} · its own numbering`}
+                  title={`${m.member_id}${m.variant_label ? ` · ${m.variant_label}` : ""}${m.ordered_length_aa ? ` · ${m.ordered_length_aa} aa` : ""} · its own numbering`}
                   onClick={() => onSelect(m)}
                 >
                   {l1MemberRoleLabel(m)}
-                  {l1OrderedProteinLabel(topoFor(m)) ? (
-                    <span className={styles.chipSub}>{l1OrderedProteinLabel(topoFor(m))}</span>
-                  ) : null}
+                  {subLabel ? <span className={styles.chipSub}>{subLabel}</span> : null}
                   {m.ordered_length_aa ? <span className={styles.mono}>{m.ordered_length_aa} aa</span> : null}
                 </button>
               );
