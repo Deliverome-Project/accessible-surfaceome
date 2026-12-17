@@ -85,7 +85,9 @@ export function UtilityBar({
       ? forAssess.length
       : k === "concern_high"
         ? forAssess.filter((m) => m.assessment === "concern" && m.assessment_confidence === "high").length
-        : forAssess.filter((m) => m.assessment === k).length;
+        : k === "clean"
+          ? forAssess.filter((m) => m.assessment === "verified" || m.assessment === "updated").length
+          : forAssess.filter((m) => m.assessment === k).length;
   const forRev = without("reviewed");
   const revCount = (k: string) =>
     k === ""
@@ -105,11 +107,15 @@ export function UtilityBar({
       filters.diff && (filters.diff === "yes" ? "differs from UniProt" : "same as UniProt"),
       filters.snorkel && (filters.snorkel === "yes" ? "snorkel tag" : "no snorkel"),
       filters.assessment &&
-        (filters.assessment === "concern_high"
-          ? "concern (high conf.)"
-          : filters.assessment === "concern"
-            ? "concern noted"
-            : filters.assessment),
+        `LLM check: ${
+          filters.assessment === "concern_high"
+            ? "high-conf. flag"
+            : filters.assessment === "concern"
+              ? "flagged"
+              : filters.assessment === "clean" || filters.assessment === "verified"
+                ? "clean"
+                : filters.assessment
+        }`,
       filters.rev &&
         (filters.rev === "mine"
           ? "reviewed by me"
@@ -288,20 +294,26 @@ export function UtilityBar({
             <div>
               <span
                 className={styles.facetLabel}
-                title="Web-verified agent assessment of the primary pick(s): filter to concern noted to inspect the hardest cases first"
+                title="Automated LLM literature and structure pre-check of the primary pick (not human sign-off): start with flagged or high-conf. flag to inspect the hardest cases first"
               >
-                Assessment
+                LLM check
               </span>
-              {[
-                ["", "all"],
-                ["concern", "concern noted"],
-                ["concern_high", "concern (high conf.)"],
-                ["updated", "updated"],
-                ["verified", "verified"],
-              ].map(([k, label]) => (
+              {(
+                [
+                  ["", "all", undefined],
+                  ["concern", "flagged", "LLM noted a biological or geometric caveat for human inspection"],
+                  ["concern_high", "high-conf. flag", "High-confidence subset of flagged — best place to start reviewing"],
+                  [
+                    "clean",
+                    "clean",
+                    "No LLM concerns remaining (includes picks relocated after an earlier flag that passed refold)",
+                  ],
+                ] as const
+              ).map(([k, label, tip]) => (
                 <button
                   key={k || "all"}
                   type="button"
+                  title={tip}
                   className={(filters.assessment ?? "") === k ? styles.chipOn : styles.chip}
                   onClick={() => update({ assessment: k })}
                 >
@@ -313,9 +325,9 @@ export function UtilityBar({
           <div>
             <span
               className={styles.facetLabel}
-              title="Review status; out of date means the protein sequence or tag site changed after review"
+              title="Your human review status; out of date means the protein sequence or tag site changed after review"
             >
-              Reviewed
+              Your review
             </span>
             {[
               ["", "all"],

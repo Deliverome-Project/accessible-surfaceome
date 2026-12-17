@@ -95,7 +95,7 @@ export function filterIndex(
     diff?: string;
     /** "yes" = uses a snorkel tag, "no" = does not */
     snorkel?: string;
-    /** "concern" | "concern_high" | "updated" | "verified" */
+    /** "concern" | "concern_high" | "clean" | "updated" | "verified" */
     assessment?: string;
     /** "mine" | "notmine" | "stale", against `reviewedByMe` / `staleDesignIds` (design ids) */
     reviewed?: string;
@@ -123,6 +123,7 @@ export function filterIndex(
     .filter((m) => {
       if (!f.assessment) return true;
       if (f.assessment === "concern_high") return m.assessment === "concern" && m.assessment_confidence === "high";
+      if (f.assessment === "clean") return m.assessment === "verified" || m.assessment === "updated";
       return m.assessment === f.assessment;
     })
     .filter((m) => {
