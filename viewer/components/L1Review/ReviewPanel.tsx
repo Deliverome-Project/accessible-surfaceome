@@ -17,7 +17,7 @@ import {
   type L1ReviewRow,
   type L1Reviews,
 } from "../../lib/l1-design";
-import { API_BASE, COLORS, EMPTY_DRAFT, MODES, store, type Draft } from "./helpers";
+import { API_BASE, COLORS, EMPTY_DRAFT, MODES, formatReviewTimestamp, store, type Draft } from "./helpers";
 import styles from "./L1Review.module.css";
 
 export function ReviewPanel({
@@ -456,7 +456,9 @@ export function ReviewPanel({
                   {" · "}
                   <strong>{r.reviewer}</strong>
                   {" · "}
-                  <span className={styles.muted}>{r.created_at.slice(0, 16).replace("T", " ")}</span>
+                  <time className={styles.muted} dateTime={r.created_at} title={r.created_at}>
+                    {formatReviewTimestamp(r.created_at)}
+                  </time>
                   {isStanding ? "" : " · superseded"}
                   {r.reason ? <span className={styles.historyNote}>{r.reason}</span> : null}
                 </li>
@@ -477,7 +479,9 @@ export function ReviewPanel({
                   {" · "}
                   <strong>{a.reviewer}</strong>
                   {" · "}
-                  <span className={styles.muted}>{a.created_at.slice(0, 16).replace("T", " ")}</span>
+                  <time className={styles.muted} dateTime={a.created_at} title={a.created_at}>
+                    {formatReviewTimestamp(a.created_at)}
+                  </time>
                   {a.reason ? <span className={styles.historyNote}>{a.reason}</span> : null}
                 </li>
               );

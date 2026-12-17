@@ -23,6 +23,7 @@ import {
   formatStatusDetailChips,
   structureTabLabel,
 } from "../components/L1Review/L1Review";
+import { formatReviewTimestamp } from "../components/L1Review/helpers";
 import { L1TopologyStrip } from "../components/L1Review/L1TopologyStrip";
 import {
   currentMemberModels,
@@ -1856,4 +1857,18 @@ test("giant_truncation members show distinct truncation names in tabs, header, c
   const pool = [lrp1Dii, lrp1Civ, stab1Nterm];
   assert.deepEqual(filterIndex(pool, { query: "mLRP4" }).map((x) => x.design_id), ["l1-p3398"]);
   assert.deepEqual(filterIndex(pool, { query: "bexmarilimab" }).map((x) => x.design_id), ["l1-p3392"]);
+});
+
+test("formatReviewTimestamp converts UTC timestamps to the requested timezone and includes tz label", () => {
+  const isoFormatted = formatReviewTimestamp("2026-12-10T23:38:00.215Z", "America/New_York");
+  assert.match(isoFormatted, /Dec 10, 2026/);
+  assert.match(isoFormatted, /6:38\s*PM/);
+  assert.match(isoFormatted, /EST|GMT-5/);
+
+  const sqliteFormatted = formatReviewTimestamp("2026-12-11 00:48:24", "America/New_York");
+  assert.match(sqliteFormatted, /Dec 10, 2026/);
+  assert.match(sqliteFormatted, /7:48\s*PM/);
+
+  assert.equal(formatReviewTimestamp("not-a-date"), "not-a-date");
+  assert.equal(formatReviewTimestamp(""), "");
 });
