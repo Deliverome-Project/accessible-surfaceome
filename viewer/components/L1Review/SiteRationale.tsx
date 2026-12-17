@@ -187,7 +187,7 @@ function AssessmentRows({
     <>
       {showSummary ? (
         <div>
-          <dt>assessment</dt>
+          <dt>LLM check</dt>
           <dd>{summary}</dd>
         </div>
       ) : null}

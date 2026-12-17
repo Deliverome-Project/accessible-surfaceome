@@ -1285,7 +1285,7 @@ test("SiteCard strips internal SignalP/dossier jargon, deduplicates built/Igκ/r
   assert.doesNotMatch(visibleText, /Igκ swap/);
   assert.doesNotMatch(visibleText, /refold verdict pass/);
   // Clean plain-English presentation.
-  assert.match(html, /assessment/);
+  assert.match(html, /LLM check/);
   assert.match(html, /Tag sits in the flexible Pro-rich linker after P47\./);
   assert.doesNotMatch(html, /Igκ leader replaces native signal peptide/);
   assert.match(html, /Igκ replaces residues/);
@@ -1708,7 +1708,7 @@ test("formatFasta wraps amino-acid sequences cleanly at 60 residues per line and
   assert.equal(lines[1][1].kind, "native");
 });
 
-test("SiteCard shows assessment InfoTip and review confidence next to verdict, and filterIndex filters by assessment", () => {
+test("SiteCard shows LLM check InfoTip and confidence next to clean/flagged verdict, and filterIndex folds updated into clean", () => {
   const html = renderToStaticMarkup(
     React.createElement(SiteCard, {
       site: site({
@@ -1724,9 +1724,26 @@ test("SiteCard shows assessment InfoTip and review confidence next to verdict, a
       length: 400,
     }),
   );
-  assert.match(html, /About site assessment/);
-  assert.match(html, /updated/);
+  assert.match(html, /About LLM check/);
+  assert.match(html, />clean</);
   assert.match(html, /high confidence/);
+
+  const flaggedHtml = renderToStaticMarkup(
+    React.createElement(SiteCard, {
+      site: site({
+        rationale: {
+          agent_dossier_review: {
+            review_stage: "web-verified agent review (2026-12-07)",
+            verdict: "concern",
+            confidence: "high",
+            summary: "Tight loop near binding interface.",
+          },
+        },
+      }),
+      length: 400,
+    }),
+  );
+  assert.match(flaggedHtml, />flagged</);
 
   const idxMembers = [
     { ...member({ member_id: "m1", gene_symbol: "AAA" }), pick_status: ["built" as const], assessment: "concern" as const, assessment_confidence: "high" as const },
@@ -1736,6 +1753,7 @@ test("SiteCard shows assessment InfoTip and review confidence next to verdict, a
   ];
   assert.deepEqual(filterIndex(idxMembers, { assessment: "concern" }).map((m) => m.gene_symbol), ["AAA", "BBB"]);
   assert.deepEqual(filterIndex(idxMembers, { assessment: "concern_high" }).map((m) => m.gene_symbol), ["AAA"]);
+  assert.deepEqual(filterIndex(idxMembers, { assessment: "clean" }).map((m) => m.gene_symbol), ["CCC", "DDD"]);
   assert.deepEqual(filterIndex(idxMembers, { assessment: "updated" }).map((m) => m.gene_symbol), ["CCC"]);
   assert.deepEqual(filterIndex(idxMembers, { assessment: "verified" }).map((m) => m.gene_symbol), ["DDD"]);
 });

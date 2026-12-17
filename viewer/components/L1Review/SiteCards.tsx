@@ -102,10 +102,9 @@ function extractDossierSummary(rationale: Record<string, unknown> | null | undef
   if (!summary || !/^web-verified/i.test(stage)) return null;
   const verdictRaw = typeof rec.verdict === "string" ? rec.verdict.trim() : "";
   const verdict =
-    verdictRaw === "makes_sense" ? "verified"
-      : verdictRaw === "updated" ? "updated"
-        : verdictRaw === "concern" ? "concern noted"
-          : verdictRaw || null;
+    verdictRaw === "makes_sense" || verdictRaw === "updated" ? "clean"
+      : verdictRaw === "concern" ? "flagged"
+        : verdictRaw || null;
   const confRaw = typeof rec.confidence === "string" ? rec.confidence.trim().toLowerCase() : "";
   const confidence = confRaw === "high" || confRaw === "medium" || confRaw === "low" ? confRaw : null;
   const driver = typeof rec.driver === "string" && rec.driver.trim() && rec.driver.trim().toLowerCase() !== "none"
@@ -377,25 +376,25 @@ export function SiteCard({
           {dossier ? (
             <>
               <dt className={styles.assessLabel}>
-                assessment{" "}
-                <InfoTip wide label="About site assessment">
-                  <strong>verified</strong>: web-verified agent review checked the pick against literature, topology,
-                  glycans, disulfides, and contacts and confirmed the placement.{" "}
-                  <strong>updated</strong>: a prior review flagged a concern at an earlier site; the construct was
-                  relocated here and passed ColabFold refold.{" "}
-                  <strong>concern noted</strong>: review flagged a biological or geometric caveat (e.g. shedding,
-                  co-receptor, trafficking, or tight loop geometry) kept in v1 for reviewer inspection.{" "}
-                  <strong>high / medium confidence</strong> indicates the review&apos;s confidence in that assessment.
+                LLM check{" "}
+                <InfoTip wide label="About LLM check">
+                  Automated LLM pre-check against literature, topology, glycans, disulfides, and contacts (not human
+                  sign-off).{" "}
+                  <strong>clean</strong>: no concerns remaining (includes picks relocated after an earlier LLM flag that
+                  passed ColabFold refold).{" "}
+                  <strong>flagged</strong>: LLM noted a biological or geometric caveat (e.g. shedding, co-receptor,
+                  trafficking, or tight loop geometry) kept in v1 for human inspection.{" "}
+                  <strong>high / medium confidence</strong> indicates the LLM&apos;s confidence in that check.
                 </InfoTip>
               </dt>
               <dd className={styles.dossierSummary}>
                 {dossier.verdict ? (
-                  <span className={dossier.verdict === "concern noted" ? styles.dossierFlag : styles.dossierBadge}>
+                  <span className={dossier.verdict === "flagged" ? styles.dossierFlag : styles.dossierBadge}>
                     {dossier.verdict}
                   </span>
                 ) : null}
                 {dossier.confidence ? (
-                  <span className={styles.assessConf} title={`Review confidence: ${dossier.confidence}`}>
+                  <span className={styles.assessConf} title={`LLM confidence: ${dossier.confidence}`}>
                     {dossier.confidence} confidence
                   </span>
                 ) : null}
