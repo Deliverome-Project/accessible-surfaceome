@@ -461,7 +461,14 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
                 ))}
                 {membrane ? <li><i style={{ background: MEMBRANE_SWATCH }} /> membrane (estimated)</li> : null}
                 {cassette ? (
-                  <li><i style={{ background: L1_CASSETTE_COLOR }} /> tag cassette{side ? ` (inserted on the ${side} side)` : ""}</li>
+                  <li>
+                    <i style={{ background: L1_CASSETTE_COLOR }} /> tag cassette
+                    {map?.isSnorkel
+                      ? " (extracellular via C-terminal snorkel TM)"
+                      : side
+                        ? ` (inserted on the ${side} side)`
+                        : ""}
+                  </li>
                 ) : null}
                 {map?.nonNative.length ? (
                   <li title="Model residues before the tag that are not part of this member's protein">
@@ -488,6 +495,14 @@ export function L1Structure3D({ pdbUrl, span, marks, cassette, onPick, modelToMe
                   </details>
                 </li>
               </ul>
+              {map?.isSnorkel && cassette ? (
+                <p className={styles.sideNote}>
+                  Snorkel orientation note: the appended PDGFRB transmembrane snorkel is designed to span from the
+                  cytoplasmic C-terminus to display the tag extracellularly. Monomeric ColabFold folds without a lipid
+                  bilayer or translocon and can arbitrarily orient the chimeric snorkel helix on the cytoplasmic side;
+                  refold metrics here check that the native folded core stays intact.
+                </p>
+              ) : null}
               {map?.unlistedSiteInsertAfter != null ? (
                 <p className={styles.sideWarn}>
                   This refold carries the tag after residue {map.unlistedSiteInsertAfter}, a site that is not among

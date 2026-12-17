@@ -280,8 +280,12 @@ export interface L1ModelMap {
   /** Model residues that are neither native nor cassette (an Igk leader remnant). */
   nonNative: [number, number][];
   /** Topology state of the residue the cassette is inserted after (residue 1 for an
-   *  N-terminal or Igk-led tag): the side of the membrane the tag is designed to sit on. */
+   *  N-terminal or Igk-led tag, or "O" for a C-terminal snorkel whose reversed TM
+   *  displays the tag extracellularly): the side of the membrane the tag is designed to sit on. */
   cassetteSide: string | null;
+  /** True when the tagged model uses a C-terminal snorkel TM module spanning from a
+   *  cytoplasmic C-terminus to display the tag extracellularly. */
+  isSnorkel?: boolean;
   /** Set when the refold's site is not in the member's site list (a refold of an earlier
    *  pick): the residue its cassette follows, read off the model itself. */
   unlistedSiteInsertAfter?: number | null;
@@ -329,9 +333,16 @@ export function l1ModelMap(
     modelLength: model.model_length_aa,
   });
   if (!layout) return null;
+  const isSnorkel = /snorkel/i.test(site.decision ?? "") || /snorkel/i.test(site.cassette ?? "");
   const ins = site.insert_after_residue ?? 0;
   const at = site.leader || ins < 1 ? 1 : Math.min(ins, L);
-  return { segments: layout.segments, cassette: layout.cassette, nonNative: layout.nonNative, cassetteSide: topology.charAt(at - 1) || null };
+  return {
+    segments: layout.segments,
+    cassette: layout.cassette,
+    nonNative: layout.nonNative,
+    cassetteSide: isSnorkel ? "O" : topology.charAt(at - 1) || null,
+    ...(isSnorkel ? { isSnorkel: true } : {}),
+  };
 }
 
 /** Runs of one topology state, already projected into MODEL numbering. */

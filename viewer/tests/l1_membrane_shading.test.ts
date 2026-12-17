@@ -53,6 +53,21 @@ test("C-terminal tag sits on the side of the last residue", () => {
   const map = l1ModelMap(m, model({ kind: "tagged", site_id: "s1", cassette_first_model_residue: 21,
     cassette_last_model_residue: 71, model_length_aa: 71 }), TOPO)!;
   assert.equal(map.cassetteSide, "I");
+  assert.equal(map.isSnorkel, undefined);
+});
+
+test("C-terminal snorkel on a cytoplasmic tail reports extracellular cassetteSide and isSnorkel", () => {
+  // 20-aa native protein ending on "I" + 55-aa snorkel TM module (21..75) + 51-aa cassette (76..126)
+  const m = {
+    ordered_length_aa: 20,
+    sites: [site({ insert_after_residue: 20, decision: "snorkel", cassette: "snorkel (TM module, then cassette)" })],
+  };
+  const map = l1ModelMap(m, model({ kind: "tagged", site_id: "s1", cassette_first_model_residue: 76,
+    cassette_last_model_residue: 126, model_length_aa: 126 }), TOPO)!;
+  assert.equal(map.isSnorkel, true);
+  assert.equal(map.cassetteSide, "O");
+  assert.deepEqual(map.nonNative, [[21, 75]]);
+  assert.deepEqual(map.cassette, [76, 126]);
 });
 
 test("a map that cannot describe the construct draws no shading", () => {

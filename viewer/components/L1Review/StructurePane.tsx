@@ -150,6 +150,7 @@ export function StructurePane({
   const uniprotN = visContacts.filter((c) => c.source === "uniprot_binding").length;
   const anyContacts = curatedPos.size + litHighN + litLowerN + uniprotN > 0;
   const modelSite = model?.site_id ? sites.find((s) => s.site_id === model.site_id) : undefined;
+  const isSnorkelModel = !!(model?.kind === "tagged" && modelMap?.isSnorkel);
   const formattedNote = formatModelNote(model?.note, modelSite);
 
   return (
@@ -352,9 +353,11 @@ export function StructurePane({
           map={modelMap}
           modelLength={model?.model_length_aa ?? null}
           nonNativeLabel={
-            pickLeader?.toLowerCase().startsWith("igk")
-              ? "Igκ leader construct residues (not this protein's own)"
-              : "added residues (not this protein's own)"
+            isSnorkelModel
+              ? "C-terminal snorkel TM module (linker + PDGFRB TM)"
+              : pickLeader?.toLowerCase().startsWith("igk")
+                ? "Igκ leader construct residues (not this protein's own)"
+                : "added residues (not this protein's own)"
           }
           overlayPdbUrl={showOverlay && canOverlay ? nativeUrl : null}
           overlayPairs={overlayPairs}
@@ -514,9 +517,11 @@ export function StructurePane({
           cassette: effCassette,
           nonNative: effNonNative,
         });
-        const nonNativeShortLabel = pickLeader?.toLowerCase().startsWith("igk")
-          ? "Igκ leader"
-          : "Added residues";
+        const nonNativeShortLabel = isSnorkelModel
+          ? "Snorkel TM module"
+          : pickLeader?.toLowerCase().startsWith("igk")
+            ? "Igκ leader"
+            : "Added residues";
         return (
           <div className={styles.seqRow}>
             <details className={styles.seqDetails}>
