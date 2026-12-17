@@ -561,3 +561,30 @@ export function fmtContactSide(c: Pick<L1Contact, "in_extracellular" | "topology
   if (!c.topology_state) return "—";
   return CONTACT_SIDE_LABEL[c.topology_state] ?? c.topology_state;
 }
+
+/**
+ * Format a UTC review timestamp in the viewer's local timezone (100% client-side;
+ * nothing is sent to the server). Falls back gracefully on malformed timestamps.
+ */
+export function formatReviewTimestamp(iso: string, timeZone?: string): string {
+  const raw = (iso ?? "").trim();
+  if (!raw) return "";
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)
+    ? `${raw.replace(" ", "T")}Z`
+    : raw;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 16).replace("T", " ");
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+      ...(timeZone ? { timeZone } : {}),
+    }).format(d);
+  } catch {
+    return raw.slice(0, 16).replace("T", " ");
+  }
+}
