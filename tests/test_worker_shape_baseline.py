@@ -252,8 +252,10 @@ def test_row_schema_13_and_identifier_hydration_are_promised(
         "rows[].intern_summary",
         "rows[].intern_summary_source",
         "rows[].ddf.mouse_ortholog_ecd_pct",
+        "rows[].ddf.mouse_ortholog_full_pct",
         "rows[].ddf.mouse_ortholog_status",
         "rows[].ddf.cyno_ortholog_ecd_pct",
+        "rows[].ddf.cyno_ortholog_full_pct",
         "rows[].ddf.cyno_ortholog_status",
     } <= catalog
 
