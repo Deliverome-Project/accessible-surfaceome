@@ -371,3 +371,21 @@ def test_backfill_patch_updates_only_shed_secreted_and_scrubs_headlines() -> Non
     assert patched_shed.filters.has_shed_form is True
     assert patched_shed.filters.has_secreted_form is True
     assert mod.has_shed_secreted_contradiction(patched_shed.model_dump(mode="json")) is False
+
+
+def test_risks_prompt_retains_shed_secreted_and_recombinant_rules() -> None:
+    """Guard against future prompt edits silently dropping the proteolytic
+    shedding invariant, constitutively-secreted/GPI `unknown` rule, or the
+    recombinant-reagent exclusion."""
+    from pathlib import Path
+
+    prompt = (
+        Path(__file__).resolve().parents[1]
+        / "src/accessible_surfaceome/agents/surfaceome_v2/prompts/risks_builder_system.md"
+    ).read_text(encoding="utf-8")
+    low = prompt.lower()
+    assert "cross-block invariant" in low
+    assert "constitutively secreted proteins with no membrane anchor" in low
+    assert "non-proteolytic" in low and "gpi" in low
+    assert "recombinant" in low and "engineered" in low
+    assert "shed_form.present=false" in prompt and "secreted_form.present=false" in prompt

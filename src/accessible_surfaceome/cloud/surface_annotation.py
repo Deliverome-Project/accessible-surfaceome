@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -123,23 +124,55 @@ def _public_config_from_env(symbol: str | None = None) -> D1Config | None:
     return public_d1_config_or_warn(operation="publish_record", symbol=symbol)
 
 
+_POST_MAX_ATTEMPTS = 4
+_POST_BACKOFF_BASE_S = 1.0
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+
+
 def _post(
     cfg: D1Config, sql: str, params: list[Any], *, client: httpx.Client
 ) -> dict[str, Any]:
     url = f"{API_ROOT}/accounts/{cfg.account_id}/d1/database/{cfg.database_id}/query"
-    resp = client.post(
-        url,
-        headers={
-            "Authorization": f"Bearer {cfg.api_token}",
-            "Content-Type": "application/json",
-        },
-        json={"sql": sql, "params": params},
-    )
-    resp.raise_for_status()
-    body = resp.json()
-    if not body.get("success"):
-        raise RuntimeError(f"D1 query failed: {body}")
-    return body
+    headers = {
+        "Authorization": f"Bearer {cfg.api_token}",
+        "Content-Type": "application/json",
+    }
+    payload = {"sql": sql, "params": params}
+    for attempt in range(1, _POST_MAX_ATTEMPTS + 1):
+        try:
+            resp = client.post(url, headers=headers, json=payload)
+            if (
+                resp.status_code in _RETRYABLE_STATUS_CODES
+                and attempt < _POST_MAX_ATTEMPTS
+            ):
+                delay = _POST_BACKOFF_BASE_S * (2 ** (attempt - 1))
+                logger.warning(
+                    "D1 _post HTTP %d (attempt %d/%d); retrying in %.1fs",
+                    resp.status_code,
+                    attempt,
+                    _POST_MAX_ATTEMPTS,
+                    delay,
+                )
+                time.sleep(delay)
+                continue
+            resp.raise_for_status()
+            body = resp.json()
+            if not body.get("success"):
+                raise RuntimeError(f"D1 query failed: {body}")
+            return body
+        except httpx.TransportError as exc:
+            if attempt >= _POST_MAX_ATTEMPTS:
+                raise
+            delay = _POST_BACKOFF_BASE_S * (2 ** (attempt - 1))
+            logger.warning(
+                "D1 _post transport error %s (attempt %d/%d); retrying in %.1fs",
+                exc,
+                attempt,
+                _POST_MAX_ATTEMPTS,
+                delay,
+            )
+            time.sleep(delay)
+    raise RuntimeError("D1 _post exhausted retries")  # unreachable
 
 
 _EPOCH_CACHE: str | None = None
@@ -222,10 +255,27 @@ def _maybe_archive(sym: str, *, client: httpx.Client) -> str | None:
 def _upsert_d1_record(
     cfg: D1Config, sym: str, row: list[Any], *, client: httpx.Client
 ) -> list[str]:
-    """Drop stale schema_versions for ``sym`` and upsert the new D1 row."""
+    """Upsert the new D1 row FIRST, then drop any stale ``schema_version`` rows.
+
+    Order is load-bearing: the primary key is ``(gene_symbol, schema_version)``,
+    so inserting the new version before deleting older ones guarantees a
+    transient HTTP 429 / TLS failure on the insert can NEVER leave a published
+    gene absent from ``surface_annotation`` (as happened on 2026-12-20 when
+    DELETE preceded INSERT). If the post-insert DELETE fails, ``MAX(schema_version)``
+    still serves the new row cleanly.
+    """
     new_version = row[2]
     existing = _existing_versions_for(cfg, sym, client=client)
     stale = [v for v in existing if v != new_version]
+
+    cols_sql = ", ".join(_COLS)
+    placeholders = "(" + ", ".join(["?"] * len(_COLS)) + ")"
+    sql = (
+        f"INSERT OR REPLACE INTO surface_annotation ({cols_sql}) VALUES {placeholders}"
+    )
+    _post(cfg, sql, row, client=client)
+    logger.info("D1 upserted: %s@%s -> %s", sym, new_version, cfg.database_id)
+
     for ver in stale:
         _post(
             cfg,
@@ -235,13 +285,6 @@ def _upsert_d1_record(
         )
         logger.info("dropped stale %s@%s from D1", sym, ver)
 
-    cols_sql = ", ".join(_COLS)
-    placeholders = "(" + ", ".join(["?"] * len(_COLS)) + ")"
-    sql = (
-        f"INSERT OR REPLACE INTO surface_annotation ({cols_sql}) VALUES {placeholders}"
-    )
-    _post(cfg, sql, row, client=client)
-    logger.info("D1 upserted: %s@%s -> %s", sym, new_version, cfg.database_id)
     return stale
 
 

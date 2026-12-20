@@ -269,3 +269,31 @@ def test_forwarded_kwargs_bind_real_anthropic_sdk_signature() -> None:
         else:
             expected_temp = 0.2 if explicit_temp is None else explicit_temp
             assert sent["temperature"] == pytest.approx(expected_temp)
+
+
+def test_src_never_calls_messages_create_directly_outside_api_retry() -> None:
+    """Every production Messages API call under src/ must route through
+    ``messages_create_with_backoff`` so retry policy and SDK 2.x
+    temperature-stripping cannot be bypassed."""
+    import ast
+    from pathlib import Path
+
+    src_root = Path(__file__).resolve().parents[1] / "src" / "accessible_surfaceome"
+    offenders: list[str] = []
+    for path in sorted(src_root.rglob("*.py")):
+        if path.name == "api_retry.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "create"
+                and isinstance(node.func.value, ast.Attribute)
+                and node.func.value.attr == "messages"
+            ):
+                offenders.append(f"{path.relative_to(src_root)}:{node.lineno}")
+    assert not offenders, (
+        "Direct .messages.create() calls under src/ bypass messages_create_with_backoff "
+        f"(retry + SDK 2.x temperature guard): {offenders}"
+    )
