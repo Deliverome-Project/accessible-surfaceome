@@ -192,6 +192,7 @@ from ._risks import (
     EpitopeMasking,
     HomoOligomerizationPredictionRisk,
     AccessibilityRisks,
+    _validate_shed_secreted_consistency,
 )
 from ._validators import (
     _TRIAGE_ACCESSIBILITY_CONFLICT,

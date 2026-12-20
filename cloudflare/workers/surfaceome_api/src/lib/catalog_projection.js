@@ -93,6 +93,26 @@ export const ECD_BAND_SOURCES = [
   ["max_paralog_ecd", "max_paralog_ecd_pct_identity", 70, 40],
 ];
 
+// Disambiguate `*_ortholog_ecd: "none"` and expose 1-decimal ECD % identity so
+// programmatic consumers can threshold smoothly around 70%/90% and separate
+// 1:1 high-confidence GLOB orthologs (0 predicted ECD aa) from absent or
+// non-1:1 Compara families. Keep in sync with viewer/lib/deep-dive-fields/project.ts.
+export function orthologProvenance(pct, orthologCount) {
+  if (typeof pct === "number" && Number.isFinite(pct)) {
+    return {
+      pct: Math.round(pct * 10) / 10,
+      status: "one2one_ecd",
+    };
+  }
+  if (typeof orthologCount === "number") {
+    return {
+      pct: null,
+      status: orthologCount > 0 ? "one2one_no_ecd" : "no_highconf_one2one",
+    };
+  }
+  return { pct: null, status: null };
+}
+
 // Surface-evidence method categories (catalog "Direct surface method" /
 // "Supporting method" facets), derived from the record's
 // surface_evidence.methods block. Each methods row is one experiment the
@@ -231,6 +251,21 @@ export function projectDeepDiveFiltersFromParts(parts) {
       any = true;
     }
   }
+  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema v13).
+  for (const [pctKey, statusKey, src, countKey] of [
+    ["mouse_ortholog_ecd_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", "mouse_ortholog_n"],
+    ["cyno_ortholog_ecd_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", "cyno_ortholog_n"],
+  ]) {
+    const prov = orthologProvenance(f[src], parts[countKey]);
+    if (prov.pct != null) {
+      out[pctKey] = prov.pct;
+      any = true;
+    }
+    if (prov.status != null) {
+      out[statusKey] = prov.status;
+      any = true;
+    }
+  }
   // Primary subcellular compartment lives in biological_context, not the
   // top-level `filters` block. Keep in sync with viewer/lib/deep-dive-fields.ts
   // `pickDeepDiveFilters`. Powers the "Primary localization" facet on the
@@ -345,6 +380,14 @@ export function ddfPartsFromRow(row, prefix) {
     topo_signal_peptide_length:
       typeof row[`${prefix}topo_signal_peptide_length`] === "number"
         ? row[`${prefix}topo_signal_peptide_length`]
+        : null,
+    mouse_ortholog_n:
+      typeof row[`${prefix}mouse_ortholog_n`] === "number"
+        ? row[`${prefix}mouse_ortholog_n`]
+        : null,
+    cyno_ortholog_n:
+      typeof row[`${prefix}cyno_ortholog_n`] === "number"
+        ? row[`${prefix}cyno_ortholog_n`]
         : null,
     surface_methods:
       typeof row[`${prefix}surface_methods`] === "string"

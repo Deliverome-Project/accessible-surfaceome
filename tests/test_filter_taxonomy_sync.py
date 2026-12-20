@@ -100,15 +100,26 @@ _CATALOG_DERIVED_BANDS = {"n_papers_selected_band"}
 # filter axis (see _CATALOG_DERIVED_BANDS).
 _NUMERIC_DISPLAY_ONLY = {"n_papers_selected", "n_papers_found"}
 
-# Non-facet Filters fields on the DeepDiveFilters INTERFACE (and the ddf
-# projection) that ship for DISPLAY + tier-GATING but are not filter pills:
-# the synthesizer's holistic `evidence_grade_summary`. Its deterministic
-# sibling `evidence_grade` IS the filter facet; the summary rides alongside
-# so the catalog vitals + tier gate can prefer it (effectiveEvidenceGrade in
-# the viewer). Unlike _NUMERIC_DISPLAY_ONLY it is NOT in the Worker's flat
-# DDF_KEYS — it's projected separately (the primary_compartment pattern) — so
-# it's subtracted only from the interface-derived assertion below.
-_INTERFACE_DISPLAY_ONLY = {"evidence_grade_summary"}
+# Non-facet fields on the DeepDiveFilters INTERFACE (and the ddf projection)
+# that ship for DISPLAY, tier-GATING, or programmatic thresholding rather than
+# filter pills:
+#   * `evidence_grade_summary` — synthesizer's holistic grade (preferred over
+#     `evidence_grade` by effectiveEvidenceGrade in the viewer).
+#   * `{mouse,cyno}_ortholog_ecd_pct` — 1-decimal numeric ECD % identity for
+#     thresholding smoothly around the 70%/90% band boundaries (row_schema 13).
+#   * `{mouse,cyno}_ortholog_status` — 3-way provenance disambiguating `"none"`
+#     between 1:1 GLOB orthologs (`one2one_no_ecd`) and absent/non-1:1 Compara
+#     pairs (`no_highconf_one2one`, row_schema 13).
+# Unlike _NUMERIC_DISPLAY_ONLY these are NOT in the Worker's flat DDF_KEYS —
+# they're projected separately — so they're subtracted only from the
+# interface-derived assertion below.
+_INTERFACE_DISPLAY_ONLY = {
+    "evidence_grade_summary",
+    "mouse_ortholog_ecd_pct",
+    "cyno_ortholog_ecd_pct",
+    "mouse_ortholog_status",
+    "cyno_ortholog_status",
+}
 
 
 def _dd_facet_keys() -> set[str]:
@@ -257,3 +268,19 @@ def test_ecd_bands_consistent_and_real() -> None:
     fields = set(Filters.model_fields)
     for _key, source, _hi, _mid in viewer:
         assert source in fields, f"band source not a Filters field: {source}"
+
+
+def test_ortholog_provenance_projected_in_both_viewer_and_worker() -> None:
+    """Numeric ECD % identity + 3-way ortholog status must stay mirrored in
+    both viewer/lib/deep-dive-fields/project.ts and Worker catalog_projection.js."""
+    for key in (
+        "mouse_ortholog_ecd_pct",
+        "cyno_ortholog_ecd_pct",
+        "mouse_ortholog_status",
+        "cyno_ortholog_status",
+    ):
+        assert key in _DDF, f"viewer pickDeepDiveFilters missing {key}"
+        assert key in _WORKER, f"Worker projectDeepDiveFiltersFromParts missing {key}"
+    for status in ("one2one_ecd", "one2one_no_ecd", "no_highconf_one2one"):
+        assert status in _DDF, f"viewer missing ortholog status {status}"
+        assert status in _WORKER, f"Worker missing ortholog status {status}"

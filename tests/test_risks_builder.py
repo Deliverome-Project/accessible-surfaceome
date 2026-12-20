@@ -143,12 +143,12 @@ def _valid_risks_payload() -> dict[str, Any]:
             "cited_evidence_ids": ["a2_evi_04"],
         },
         "shed_form": {
-            "present": False,
-            "severity": "low",
-            "evidence_strength": "weak",
-            "mechanism": None,
+            "present": True,
+            "severity": "moderate",
+            "evidence_strength": "moderate",
+            "mechanism": "ectodomain shedding",
             "sheddase_if_known": None,
-            "cited_evidence_ids": [],
+            "cited_evidence_ids": ["a2_evi_03"],
         },
         "secreted_form": {
             "present": True,

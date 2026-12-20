@@ -104,14 +104,33 @@ A proteolytically shed soluble form OF THE TARGET. Fields: `present`,
 `sheddase_if_known` (free text or null), `rationale` (soft target ≤300
 chars), `cited_evidence_ids`.
 
-Set `present=true` only when the ledger documents the TARGET's own
-ectodomain being proteolytically released (e.g. a sheddase / matrix
-metalloproteinase cleaving the target to produce a soluble target
-ectodomain). A sheddase cleaving
-the target's *ligand* is IRRELEVANT here. Name the `sheddase_if_known`
-and `mechanism` when the ledger gives them. Grade `severity` by how
-much the shed form depletes surface target / acts as a decoy, not by
-the mere existence of a cleavage site.
+Set `present=true` whenever the ledger documents the TARGET's own
+ectodomain being proteolytically released or shed (e.g. a sheddase /
+matrix metalloproteinase cleaving the target, or an endogenous shed /
+proteolytically cleaved target ectodomain detected in supernatant,
+serum, or plasma — **even when the specific sheddase has not been
+identified**, in which case set `sheddase_if_known=null`). A sheddase
+cleaving the target's *ligand* is IRRELEVANT here. Name the
+`sheddase_if_known` and `mechanism` when the ledger gives them. Grade
+`severity` by how much the shed form depletes surface target / acts as a
+decoy, not by the mere existence of a cleavage site.
+
+**Cross-block invariant (enforced by schema validator):** If you set
+`secreted_form.present=true` with `secreted_form.source` equal to
+`"proteolytic"` or `"both"`, you **MUST** set `shed_form.present=true`
+as well — never defer a proteolytically shed serum/supernatant ectodomain
+solely to `secreted_form` while leaving `shed_form.present=false`.
+
+**Hard exclusion — recombinant / engineered soluble reagents are NEVER
+endogenous shed or secreted forms:** If a paper only tests an *exogenous
+recombinant* or *engineered* soluble construct of the target (e.g. adding
+recombinant soluble ectodomain / ligand to a co-culture or functional assay,
+producing a truncated ectodomain or Fc-fusion for SPR, ELISA, crystallography,
+or blocking assays), that proves only that the protein *can* be expressed
+recombinantly — it is **NOT** evidence of endogenous shedding or secretion.
+Unless another ledger entry documents an **endogenous** shed or circulating
+form produced by cells/tissues in vivo or in native supernatant, set BOTH
+`shed_form.present=false` and `secreted_form.present=false`.
 
 **Rationale discipline (mirrors the other risk chips).** Use the same
 inline-cite shape as `co_receptor_requirements.rationale` and
@@ -150,6 +169,22 @@ EV-association evidence and no free-soluble evidence, set
 
 **`source` — closed enum:** `alternative_splicing`, `proteolytic`,
 `both`, `unknown`.
+
+- Use `proteolytic` (or `both`) **ONLY** for proteolytic ectodomain shedding
+  from a **membrane-anchored** precursor of the target (always paired with
+  `shed_form.present=true`).
+- Use `unknown` for endogenous soluble/circulating species whose release is
+  not established as proteolytic shedding from a membrane anchor — including
+  **constitutively secreted proteins with no membrane anchor** (even when
+  they undergo furin/proprotein maturation cleavage), **non-proteolytic
+  GPI-anchor release** (e.g., GPI-PLD/PLC cleavage with no sheddase), or
+  serum/plasma detections of uncharacterized origin.
+- **Hard exclusion — recombinant / engineered reagents:** Do **NOT** set
+  `secreted_form.present=true` (or `shed_form.present=true`) when the ledger
+  only describes an exogenous recombinant or engineered soluble construct
+  (e.g. recombinant soluble protein added to a functional/apoptosis/blocking
+  assay, Fc-fusion, or purified ectodomain made for SPR/crystallography) with
+  no endogenous circulating or cell-released soluble species. Set `present=false`.
 
 **Grade `severity` by DOCUMENTED decoy behavior, not by the mere
 existence of a soluble form:**
@@ -326,3 +361,7 @@ cited structural/complex evidence.
    the merged ledger documents it — not on the deterministic prior
    alone.
 6. No `homo_oligomerization_prediction` key (orchestrator-only).
+7. `shed_form.present` is `true` whenever `secreted_form.present=true`
+   and `secreted_form.source` is `"proteolytic"` or `"both"`.
+8. Neither `shed_form.present` nor `secreted_form.present` is `true` solely
+   on the basis of an exogenous recombinant or engineered soluble reagent.

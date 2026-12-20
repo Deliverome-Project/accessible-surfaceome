@@ -38,6 +38,8 @@ class SourceRef(BaseModel):
 
     source_type: SourceType
     source_id: str  # "PMID:12345678" / "DOI:10.xx/yy" / "UniProt:P12345" / "PDB:2ABC"
+    pmid: str | None = None  # populated at serve time from paper_metadata / source_id
+    doi: str | None = None  # populated at serve time from paper_metadata / source_id
     pmc_id: str | None = None  # separate tracking for PubMed↔PMC linkage
     url: HttpUrl
     title: str

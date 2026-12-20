@@ -148,6 +148,25 @@ function surfaceBindTargetability(
   return "none";
 }
 
+/** Rounded 1-decimal ECD % identity + 3-way ortholog provenance so consumers
+ *  can distinguish 1:1 GLOB orthologs (0 predicted ECD aa) from absent or
+ *  non-1:1 Compara families. MUST match the Worker's `orthologProvenance`. */
+function orthologProvenance(
+  pct: unknown,
+  orthologCount: number | null,
+): { pct: number | null; status: "one2one_ecd" | "one2one_no_ecd" | "no_highconf_one2one" | null } {
+  if (typeof pct === "number" && Number.isFinite(pct)) {
+    return { pct: Math.round(pct * 10) / 10, status: "one2one_ecd" };
+  }
+  if (typeof orthologCount === "number") {
+    return {
+      pct: null,
+      status: orthologCount > 0 ? "one2one_no_ecd" : "no_highconf_one2one",
+    };
+  }
+  return { pct: null, status: null };
+}
+
 export function pickDeepDiveFilters(
   filters: Record<string, unknown> | null | undefined,
   biologicalContext?: Record<string, unknown> | null,
@@ -169,6 +188,22 @@ export function pickDeepDiveFilters(
     if (b.source in filters) {
       out[b.key] = ecdBand(filters[b.source] as number | null, b.hi, b.mid);
     }
+  }
+  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema 13+).
+  // Mirrors the Worker's projectDeepDiveFiltersFromParts.
+  const orth =
+    (deterministicFeatures?.orthologs as
+      | { mouse?: unknown; cynomolgus?: unknown }
+      | undefined) ?? undefined;
+  const mouseCount = Array.isArray(orth?.mouse) ? orth.mouse.length : null;
+  const cynoCount = Array.isArray(orth?.cynomolgus) ? orth.cynomolgus.length : null;
+  for (const [pctKey, statusKey, src, count] of [
+    ["mouse_ortholog_ecd_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", mouseCount],
+    ["cyno_ortholog_ecd_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", cynoCount],
+  ] as const) {
+    const prov = orthologProvenance(filters[src], count);
+    if (prov.pct != null) out[pctKey] = prov.pct;
+    if (prov.status != null) out[statusKey] = prov.status;
   }
   // Sourced from biological_context, not filters — the record schema
   // keeps the localization in the biology block. MUST stay in sync with

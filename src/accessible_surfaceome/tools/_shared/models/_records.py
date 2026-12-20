@@ -63,7 +63,8 @@ class SurfaceomeRecord(BaseModel):
         "2.14.2",
         "2.14.3",
         "2.14.4",
-    ] = "2.14.4"
+        "2.14.5",
+    ] = "2.14.5"
     # The prompt corpus version active when this record was synthesized.
     # Default ``""`` for backward-compat with legacy records loaded from D1
     # / on-disk snapshots that pre-date this field; new annotator runs stamp
@@ -284,7 +285,8 @@ class SurfaceomeRecordDraft(BaseModel):
         "2.14.2",
         "2.14.3",
         "2.14.4",
-    ] = "2.14.4"
+        "2.14.5",
+    ] = "2.14.5"
     # The prompt corpus version active when this record was synthesized.
     # Default ``""`` for backward-compat with legacy records loaded from D1
     # / on-disk snapshots that pre-date this field; new annotator runs stamp

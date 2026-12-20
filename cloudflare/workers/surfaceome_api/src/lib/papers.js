@@ -42,10 +42,10 @@ export function collectSourceIds(evidence) {
 //
 // `onError`, when given, is called with the caught error for a REAL failure
 // (i.e. one `isMissingTable` doesn't recognize as the persistent/intentional
-// "table not provisioned yet" case) — handleGeneEvidence uses it to fold
-// this query into its own `degraded` list. Callers that don't need that
-// (handleInternalization) simply omit it and keep today's silent-degrade
-// behavior unchanged.
+// "table not provisioned yet" case) — every route that calls
+// `fetchPaperMetadata` (handleGeneEvidence, handleInternalization) must pass
+// `onError` so a transient D1 hiccup degrades + sets Cache-Control: no-store
+// instead of edge-caching an empty `papers: {}` map for 24 h.
 export async function fetchPaperMetadata(env, sourceIds, { onError } = {}) {
   if (!sourceIds.length) return {};
   const statements = [];
@@ -97,6 +97,35 @@ export async function fetchPaperMetadata(env, sourceIds, { onError } = {}) {
     }
   }
   return papers;
+}
+
+// Hydrate clip-level PMID / DOI (and missing PMC ID) directly onto each
+// span's `source` from the already-fetched `papers` map so consumers reading
+// evidence clips directly don't have to perform a 2-hop join back to `papers`.
+// Falls back to parsing `PMID:` / `DOI:` prefixes on `source_id` when
+// `paper_metadata` has no row for that accession.
+export function hydrateSpanIdentifiers(evidence, papers) {
+  if (!Array.isArray(evidence)) return;
+  const map = papers && typeof papers === "object" ? papers : {};
+  for (const ev of evidence) {
+    for (const sp of ev?.spans ?? []) {
+      const src = sp?.source;
+      if (!src || typeof src !== "object") continue;
+      const sid = typeof src.source_id === "string" ? src.source_id : "";
+      const meta = sid ? map[sid] : null;
+      const pmid =
+        src.pmid ??
+        meta?.pmid ??
+        (sid.startsWith("PMID:") ? sid.slice(5) : null);
+      const doi =
+        src.doi ??
+        meta?.doi ??
+        (sid.startsWith("DOI:") ? sid.slice(4) : null);
+      if (pmid) src.pmid = pmid;
+      if (doi) src.doi = doi;
+      if (!src.pmc_id && meta?.pmc_id) src.pmc_id = meta.pmc_id;
+    }
+  }
 }
 
 // GET /v1/genes/{SYMBOL}/evidence — the evidence ledger split out of the

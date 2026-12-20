@@ -43,10 +43,12 @@ Other call-site notes:
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
 import anthropic
+from anthropic.resources.messages import Messages as _AnthropicMessages
 from anthropic.types.message import Message
 from tenacity import (
     RetryCallState,
@@ -65,6 +67,14 @@ logger = logging.getLogger(__name__)
 # — enough to ride out a typical org-level rate-limit window without
 # piling latency onto every healthy call.
 _MAX_ATTEMPTS = 5
+
+# anthropic 2.x removed ``temperature`` from ``Messages.create`` and the
+# Messages API rejects it with HTTP 400 ("Extra inputs are not permitted").
+# Only inject ``cohort_temperature()`` when the installed SDK still exposes
+# ``temperature`` on ``Messages.create``.
+_SDK_ACCEPTS_TEMPERATURE = (
+    "temperature" in inspect.signature(_AnthropicMessages.create).parameters
+)
 
 # Exponential-backoff parameters. ``multiplier=2`` doubles each step;
 # ``min=2`` keeps the first wait short enough that a flaky single call
@@ -189,10 +199,17 @@ def messages_create_with_backoff(
     # call. A caller that explicitly passed ``temperature=`` for a
     # 5-family model still gets the 400 (their bug to fix), but the
     # default-injection path must never be the cause.
-    if "temperature" not in kwargs and not model_rejects_sampling_params(
-        kwargs.get("model")
-    ):
-        kwargs["temperature"] = cohort_temperature()
+    if _SDK_ACCEPTS_TEMPERATURE:
+        if "temperature" not in kwargs and not model_rejects_sampling_params(
+            kwargs.get("model")
+        ):
+            kwargs["temperature"] = cohort_temperature()
+    elif "temperature" in kwargs:
+        logger.debug(
+            "dropping deprecated temperature=%r (unsupported by anthropic %s)",
+            kwargs.pop("temperature"),
+            getattr(anthropic, "__version__", "2.x"),
+        )
 
     # The wrapped callable is built per-call (not module-level) so each
     # call gets a fresh tenacity ``RetryCallState`` — important for

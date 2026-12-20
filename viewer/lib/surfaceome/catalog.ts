@@ -61,6 +61,8 @@ function inflateCatalogRow(raw: unknown): CatalogRow {
   return {
     symbol: r.symbol as string,
     uniprot: (r.uniprot as string | undefined) ?? "",
+    hgnc_id: typeof r.hgnc_id === "string" ? r.hgnc_id : undefined,
+    ensembl_gene: typeof r.ensembl_gene === "string" ? r.ensembl_gene : undefined,
     name: r.name as string | undefined,
     synonyms: r.synonyms as string[] | undefined,
     n_sources: r.n_sources as number,

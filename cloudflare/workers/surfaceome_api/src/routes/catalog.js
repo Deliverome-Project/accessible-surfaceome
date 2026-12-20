@@ -50,6 +50,14 @@ export async function handleCatalog(env, request) {
       ORDER BY bench_version DESC LIMIT 1`
   ).first();
   const benchVersion = benchRow?.bench_version ?? null;
+  const dataReleaseRow = await env.DB.prepare(
+    `SELECT version, zenodo_version_doi FROM data_release
+      ORDER BY cut_at DESC LIMIT 1`
+  )
+    .first()
+    .catch(() => null);
+  const dataRelease = dataReleaseRow?.version ?? null;
+  const dataReleaseDoi = dataReleaseRow?.zenodo_version_doi ?? null;
 
   // ONE consolidated query: universe rows + deep-dive flag + SURFACE-Bind
   // site count. Previously this was 3 separate D1 round-trips and 3 JS
@@ -96,6 +104,8 @@ export async function handleCatalog(env, request) {
   const enrichedRows = await env.DB.prepare(
     `SELECT u.gene_symbol,
             COALESCE(gi.uniprot_acc, u.uniprot_acc) AS uniprot_acc,
+            gi.hgnc_id AS hgnc_id,
+            gi.ensembl_gene AS ensembl_gene,
             u.n_sources_surface,
             u.uniprot_surface_flag, u.go_surface_flag, u.surfy_surface_flag,
             u.cspa_surface_flag, u.hpa_surface_flag,
@@ -111,6 +121,8 @@ export async function handleCatalog(env, request) {
             sa.ddf_homo_oligomerization AS sa_ddf_homo_oligomerization,
             sa.ddf_topo_tm_helix_count AS sa_ddf_topo_tm_helix_count,
             sa.ddf_topo_signal_peptide_length AS sa_ddf_topo_signal_peptide_length,
+            sa.ddf_mouse_ortholog_n AS sa_ddf_mouse_ortholog_n,
+            sa.ddf_cyno_ortholog_n AS sa_ddf_cyno_ortholog_n,
             sa.ddf_surface_methods AS sa_ddf_surface_methods,
             si.intern_grade AS intern_grade,
             si.intern_has_lit AS intern_has_lit,
@@ -185,6 +197,8 @@ export async function handleCatalog(env, request) {
                 -- isolate memory across ~1.2k catalog rows).
                 json_extract(annotation_json, '$.deterministic_features.canonical_topology.tm_helix_count') AS ddf_topo_tm_helix_count,
                 json_extract(annotation_json, '$.deterministic_features.canonical_topology.signal_peptide_length') AS ddf_topo_signal_peptide_length,
+                json_array_length(annotation_json, '$.deterministic_features.orthologs.mouse') AS ddf_mouse_ortholog_n,
+                json_array_length(annotation_json, '$.deterministic_features.orthologs.cynomolgus') AS ddf_cyno_ortholog_n,
                 ${surfaceMethodsSql("sa1")} AS ddf_surface_methods
            FROM surface_annotation sa1
           WHERE schema_version = (
@@ -357,6 +371,8 @@ export async function handleCatalog(env, request) {
     {
       universe_version: universe,
       bench_version: benchVersion,
+      data_release: dataRelease,
+      data_release_doi: dataReleaseDoi,
       models: CATALOG_MODELS,
       n_rows: rows.length,
       n_with_triage: rows.filter((r) => r.tr).length,
@@ -419,7 +435,15 @@ export async function handleCatalog(env, request) {
       //        flag, quant/fitted kinetics flags, distinct binder_types and
       //        mechanisms). Unknown/empty/false keys omitted. Older viewers
       //        ignore the new field.
-      row_schema: 12,
+      //   v13 = adds optional stable IDs (`hgnc_id`, `ensembl_gene`) from the
+      //        already-joined gene_identifier_public row, literature-first
+      //        internalization rollup (`intern_summary`, `intern_summary_source`
+      //        in {literature, sequence_prior, none}), and ortholog ECD
+      //        provenance + 1-decimal identity (`ddf.mouse_ortholog_ecd_pct`,
+      //        `ddf.cyno_ortholog_ecd_pct`, `ddf.mouse_ortholog_status`,
+      //        `ddf.cyno_ortholog_status` in {one2one_ecd, one2one_no_ecd,
+      //        no_highconf_one2one}). Older viewers ignore unknown fields.
+      row_schema: 13,
       n_papers_selected_cutoffs: psCutoffs,
       // Names for the bits in each row's `db` 5-bit field (LSB → MSB).
       // Self-describing for external reanalysts: decode with
@@ -464,6 +488,8 @@ export async function handleCatalogOne(env, symbol) {
   const r = await env.DB.prepare(
     `SELECT u.gene_symbol,
             COALESCE(gi.uniprot_acc, u.uniprot_acc) AS uniprot_acc,
+            gi.hgnc_id AS hgnc_id,
+            gi.ensembl_gene AS ensembl_gene,
             u.n_sources_surface,
             u.uniprot_surface_flag, u.go_surface_flag, u.surfy_surface_flag,
             u.cspa_surface_flag, u.hpa_surface_flag,
@@ -494,6 +520,8 @@ export async function handleCatalogOne(env, symbol) {
   return json({
     symbol: r.gene_symbol,
     uniprot: r.uniprot_acc ?? "",
+    hgnc_id: r.hgnc_id ?? undefined,
+    ensembl_gene: r.ensembl_gene ?? undefined,
     // Recomputed from the recalibrated flags, not the table's native count.
     n_sources: upOpt + goFlag + surfyFlag + cspaOpt + hpaFlag,
     db: {

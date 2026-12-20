@@ -128,8 +128,8 @@ export const V1_ENDPOINTS = [
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/{symbol}", summary: "One gene's ground-truth label + rationale" },
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/matrix", summary: "Full bench matrix: truth + 5 per-DB flags + verdicts[model][variant], each the 3-replicate majority" },
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/export.tsv", summary: "Long-format TSV of the bench multi-model sweep, one majority row per cell" },
-  { group: "Genome-wide", method: "GET", path: "/v1/catalog", summary: "Per-gene 5-DB surface-vote matrix + latest triage verdict + deep-dive flag (~19k genes)" },
-  { group: "Genome-wide", method: "GET", path: "/v1/catalog/{symbol}", summary: "One gene's 5-DB surface-vote row (slim; for the per-gene page's DB-presence strip)" },
+  { group: "Genome-wide", method: "GET", path: "/v1/catalog", summary: "Per-gene 5-DB surface-vote matrix + stable IDs (uniprot, hgnc_id, ensembl_gene) + latest triage verdict + deep-dive flag + internalization tracks + ortholog ECD provenance (~19k genes; row_schema 13)" },
+  { group: "Genome-wide", method: "GET", path: "/v1/catalog/{symbol}", summary: "One gene's 5-DB surface-vote row + stable IDs (slim; for the per-gene page's DB-presence strip)" },
   { group: "Genome-wide", method: "GET", path: "/v1/triage/{symbol}", summary: "Every triage run for one gene, with the agent's verdict_reasoning" },
   { group: "Genome-wide", method: "GET", path: "/v1/triage/{symbol}/{model}/{variant}", summary: "Per-cell replicate detail + computed majority" },
   {
@@ -154,8 +154,8 @@ export const V1_ENDPOINTS = [
   { group: "Reproducibility", method: "GET", path: "/v1/replicates", summary: "Reproducibility replicates (NOT published records): each study with its replicate kinds and genes — e.g. deep_dive_concordance_v1, the 50-gene run-to-run study behind Supplementary Figure 16" },
   { group: "Reproducibility", method: "GET", path: "/v1/genes/{symbol}/replicates", summary: "The reproducibility replicates held for one gene (404 if none), with links to each" },
   { group: "Reproducibility", method: "GET", path: "/v1/genes/{symbol}/replicates/{study}/{kind}", summary: "One replicate SurfaceomeRecord in full (evidence included), wrapped with reproducibility_replicate: true; kind ∈ published_snapshot · full_rerun · fixed_evidence_replay" },
-  { group: "Deep dive", method: "GET", path: "/v1/orthologs/{symbol}", summary: "Mouse + cyno orthologs from the latest Ensembl Compara release" },
-  { group: "Internalization", method: "GET", path: "/v1/internalization/{symbol}", summary: "Full InternalizationRecord (schema 0.3.0): primary PMID/DOI-anchored literature track (per-mode basal/native_ligand/therapeutic/pathogen_entry grades, structured kinetics, verbatim quotes + joined papers) and secondary sequence-prior track; null outside cohort. Catalog rows carry `intern_lit_grade` (literature), `intern_lit`, `intl` (literature facets), and `intern` (sequence prior)" },
+  { group: "Deep dive", method: "GET", path: "/v1/orthologs/{symbol}", summary: "High-confidence 1:1 mouse + cyno orthologs from Ensembl Compara release 115 (ortholog_one2one + is_high_confidence = 1; excludes 1:many / many:many)" },
+  { group: "Internalization", method: "GET", path: "/v1/internalization/{symbol}", summary: "Full InternalizationRecord (schema 0.3.0): primary PMID/DOI-anchored literature track (per-mode basal/native_ligand/therapeutic/pathogen_entry grades, structured kinetics, verbatim quotes with clip-level pmid/doi + joined papers) and secondary sequence-prior track; null outside cohort. Catalog rows carry `intern_summary` + `intern_summary_source` (literature-first rollup with sequence-prior fallback), `intern_lit_grade` (literature), `intern_lit`, `intl` (literature facets), and `intern` (sequence-only prior — not a rollup)" },
   { group: "Tag sites", method: "GET", path: "/v1/tag-sites/{symbol}", summary: "TaggedSitesFile: engineered epitope/tag insertion points (deterministic loop/disorder/terminal + literature-validated); empty-but-200 when the gene has none. isoform_pins ship static-only." },
   { group: "Tag sites", method: "GET", path: "/v1/l1-design/{symbol}", summary: "Deliverome L1 library design per member: rung, tag sites (current picks + alternatives; built / decided_not_built / no_tag / pending / alternative, with rationale, rejected alternative, source PR + commit and decided_by / implemented_by / reason), structures (native model per the payload, plus tagged-construct refolds) and contact sites (literature-agent and UniProt). Newest complete load; `load: null` when none is loaded." },
   { group: "Tag sites", method: "GET", path: "/v1/l1-design", summary: "Every L1 member in the newest load, one compact row each: rung, rule-based membrane class and the status of its current pick(s)" },
@@ -181,10 +181,15 @@ export async function handleV1Index(env) {
     const uni = await env.DB.prepare(
       "SELECT universe_version FROM candidate_universe_release ORDER BY loaded_at DESC LIMIT 1"
     ).first();
+    const rel = await env.DB.prepare(
+      "SELECT version, zenodo_version_doi FROM data_release ORDER BY cut_at DESC LIMIT 1"
+    ).first().catch(() => null);
     versions = {
       n_annotations: ann?.n ?? 0,
       bench_version: bench?.bench_version ?? null,
       universe_version: uni?.universe_version ?? null,
+      data_release: rel?.version ?? null,
+      data_release_doi: rel?.zenodo_version_doi ?? null,
     };
   } catch {
     versions = null;
