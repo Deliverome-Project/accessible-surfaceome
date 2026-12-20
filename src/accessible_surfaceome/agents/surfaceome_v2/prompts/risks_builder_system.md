@@ -99,38 +99,77 @@ disease papers that merely feature the protein.
 
 ## `shed_form`
 
-A proteolytically shed soluble form OF THE TARGET. Fields: `present`,
-`severity`, `evidence_strength`, `mechanism` (free text or null),
+A proteolytically shed soluble form OF THE TARGET **released from a
+membrane-anchored precursor**. Fields: `present`, `severity`,
+`evidence_strength`, `mechanism` (free text or null),
 `sheddase_if_known` (free text or null), `rationale` (soft target ≤300
 chars), `cited_evidence_ids`.
 
-Set `present=true` whenever the ledger documents the TARGET's own
-ectodomain being proteolytically released or shed (e.g. a sheddase /
-matrix metalloproteinase cleaving the target, or an endogenous shed /
-proteolytically cleaved target ectodomain detected in supernatant,
-serum, or plasma — **even when the specific sheddase has not been
-identified**, in which case set `sheddase_if_known=null`). A sheddase
-cleaving the target's *ligand* is IRRELEVANT here. Name the
-`sheddase_if_known` and `mechanism` when the ledger gives them. Grade
-`severity` by how much the shed form depletes surface target / acts as a
-decoy, not by the mere existence of a cleavage site.
+Set `present=true` ONLY when the ledger documents the TARGET's own
+ectodomain being proteolytically released or shed from a **membrane-anchored**
+precursor (transmembrane protein, or a GPI-anchored protein specifically
+cleaved by a protease/sheddase) — e.g. a sheddase / metalloproteinase
+cleaving a membrane-anchored target, or an endogenous shed / soluble
+ectodomain of a transmembrane target detected in supernatant, serum, or
+plasma (**even when the specific sheddase has not been identified**, in
+which case set `sheddase_if_known=null`). A sheddase cleaving the target's
+*ligand* is IRRELEVANT here. Name the `sheddase_if_known` and `mechanism`
+when the ledger gives them. Grade `severity` by how much the shed form
+depletes surface target / acts as a decoy, not by the mere existence of a
+cleavage site.
 
-**Cross-block invariant (enforced by schema validator):** If you set
-`secreted_form.present=true` with `secreted_form.source` equal to
-`"proteolytic"` or `"both"`, you **MUST** set `shed_form.present=true`
-as well — never defer a proteolytically shed serum/supernatant ectodomain
-solely to `secreted_form` while leaving `shed_form.present=false`.
+**Hard exclusions — set `shed_form.present=false` in ALL of these cases:**
 
-**Hard exclusion — recombinant / engineered soluble reagents are NEVER
-endogenous shed or secreted forms:** If a paper only tests an *exogenous
-recombinant* or *engineered* soluble construct of the target (e.g. adding
-recombinant soluble ectodomain / ligand to a co-culture or functional assay,
-producing a truncated ectodomain or Fc-fusion for SPR, ELISA, crystallography,
-or blocking assays), that proves only that the protein *can* be expressed
-recombinantly — it is **NOT** evidence of endogenous shedding or secretion.
-Unless another ledger entry documents an **endogenous** shed or circulating
-form produced by cells/tissues in vivo or in native supernatant, set BOTH
-`shed_form.present=false` and `secreted_form.present=false`.
+1. **Constitutively secreted or soluble non-membrane proteins**
+   (`tm_helix_count == 0` with no membrane anchor, e.g. `primary_compartment ==
+   "secreted"`, secreted cytokines/chemokines/ECM proteins/enzymes, nuclear
+   alarmins like IL-33, or soluble lysosomal enzymes): extracellular
+   proteolytic maturation, activation, autocatalytic cleavage, or degradation
+   (furin, PACE4, plasmin, tPA, neutrophil proteases, cathepsins, MMPs) of an
+   already-secreted or non-membrane protein is **NOT** ectodomain shedding.
+   Set `shed_form.present=false` (and, if endogenous soluble protein
+   circulates, capture it under `secreted_form.present=true` with
+   `source="unknown"`).
+2. **Non-proteolytic or uncharacterized GPI-anchor release:**
+   Phospholipase-mediated GPI-anchor cleavage (PI-PLC / GPI-PLD) or
+   uncharacterized soluble release of a GPI-anchored (`tm_helix_count == 0`)
+   protein with **no documented protease/sheddase** is **NOT** proteolytic
+   ectodomain shedding. Set `shed_form.present=false` (and capture the
+   endogenous soluble pool under `secreted_form.present=true` with
+   `source="unknown"`). Only set `shed_form.present=true` on a GPI-anchored
+   protein when proteolytic cleavage by a protease/sheddase is documented.
+3. **EV / exosome / microparticle-only release:** Shedding of
+   target-bearing microparticles, microvesicles, or exosomes is membrane
+   vesicle release, **NOT** proteolytic ectodomain shedding (and NOT a free
+   soluble decoy). Unless free proteolytic ectodomain shedding is separately
+   documented, set BOTH `shed_form.present=false` and
+   `secreted_form.present=false`.
+4. **Intramembrane / intracellular cleavage with no ectodomain release:**
+   ER signal-peptidase or intramembrane maturation cleavage whose fragments
+   remain disulfide-linked at the membrane (no ectodomain released into the
+   extracellular space), or cytosolic cleavage producing nuclear fragments,
+   is **NOT** ectodomain shedding — set `shed_form.present=false`.
+5. **Recombinant / engineered soluble reagents are NEVER endogenous shed or
+   secreted forms:** If a paper only tests an *exogenous recombinant* or
+   *engineered* soluble construct of the target (e.g. adding recombinant
+   soluble ectodomain / ligand to a co-culture or functional assay,
+   producing a truncated CRD/ectodomain with an exogenous signal peptide,
+   or an Fc-fusion / purified ectodomain for SPR, ELISA, crystallography,
+   or blocking assays), that proves only that the protein *can* be expressed
+   recombinantly — it is **NOT** evidence of endogenous shedding or secretion.
+   Unless another ledger entry documents an **endogenous** shed or circulating
+   form produced by cells/tissues in vivo or in native supernatant, set BOTH
+   `shed_form.present=false` and `secreted_form.present=false`. Never write a
+   rationale concluding "engineered construct / not endogenous shedding" while
+   leaving `present=true`.
+
+**Cross-block invariant (enforced by schema validator):**
+- If you set `secreted_form.present=true` with `secreted_form.source` equal to
+  `"proteolytic"` or `"both"`, you **MUST** set `shed_form.present=true`
+  as well — never defer a proteolytically shed serum/supernatant ectodomain
+  solely to `secreted_form` while leaving `shed_form.present=false`.
+- Whenever `shed_form.present=true`, `shed_form.cited_evidence_ids` **MUST**
+  be non-empty.
 
 **Rationale discipline (mirrors the other risk chips).** Use the same
 inline-cite shape as `co_receptor_requirements.rationale` and
@@ -362,6 +401,13 @@ cited structural/complex evidence.
    alone.
 6. No `homo_oligomerization_prediction` key (orchestrator-only).
 7. `shed_form.present` is `true` whenever `secreted_form.present=true`
-   and `secreted_form.source` is `"proteolytic"` or `"both"`.
+   and `secreted_form.source` is `"proteolytic"` or `"both"`, and carries
+   at least one `cited_evidence_ids` entry.
 8. Neither `shed_form.present` nor `secreted_form.present` is `true` solely
-   on the basis of an exogenous recombinant or engineered soluble reagent.
+   on the basis of an exogenous recombinant/engineered soluble reagent or
+   EV/exosome/microparticle release.
+9. `shed_form.present` is `false` for constitutively secreted / soluble
+   non-membrane proteins undergoing extracellular maturation cleavage,
+   non-proteolytic or uncharacterized GPI-anchor release (PI-PLC / GPI-PLD),
+   and intramembrane/intracellular maturation cleavage with no ectodomain
+   release.

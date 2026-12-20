@@ -33,6 +33,7 @@ CATALOG_ROWS_JS = (
 META_JS = REPO_ROOT / "cloudflare/workers/surfaceome_api/src/routes/meta.js"
 ENDPOINTS_TS = REPO_ROOT / "viewer/app/api/endpoints.ts"
 SKILL_MD = REPO_ROOT / "viewer/public/surfaceome-api.skill.md"
+LLMS_TXT = REPO_ROOT / "viewer/public/llms.txt"
 ENUM_FIELDS_TS = REPO_ROOT / "viewer/lib/deep-dive-fields/enum-fields.ts"
 WORKER_README = REPO_ROOT / "cloudflare/workers/surfaceome_api/README.md"
 
@@ -59,6 +60,7 @@ def test_internalization_catalog_fields_documented_everywhere() -> None:
         ("meta.js", META_JS),
         ("viewer/app/api/endpoints.ts", ENDPOINTS_TS),
         ("viewer/public/surfaceome-api.skill.md", SKILL_MD),
+        ("viewer/public/llms.txt", LLMS_TXT),
     )
     for label, path in doc_files:
         text = path.read_text(encoding="utf-8")
@@ -89,6 +91,7 @@ def test_ortholog_docs_state_strict_one2one_scope() -> None:
     for label, path in (
         ("viewer/app/api/endpoints.ts", ENDPOINTS_TS),
         ("viewer/public/surfaceome-api.skill.md", SKILL_MD),
+        ("viewer/public/llms.txt", LLMS_TXT),
         ("cloudflare/workers/surfaceome_api/README.md", WORKER_README),
     ):
         text = path.read_text(encoding="utf-8")
@@ -115,9 +118,11 @@ def test_row_schema_13_fields_and_docs_in_sync() -> None:
     for label, path in (
         ("viewer/app/api/endpoints.ts", ENDPOINTS_TS),
         ("viewer/public/surfaceome-api.skill.md", SKILL_MD),
+        ("viewer/public/llms.txt", LLMS_TXT),
     ):
         text = path.read_text(encoding="utf-8")
         for tok in (
+            "data_release",
             "hgnc_id",
             "ensembl_gene",
             "intern_summary",
@@ -126,3 +131,9 @@ def test_row_schema_13_fields_and_docs_in_sync() -> None:
             "mouse_ortholog_status",
         ):
             assert tok in text, f"{label} missing row_schema 13 documentation for {tok}"
+
+    llms_text = LLMS_TXT.read_text(encoding="utf-8")
+    assert "/v1/orthologs/" in llms_text, "viewer/public/llms.txt must list /v1/orthologs/{SYMBOL}"
+    assert "pmid" in llms_text and "doi" in llms_text, (
+        "viewer/public/llms.txt must document hydrated pmid/doi on evidence & internalization spans"
+    )

@@ -370,6 +370,7 @@ def _annotate(
         a1_claims=a1_claims,
         a2_claims=a2_claims,
         det_features=det_features,
+        primary_compartment=builders.biological_context.subcellular_localization.primary_compartment,
         client=client,
         timing=timing,
         builder_usage=builder_usage,

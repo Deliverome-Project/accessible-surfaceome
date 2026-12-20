@@ -90,7 +90,8 @@ def evidence_to_claims(evidence_rows: list[dict[str, Any]]) -> list[EvidenceClai
     for ev in evidence_rows:
         spans = ev.get("spans") or []
         first = spans[0] if spans and isinstance(spans[0], dict) else {}
-        src = first.get("source") if isinstance(first.get("source"), dict) else {}
+        src_raw = first.get("source")
+        src: dict[str, Any] = src_raw if isinstance(src_raw, dict) else {}
         source_id = str(src.get("source_id") or "unanchored")
         quote = str(first.get("quote") or ev.get("claim") or "")[:600]
         section = first.get("section") or "other"
@@ -203,9 +204,18 @@ def fetch_contradictory_rows(
     d1: D1Client,
     *,
     genes: list[str] | None = None,
+    include_non_contradictory: bool = False,
     pause_s: float = 0.25,
 ) -> list[dict[str, Any]]:
-    """Fetch full latest ``surface_annotation`` rows matching the contradiction."""
+    """Fetch full latest ``surface_annotation`` rows matching the contradiction.
+
+    When ``include_non_contradictory=True`` (only permitted with explicit
+    ``genes``), fetches all requested genes regardless of whether they carry
+    the legacy proteolytic-vs-shed contradiction (e.g. targeted cleanup of
+    ``shed_form`` false positives).
+    """
+    if include_non_contradictory and not genes:
+        raise ValueError("include_non_contradictory requires an explicit genes list")
     if genes is not None:
         target_symbols = list(genes)
     else:
@@ -252,7 +262,7 @@ def fetch_contradictory_rows(
         )
         for r in rows:
             raw = json.loads(r["annotation_json"])
-            if has_shed_secreted_contradiction(raw):
+            if include_non_contradictory or has_shed_secreted_contradiction(raw):
                 out.append(
                     {
                         "gene_symbol": r["gene_symbol"],
@@ -279,15 +289,26 @@ def _process_one(
     old_sh = raw["accessibility_risks"]["shed_form"]
     claims = evidence_to_claims(raw.get("evidence") or [])
     det_features = DeterministicFeatures.model_validate(raw["deterministic_features"])
+    primary_compartment = (
+        (raw.get("biological_context") or {})
+        .get("subcellular_localization", {})
+        .get("primary_compartment")
+    )
 
     client = get_client()
     usage: list[UsageRecord] = []
     meta: dict[str, Any] = {}
+    risks_context: dict[str, Any] = {
+        "gene": sym,
+        "deterministic_features": det_features,
+    }
+    if primary_compartment:
+        risks_context["primary_compartment"] = primary_compartment
     new_risks = build_risks(
         claims,
         client=client,
         usage_sink=usage,
-        context={"gene": sym, "deterministic_features": det_features},
+        context=risks_context,
         meta_sink=meta,
     )
     cost_usd = sum(u.cost_usd for u in usage)
@@ -378,6 +399,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Comma-separated gene symbols to scope to (default: all contradictory D1 rows)",
     )
     parser.add_argument(
+        "--include-non-contradictory",
+        action="store_true",
+        help="With --genes, replay all requested genes even if they do not match the legacy contradiction filter",
+    )
+    parser.add_argument(
         "--execute",
         action="store_true",
         help="Publish validated records to public D1 (default: dry-run only)",
@@ -407,7 +433,11 @@ def main(argv: list[str] | None = None) -> int:
         else None
     )
     with D1Client(D1Config.from_env_public()) as d1:
-        items = fetch_contradictory_rows(d1, genes=requested)
+        items = fetch_contradictory_rows(
+            d1,
+            genes=requested,
+            include_non_contradictory=args.include_non_contradictory,
+        )
 
     print(
         f"Found {len(items)} contradictory record(s) in public D1 "
@@ -440,7 +470,8 @@ def main(argv: list[str] | None = None) -> int:
                 }
             results.append(res)
             total_cost += float(res.get("cost_usd") or 0.0)
-            after = res.get("after") or {}
+            after_raw = res.get("after")
+            after: dict[str, Any] = after_raw if isinstance(after_raw, dict) else {}
             print(
                 f"[{idx:3d}/{len(items)}] {sym:12s} {res['status']:16s} "
                 f"shed={after.get('shed_present')} sec={after.get('secreted_present')} "

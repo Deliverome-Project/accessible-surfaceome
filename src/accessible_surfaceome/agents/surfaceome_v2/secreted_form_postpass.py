@@ -18,6 +18,7 @@ mirrors the species post-pass's "agent wins" convention.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from accessible_surfaceome.agents._support.topology_gate import is_secreted_isoform
 from accessible_surfaceome.tools._shared.models import (
@@ -63,4 +64,61 @@ def apply_secreted_form_post_pass(
     return True
 
 
-__all__ = ["apply_secreted_form_post_pass"]
+def reconcile_secreted_only_shed_form(
+    synth_draft: Any,
+    deterministic_features: DeterministicFeatures,
+) -> Any:
+    """Clear ``shed_form.present`` on non-membrane ``secreted_only`` proteins.
+
+    ``build_risks`` runs before the synthesizer chooses ``surface_call_reason``.
+    If the synthesizer settles on ``surface_call_reason='secreted_only'`` on a
+    TM-less protein (``tm_helix_count == 0``) whose risks block still carries
+    ``shed_form.present=True``, clear ``shed_form`` deterministically and shift
+    any ``proteolytic``/``both`` ``secreted_form.source`` to ``'unknown'`` so
+    final ``SurfaceomeRecord`` validation stays consistent without forcing the
+    synthesizer into a retry loop over a frozen risks block.
+    """
+    reason = getattr(synth_draft.executive_summary, "surface_call_reason", None)
+    tm_count = deterministic_features.canonical_topology.tm_helix_count
+    risks = synth_draft.accessibility_risks
+    if reason != "secreted_only" or (tm_count or 0) > 0 or not risks.shed_form.present:
+        return synth_draft
+
+    logger.info(
+        "reconcile_secreted_only_shed_form: clearing shed_form.present on "
+        "secreted_only TM=0 record (extracellular cleavage of a constitutively "
+        "secreted protein is not membrane-anchored ectodomain shedding)"
+    )
+    new_shed = risks.shed_form.model_copy(
+        update={
+            "present": False,
+            "severity": "low",
+            "evidence_strength": "weak",
+            "mechanism": None,
+            "sheddase_if_known": None,
+            "rationale": (
+                "Constitutively secreted protein with no membrane anchor "
+                "(tm_helix_count=0); extracellular proteolytic processing is "
+                "not membrane-anchored ectodomain shedding."
+            ),
+            "cited_evidence_ids": [],
+        }
+    )
+    new_sec = risks.secreted_form
+    if new_sec.present and new_sec.source in ("proteolytic", "both"):
+        new_sec = new_sec.model_copy(update={"source": "unknown"})
+    new_risks = risks.model_copy(
+        update={"shed_form": new_shed, "secreted_form": new_sec}
+    )
+    headlines = [
+        h for h in (synth_draft.executive_summary.headline_risks or []) if h != "shed_form"
+    ]
+    new_exec = synth_draft.executive_summary.model_copy(
+        update={"headline_risks": headlines}
+    )
+    return synth_draft.model_copy(
+        update={"accessibility_risks": new_risks, "executive_summary": new_exec}
+    )
+
+
+__all__ = ["apply_secreted_form_post_pass", "reconcile_secreted_only_shed_form"]

@@ -270,7 +270,11 @@ def test_build_risks_includes_deterministic_summary_in_prompt() -> None:
         claims,
         client=client,
         usage_sink=sink,
-        context={"gene": "GENEX", "deterministic_features": _det_features()},
+        context={
+            "gene": "GENEX",
+            "deterministic_features": _det_features(),
+            "primary_compartment": "secreted",
+        },
     )
     # Inspect the user prompt the builder sent.
     _, kwargs = client.messages.create.call_args
@@ -279,6 +283,24 @@ def test_build_risks_includes_deterministic_summary_in_prompt() -> None:
     assert "ecd_length_residues" in user_msg
     assert "310" in user_msg
     assert "homo_oligomerization" in user_msg
+    assert '"primary_compartment": "secreted"' in user_msg
+
+
+def test_build_risks_includes_primary_compartment_without_deterministic_features() -> None:
+    claims = _merged_ledger()
+    client = _mock_client([_fenced(json.dumps(_valid_risks_payload()))])
+    sink: list[UsageRecord] = []
+    risks = build_risks(
+        claims,
+        client=client,
+        usage_sink=sink,
+        context={"gene": "GENEX", "primary_compartment": "secreted"},
+    )
+    assert isinstance(risks, AccessibilityRisks)
+    _, kwargs = client.messages.create.call_args
+    user_msg = kwargs["messages"][0]["content"]
+    assert "Subcellular localization context" in user_msg
+    assert '"primary_compartment": "secreted"' in user_msg
 
 
 def test_build_risks_runs_without_deterministic_features() -> None:

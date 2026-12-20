@@ -96,6 +96,7 @@ def _run_risks_stage(
     a1_claims: list[EvidenceClaim],
     a2_claims: list[EvidenceClaim],
     det_features: DeterministicFeatures,
+    primary_compartment: str | None = None,
     client: Anthropic,
     timing: TimingRecorder,
     builder_usage: dict[str, BlockBuilderUsage],
@@ -105,14 +106,17 @@ def _run_risks_stage(
     with timing.step("risks_builder", phase="builders_risks", model=AGENT_MODEL) as rh:
         risks_records: list[UsageRecord] = []
         risks_meta: dict[str, Any] = {}
+        risks_context: dict[str, Any] = {
+            "gene": gene_symbol,
+            "deterministic_features": det_features,
+        }
+        if primary_compartment:
+            risks_context["primary_compartment"] = primary_compartment
         risks_block = build_risks(
             a1_claims + a2_claims,
             client=client,
             usage_sink=risks_records,
-            context={
-                "gene": gene_symbol,
-                "deterministic_features": det_features,
-            },
+            context=risks_context,
             meta_sink=risks_meta,
         )
         rh.set_usage(risks_records, model=AGENT_MODEL)
@@ -429,6 +433,11 @@ def _postpass_and_build_record(
     synth_draft = _apply_reason_and_sa_postpasses(
         synth_draft, methods=methods, a1_claims=a1_claims
     )
+    from accessible_surfaceome.agents.surfaceome_v2.secreted_form_postpass import (
+        reconcile_secreted_only_shed_form,
+    )
+
+    synth_draft = reconcile_secreted_only_shed_form(synth_draft, det_features)
     evidence, filters = _promote_and_derive_filters(
         dual=dual,
         a1_claims=a1_claims,

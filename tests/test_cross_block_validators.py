@@ -121,6 +121,7 @@ def _risks(
                     "present": shed_present,
                     "severity": "moderate" if shed_present else "low",
                     "evidence_strength": "moderate" if shed_present else "weak",
+                    "cited_evidence_ids": ["a1_evi_01"] if shed_present else [],
                 }
             ).model_dump(),
             "secreted_form": _secreted(
