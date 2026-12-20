@@ -201,6 +201,7 @@ from ._validators import (
     _SECRETORY_PRIMARY_COMPARTMENTS,
     _SECRETORY_DUAL_LABELS,
     _validate_secreted_form_corroboration,
+    _validate_shed_form_not_secreted_only,
     _is_headline_risk_backed,
     _validate_headline_risks_match_present_risks,
 )

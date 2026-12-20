@@ -141,6 +141,99 @@ def test_absent_secreted_form_allows_shed_form_false() -> None:
     assert risks.secreted_form.present is False
 
 
+def test_shed_form_present_requires_cited_evidence_ids() -> None:
+    payload = _build_risks(
+        shed_present=True,
+        secreted_present=False,
+        secreted_source=None,
+    ).model_dump()
+    payload["shed_form"]["cited_evidence_ids"] = []
+    with pytest.raises(ValidationError, match="cited_evidence_ids"):
+        AccessibilityRisks.model_validate(payload)
+
+
+def test_secreted_only_tm0_forbids_shed_form_present_on_record() -> None:
+    import json
+    from pathlib import Path
+
+    from accessible_surfaceome.tools._shared.models import SurfaceomeRecord
+
+    fixture = (
+        Path(__file__).resolve().parents[1] / "tests/fixtures/klk2_record_snapshot.json"
+    )
+    raw = json.loads(fixture.read_text(encoding="utf-8"))
+    ev_id = raw["evidence"][0]["evidence_id"]
+    raw["executive_summary"]["surface_accessibility"] = "no"
+    raw["executive_summary"]["state_dependence"] = "unclear"
+    raw["executive_summary"]["surface_call_reason"] = "secreted_only"
+    raw["filters"]["surface_call_reason"] = "secreted_only"
+    raw["filters"]["surface_accessibility"] = "no"
+    raw["filters"]["state_dependence"] = "unclear"
+    raw["filters"]["induction_trigger"] = "none"
+    raw["triage_signal"] = "unlikely"
+    raw["biological_context"]["subcellular_localization"]["primary_compartment"] = "secreted"
+    raw["deterministic_features"]["canonical_topology"]["tm_helix_count"] = 0
+    raw["accessibility_risks"]["shed_form"]["present"] = True
+    raw["accessibility_risks"]["shed_form"]["cited_evidence_ids"] = [ev_id]
+    raw["filters"]["has_shed_form"] = True
+    with pytest.raises(ValidationError, match="tm_helix_count=0"):
+        SurfaceomeRecord.model_validate(raw)
+
+    # A TM>=1 precursor (e.g. transmembrane cytokine) remains valid.
+    raw["deterministic_features"]["canonical_topology"]["tm_helix_count"] = 1
+    rec = SurfaceomeRecord.model_validate(raw)
+    assert rec.accessibility_risks.shed_form.present is True
+
+
+def test_reconcile_secreted_only_shed_form_postpass() -> None:
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from accessible_surfaceome.agents.surfaceome_v2.secreted_form_postpass import (
+        reconcile_secreted_only_shed_form,
+    )
+    from accessible_surfaceome.tools._shared.models import (
+        DeterministicFeatures,
+        ExecutiveSummary,
+    )
+
+    fixture = (
+        Path(__file__).resolve().parents[1] / "tests/fixtures/klk2_record_snapshot.json"
+    )
+    raw = json.loads(fixture.read_text(encoding="utf-8"))
+    det = DeterministicFeatures.model_validate(raw["deterministic_features"])
+    det = det.model_copy(
+        update={
+            "canonical_topology": det.canonical_topology.model_copy(
+                update={"tm_helix_count": 0}
+            )
+        }
+    )
+    risks = _build_risks(
+        shed_present=True,
+        secreted_present=True,
+        secreted_source="proteolytic",
+    )
+    exec_sum = ExecutiveSummary.model_validate(raw["executive_summary"]).model_copy(
+        update={"surface_call_reason": "secreted_only", "headline_risks": ["shed_form", "secreted_form"]}
+    )
+
+    class _Draft(SimpleNamespace):
+        def model_copy(self, *, update: dict):
+            data = dict(self.__dict__)
+            data.update(update)
+            return _Draft(**data)
+
+    draft = _Draft(executive_summary=exec_sum, accessibility_risks=risks)
+    out = reconcile_secreted_only_shed_form(draft, det)
+    assert out.accessibility_risks.shed_form.present is False
+    assert out.accessibility_risks.secreted_form.present is True
+    assert out.accessibility_risks.secreted_form.source == "unknown"
+    assert "shed_form" not in out.executive_summary.headline_risks
+    assert "secreted_form" in out.executive_summary.headline_risks
+
+
 def _load_audit_module():
     import importlib.util
     from pathlib import Path
@@ -190,7 +283,11 @@ def _mock_record(
             ),
         },
         "accessibility_risks": {
-            "shed_form": {"present": shed_present, "rationale": shed_rationale},
+            "shed_form": {
+                "present": shed_present,
+                "rationale": shed_rationale,
+                "cited_evidence_ids": ["a1_evi_01"] if shed_present else [],
+            },
             "secreted_form": {
                 "present": secreted_present,
                 "source": secreted_source,
@@ -280,6 +377,25 @@ def test_audit_script_detects_filter_sync_drift() -> None:
         )
     )
     assert [f.issue_type for f in findings] == ["filter_has_shed_form_mismatch"]
+
+
+def test_audit_script_detects_secreted_only_and_uncited_shed_form() -> None:
+    mod = _load_audit_module()
+    rec = _mock_record(
+        gene="CCL21",
+        primary_compartment="secreted",
+        tm_count=0,
+        surface_reason="secreted_only",
+        shed_present=True,
+        secreted_present=True,
+        secreted_source="unknown",
+    )
+    rec["accessibility_risks"]["shed_form"]["cited_evidence_ids"] = []
+    findings = mod.audit_record(rec)
+    assert {f.issue_type for f in findings} == {
+        "shed_form_on_secreted_only",
+        "shed_form_present_without_citations",
+    }
 
 
 def _load_backfill_module():
@@ -385,7 +501,9 @@ def test_risks_prompt_retains_shed_secreted_and_recombinant_rules() -> None:
     ).read_text(encoding="utf-8")
     low = prompt.lower()
     assert "cross-block invariant" in low
-    assert "constitutively secreted proteins with no membrane anchor" in low
+    assert "constitutively secreted" in low and "no membrane anchor" in low
     assert "non-proteolytic" in low and "gpi" in low
+    assert "microparticle" in low and "exosome" in low
+    assert "intramembrane" in low and "disulfide-linked" in low
     assert "recombinant" in low and "engineered" in low
     assert "shed_form.present=false" in prompt and "secreted_form.present=false" in prompt

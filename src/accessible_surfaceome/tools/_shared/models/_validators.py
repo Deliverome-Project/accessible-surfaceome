@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from ._surface_evidence import MethodObservation
 from ._biological_context import SubcellularLocalization
-from ._risks import AccessibilityRisks, SecretedForm
+from ._risks import AccessibilityRisks, SecretedForm, ShedForm
 
 # ---- triage_signal ↔ surface_accessibility consistency --------------------
 
@@ -237,3 +237,36 @@ def _validate_headline_risks_match_present_risks(
             "epitope_masking.severity / "
             "co_receptor_requirements.surface_expression_dependency)."
         )
+
+
+def _validate_shed_form_not_secreted_only(
+    shed_form: "ShedForm",
+    surface_call_reason: str | None,
+    *,
+    tm_helix_count: int | None = None,
+    primary_compartment: str | None = None,
+) -> None:
+    """Forbid ``shed_form.present=True`` on a non-membrane ``secreted_only`` protein.
+
+    Proteolytic maturation or degradation of a constitutively secreted protein
+    with no membrane anchor (``surface_call_reason='secreted_only'`` and
+    ``tm_helix_count == 0``, or draft-level ``primary_compartment='secreted'``
+    when topology is not yet attached) is NOT ectodomain shedding from a
+    membrane-anchored precursor. Transmembrane secreted precursors (e.g.
+    ``tm_helix_count >= 1``) remain allowed.
+    """
+    if not shed_form.present or surface_call_reason != "secreted_only":
+        return
+    if tm_helix_count is not None:
+        if tm_helix_count > 0:
+            return
+    elif primary_compartment != "secreted":
+        return
+    raise ValueError(
+        "accessibility_risks contradiction: shed_form.present=True is invalid "
+        "when filters.surface_call_reason='secreted_only' with no membrane "
+        "anchor (tm_helix_count=0). Extracellular proteolytic maturation or "
+        "cleavage of a constitutively secreted protein is not ectodomain "
+        "shedding — set shed_form.present=False and (if endogenous soluble "
+        "protein circulates) secreted_form.present=True with source='unknown'."
+    )

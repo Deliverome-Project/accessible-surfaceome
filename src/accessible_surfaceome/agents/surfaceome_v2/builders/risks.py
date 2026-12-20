@@ -50,18 +50,24 @@ logger = logging.getLogger(__name__)
 
 def _summarize_deterministic_for_risks(
     features: DeterministicFeatures,
+    *,
+    primary_compartment: str | None = None,
 ) -> str:
-    """Compact JSON summary of the deterministic block the risks builder reads.
+    """Compact JSON summary of the read-only context the risks builder reads.
 
     Narrow on purpose — the risks builder only needs:
 
-    * ``canonical_topology.ecd_length_residues`` to emit
-      ``ecd_size_assessment.ecd_accessibility_class`` per the
-      deterministic bands (it gets overwritten post-build, but the
-      pre-overwrite value should be internally consistent).
+    * ``canonical_topology.{tm_helix_count,ecd_length_residues}`` to emit
+      ``ecd_size_assessment.ecd_accessibility_class`` per the deterministic
+      bands and recognize non-TM (``tm_helix_count == 0``) proteins when
+      evaluating ``shed_form``.
     * ``homo_oligomerization.{is_homo_oligomer,stoichiometry}`` as a
       CORROBORATION-only prior for the ``epitope_masking.oligomerization``
       mechanism (the authoritative AF2 signal ships as its own chip).
+    * optional ``primary_compartment`` (from the A2 subcellular-localization
+      builder) as read-only membrane-anchor context so constitutively secreted
+      or soluble intracellular proteins are not misfiled as membrane-anchored
+      ectodomain shedding.
     """
     canon = features.canonical_topology
     schweke = features.homo_oligomerization
@@ -75,6 +81,10 @@ def _summarize_deterministic_for_risks(
             "stoichiometry": schweke.stoichiometry,
         },
     }
+    if primary_compartment:
+        payload["subcellular_localization"] = {
+            "primary_compartment": primary_compartment,
+        }
     return json.dumps(payload, indent=2)
 
 
@@ -173,22 +183,35 @@ def build_risks(
     context = context or {}
     gene = context.get("gene", "<unknown>")
     det_features: DeterministicFeatures | None = context.get("deterministic_features")
+    primary_compartment: str | None = context.get("primary_compartment")
 
     deterministic_block = ""
     if det_features is not None:
         deterministic_block = (
             "## Deterministic features (read-only)\n\n"
-            "Prefetched tool output — NOT a ledger entry; do NOT cite it as "
-            "an `a*_evi_*` id. Use it for two things only:\n\n"
+            "Prefetched tool output (plus optional A2 `primary_compartment`) — "
+            "NOT a ledger entry; do NOT cite it as an `a*_evi_*` id. Use it for:\n\n"
             "* `canonical_topology.ecd_length_residues` → emit "
             "`ecd_size_assessment.ecd_accessibility_class` per the "
             "deterministic bands (it gets overwritten in code; emit it right "
             "anyway).\n"
+            "* `canonical_topology.tm_helix_count` + `subcellular_localization.primary_compartment` "
+            "→ membrane-anchor context for `shed_form` (proteolytic maturation "
+            "or degradation of a constitutively secreted / soluble non-membrane "
+            "protein with `tm_helix_count == 0` is NOT ectodomain shedding).\n"
             "* `homo_oligomerization` → CORROBORATION-only prior for the "
             "`epitope_masking.oligomerization` mechanism (the authoritative "
             "AF2 chip ships separately; only emit `oligomerization` when the "
             "merged ledger documents it).\n\n"
-            f"```json\n{_summarize_deterministic_for_risks(det_features)}\n```\n\n"
+            f"```json\n{_summarize_deterministic_for_risks(det_features, primary_compartment=primary_compartment)}\n```\n\n"
+        )
+    elif primary_compartment:
+        deterministic_block = (
+            "## Subcellular localization context (read-only)\n\n"
+            "From the A2 builder — NOT a ledger entry; do NOT cite it as an "
+            "`a*_evi_*` id. Use `primary_compartment` as membrane-anchor context "
+            "for `shed_form`.\n\n"
+            f"```json\n{json.dumps({'subcellular_localization': {'primary_compartment': primary_compartment}}, indent=2)}\n```\n\n"
         )
 
     system_prompt = load_prompt("risks_builder_system")

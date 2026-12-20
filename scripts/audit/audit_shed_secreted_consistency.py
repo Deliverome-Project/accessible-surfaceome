@@ -120,6 +120,12 @@ RECOMMENDED_ACTIONS: dict[str, str] = {
     "endogenous_deferred_to_secreted": (
         "Re-annotate risks / set shed_form.present=true and sync filters.has_shed_form=true"
     ),
+    "secreted_only_shed_false_positive": (
+        "Set shed_form.present=false (constitutively secreted / TM=0; not ectodomain shedding)"
+    ),
+    "uncited_shed_form": (
+        "Cite supporting ledger evidence_ids or set shed_form.present=false"
+    ),
 }
 
 
@@ -254,6 +260,54 @@ def audit_record(record: dict[str, Any]) -> list[AuditFinding]:
                 issue_type="proteolytic_secreted_without_shed_form",
                 bucket=bucket,
                 recommended_action=RECOMMENDED_ACTIONS[bucket],
+                secreted_source=sf_source,
+                secreted_severity=sf_severity,
+                shed_present=sh_present,
+                filter_has_shed_form=f_shed,
+                filter_has_secreted_form=f_sec,
+                secreted_rationale=sf_rat,
+                shed_rationale=sh_rat,
+            )
+        )
+
+    if (
+        sh_present is True
+        and surface_reason == "secreted_only"
+        and (tm_int is None or tm_int == 0)
+    ):
+        findings.append(
+            AuditFinding(
+                gene_symbol=symbol,
+                uniprot_acc=uniprot,
+                deep_dive_tier=tier,
+                primary_compartment=primary_compartment,
+                tm_helix_count=tm_int,
+                surface_call_reason=surface_reason,
+                issue_type="shed_form_on_secreted_only",
+                bucket="secreted_only_shed_false_positive",
+                recommended_action=RECOMMENDED_ACTIONS["secreted_only_shed_false_positive"],
+                secreted_source=sf_source,
+                secreted_severity=sf_severity,
+                shed_present=sh_present,
+                filter_has_shed_form=f_shed,
+                filter_has_secreted_form=f_sec,
+                secreted_rationale=sf_rat,
+                shed_rationale=sh_rat,
+            )
+        )
+
+    if sh_present is True and not (sh.get("cited_evidence_ids") or []):
+        findings.append(
+            AuditFinding(
+                gene_symbol=symbol,
+                uniprot_acc=uniprot,
+                deep_dive_tier=tier,
+                primary_compartment=primary_compartment,
+                tm_helix_count=tm_int,
+                surface_call_reason=surface_reason,
+                issue_type="shed_form_present_without_citations",
+                bucket="uncited_shed_form",
+                recommended_action=RECOMMENDED_ACTIONS["uncited_shed_form"],
                 secreted_source=sf_source,
                 secreted_severity=sf_severity,
                 shed_present=sh_present,

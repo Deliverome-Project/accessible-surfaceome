@@ -327,17 +327,22 @@ def _validate_shed_secreted_consistency(
     shed_form: ShedForm,
     secreted_form: SecretedForm,
 ) -> None:
-    """Forbid ``shed_form.present=False`` when ``secreted_form`` explicitly
-    attributes a circulating soluble form to proteolysis (``source='proteolytic'``
-    or ``'both'``).
+    """Enforce internal consistency between ``shed_form`` and ``secreted_form``.
+
+    1. Forbids ``shed_form.present=False`` when ``secreted_form`` explicitly
+       attributes a circulating soluble form to proteolysis (``source='proteolytic'``
+       or ``'both'``).
+    2. Requires non-empty ``shed_form.cited_evidence_ids`` whenever
+       ``shed_form.present=True`` so an ungrounded shed-form call can never pass
+       ``AccessibilityRisks`` validation.
 
     Audit finding (v1.4.0): 125 records — including 48 canonical/likely
     plasma-membrane proteins such as TLR2, FOLR2, CLEC4G, CEACAM6, and ITGB6 —
     set ``secreted_form.present=True, source='proteolytic'|'both'`` while
     leaving ``shed_form.present=False`` (so ``filters.has_shed_form=False``),
     silently failing decoy screens that filter on ``has_shed_form``. Enforcing
-    this on ``AccessibilityRisks`` triggers the risks builder's automatic
-    repair loop before a contradictory record can ever persist.
+    these invariants on ``AccessibilityRisks`` triggers the risks builder's
+    automatic repair loop before a contradictory record can ever persist.
     """
     if (
         secreted_form.present
@@ -354,4 +359,11 @@ def _validate_shed_secreted_consistency(
             "form is NOT from proteolysis — set secreted_form.source to "
             "'alternative_splicing' or 'unknown' (or secreted_form.present=False "
             "if it is only a recombinant reagent)."
+        )
+    if shed_form.present and not shed_form.cited_evidence_ids:
+        raise ValueError(
+            "accessibility_risks contradiction: shed_form.present=True requires "
+            "at least one cited_evidence_ids entry backing the proteolytic "
+            "ectodomain-shedding claim. Either cite the supporting ledger "
+            "evidence_id(s) or set shed_form.present=False."
         )

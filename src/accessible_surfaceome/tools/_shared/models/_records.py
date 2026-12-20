@@ -24,6 +24,7 @@ from ._risks import AccessibilityRisks
 from ._validators import (
     _validate_headline_risks_match_present_risks,
     _validate_secreted_form_corroboration,
+    _validate_shed_form_not_secreted_only,
     _validate_triage_signal_consistency,
 )
 
@@ -64,7 +65,8 @@ class SurfaceomeRecord(BaseModel):
         "2.14.3",
         "2.14.4",
         "2.14.5",
-    ] = "2.14.5"
+        "2.14.6",
+    ] = "2.14.6"
     # The prompt corpus version active when this record was synthesized.
     # Default ``""`` for backward-compat with legacy records loaded from D1
     # / on-disk snapshots that pre-date this field; new annotator runs stamp
@@ -165,6 +167,16 @@ class SurfaceomeRecord(BaseModel):
         _validate_headline_risks_match_present_risks(
             list(self.executive_summary.headline_risks),
             self.accessibility_risks,
+        )
+        return self
+
+    @model_validator(mode="after")
+    def _check_shed_form_not_secreted_only(self) -> SurfaceomeRecord:
+        _validate_shed_form_not_secreted_only(
+            self.accessibility_risks.shed_form,
+            self.filters.surface_call_reason,
+            tm_helix_count=self.deterministic_features.canonical_topology.tm_helix_count,
+            primary_compartment=self.biological_context.subcellular_localization.primary_compartment,
         )
         return self
 
@@ -286,7 +298,8 @@ class SurfaceomeRecordDraft(BaseModel):
         "2.14.3",
         "2.14.4",
         "2.14.5",
-    ] = "2.14.5"
+        "2.14.6",
+    ] = "2.14.6"
     # The prompt corpus version active when this record was synthesized.
     # Default ``""`` for backward-compat with legacy records loaded from D1
     # / on-disk snapshots that pre-date this field; new annotator runs stamp
@@ -359,6 +372,15 @@ class SurfaceomeRecordDraft(BaseModel):
         _validate_headline_risks_match_present_risks(
             list(self.executive_summary.headline_risks),
             self.accessibility_risks,
+        )
+        return self
+
+    @model_validator(mode="after")
+    def _check_shed_form_not_secreted_only(self) -> SurfaceomeRecordDraft:
+        _validate_shed_form_not_secreted_only(
+            self.accessibility_risks.shed_form,
+            self.filters.surface_call_reason,
+            primary_compartment=self.biological_context.subcellular_localization.primary_compartment,
         )
         return self
 
