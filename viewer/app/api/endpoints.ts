@@ -127,15 +127,15 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
         path: "/v1/catalog",
         sizeKey: "/v1/catalog",
         summary:
-          "Per-gene-per-source surface-vote matrix (5 gating DBs: UniProt / GO / SURFY / CSPA / HPA) plus a per-model triage matrix (Haiku / Sonnet / Opus × verdict + short reason code; Sonnet applies a pubmed_ncbi rescue when its ncbi call is a false-negative), a deep_dive flag, and — for deep-dived rows — an optional `ddf` projection with the catalog-filterable subset of Filters (surface_accessibility, confidence, evidence_grade, n_papers_selected_band, surface_call_reason, ...). One row per protein-coding gene (19,324), returned in a single response — there is no pagination (≈14 MB uncompressed, ≈0.5 MB gzipped on the wire); use GET /v1/catalog/{SYMBOL} for one gene. Top-level `row_schema` versions the row shape; `n_papers_selected_cutoffs` reports the cohort percentile thresholds (p10, p90) used to compute `ddf.n_papers_selected_band` on each row. Server-side `json_extract` slims the deep-dive read to ~1.5 KB per deep-dived row (out of ~120 KB per record). Free-text reasoning per run is on GET /v1/triage/{SYMBOL}; the full deep-dive SurfaceomeRecord is on GET /v1/genes/{SYMBOL}. row_schema 11 adds an optional top-level libtopo: how many of the gene's library members have a DeepTMHMM topology for their exact designed sequence (present only when at least one does).",
+          "Per-gene-per-source surface-vote matrix (5 gating DBs: UniProt / GO / SURFY / CSPA / HPA) plus stable IDs (`uniprot`, `hgnc_id`, `ensembl_gene`), a per-model triage matrix (Haiku / Sonnet / Opus × verdict + short reason code; Sonnet applies a pubmed_ncbi rescue when its ncbi call is a false-negative), a deep_dive flag, internalization tracks (`intern_summary` + `intern_summary_source` = literature-first rollup with sequence-prior fallback; `intern_lit_grade` = primary literature grade, `intern_lit`, `intl` = literature facets; `intern` = sequence-only prior), and — for deep-dived rows — an optional `ddf` projection with the catalog-filterable subset of Filters (surface_accessibility, confidence, evidence_grade, n_papers_selected_band, surface_call_reason, plus 1-decimal `mouse_ortholog_ecd_pct` / `cyno_ortholog_ecd_pct` and 3-way `mouse_ortholog_status` / `cyno_ortholog_status` ∈ {one2one_ecd, one2one_no_ecd, no_highconf_one2one}...). One row per protein-coding gene (19,324), returned in a single response — there is no pagination (≈15–17 MB uncompressed, ≈0.7 MB gzipped on the wire); use GET /v1/catalog/{SYMBOL} for one gene. Top-level metadata includes `universe_version`, `bench_version`, `data_release`, `data_release_doi`, `row_schema`, and `n_papers_selected_cutoffs`. Free-text reasoning per run is on GET /v1/triage/{SYMBOL}; the full deep-dive SurfaceomeRecord is on GET /v1/genes/{SYMBOL}. row_schema 11 adds optional `libtopo`; row_schema 12 adds optional `intl`; row_schema 13 adds `hgnc_id`, `ensembl_gene`, `intern_summary` / `intern_summary_source`, and `ddf.{mouse,cyno}_ortholog_{ecd_pct,status}`.",
         curl:
-          "curl -s https://api.deliverome.org/surfaceome/v1/catalog | jq '.universe_version, .row_schema, .n_rows, .n_with_triage, .n_papers_selected_cutoffs'",
+          "curl -s https://api.deliverome.org/surfaceome/v1/catalog | jq '.data_release, .universe_version, .row_schema, .n_rows, .n_with_triage'",
       },
       {
         method: "GET",
         path: "/v1/catalog/{SYMBOL}",
         summary:
-          "One gene's slim catalog row: symbol, UniProt accession, the 5-DB vote vector and its count (n_sources), the deep_dive flag and the number of SURFACE-Bind sites. Backs the DB-presence strip on each gene page. 404 `gene_not_in_universe` for a symbol outside the protein-coding cohort.",
+          "One gene's slim catalog row: symbol, UniProt accession, stable IDs (`hgnc_id`, `ensembl_gene`), the 5-DB vote vector and its count (n_sources), the deep_dive flag and the number of SURFACE-Bind sites. Backs the DB-presence strip on each gene page. 404 `gene_not_in_universe` for a symbol outside the protein-coding cohort.",
         curl:
           "curl -s https://api.deliverome.org/surfaceome/v1/catalog/ERBB2 | jq '.n_sources, .db, .deep_dive'",
       },
@@ -234,7 +234,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
         path: "/v1/orthologs/{SYMBOL}",
         sizeKey: "/v1/orthologs/{SYMBOL}",
         summary:
-          "Mouse and cynomolgus orthologs for a human gene from Ensembl Compara release 115 (`release_version: \"ensembl_compara_115\"`; broad genome-wide raw Compara — full-length % identity + orthology type, ~5k genes). Any well-formed symbol returns 200; a gene with no orthologs on file gets `orthologs: []`, not a 404. The per-gene record's deterministic_features.orthologs is the deeper view: mouse/cyno canonical, ECD % identity + projected topology + sequence, for deep-dived genes only.",
+          "Mouse and cynomolgus high-confidence 1:1 orthologs for a human gene from Ensembl Compara release 115 (`release_version: \"ensembl_compara_115\"`; filtered to `ortholog_one2one` with `is_high_confidence = 1` — full-length % identity + orthology type). Any well-formed symbol returns 200; genes without a strict high-confidence 1:1 Compara pair (including 1:many / many:many immune receptor families) return `orthologs: []`, not a 404. The per-gene record's deterministic_features.orthologs adds ECD % identity + projected topology + sequence for deep-dived genes.",
         curl:
           "curl -s https://api.deliverome.org/surfaceome/v1/orthologs/ERBB2 | jq '.release_version, (.orthologs | length)'",
       },
@@ -243,7 +243,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
         path: "/v1/internalization/{SYMBOL}",
         anchor: "internalization",
         summary:
-          "Full InternalizationRecord for one gene: the sequence-prior grade (very_high … very_low) with per-isoform topology, motifs and reasoning under `model_priors`, the literature track under `literature`, and NCBI citation metadata under `papers`. Returns 200 with a `null` body when the gene is not in the internalization cohort. The per-gene grade is also on each /v1/catalog row as `intern`.",
+          "Full InternalizationRecord (schema 0.3.0) for one gene: the primary PMID/DOI-anchored literature track under `literature` (per-mode grades, structured kinetics in `observations[]` referencing `sources[]` via `cited_source_ids`, verbatim quotes with `pmid`/`doi` hydrated onto `spans[].source`), the secondary sequence-only prior under `model_priors[]` (`very_high` … `very_low`), and full NCBI citation metadata under `papers` keyed by `source_id`. Returns 200 with a `null` body outside the cohort. On `/v1/catalog` rows (row_schema 13+), `intern_summary` + `intern_summary_source` (`literature` | `sequence_prior` | `none`) give the literature-first rollup with sequence-prior fallback, while the underlying tracks stay separate: `intern_lit_grade` (literature), `intern_lit` (`1` flag), `intl` (literature facets), and `intern` (sequence-only prior — NOT a rollup of `intern_lit_grade`).",
         curl:
           "curl -s https://api.deliverome.org/surfaceome/v1/internalization/ERBB2 | jq '(.model_priors[] | {model, overall_grade}), .literature.overall_grade'",
       },

@@ -33,6 +33,23 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
     return Object.keys(out).length ? out : null;
   };
 
+  // Literature-first internalization rollup (row_schema v13). Prefer the
+  // primary literature grade when known (including an explicit "no"); fall
+  // back to the sequence-only prior only when literature is absent or
+  // "unknown"; otherwise emit "unknown" with source "none".
+  const resolveInternSummary = (u) => {
+    if (u.intern_lit_grade && u.intern_lit_grade !== "unknown") {
+      return { grade: u.intern_lit_grade, source: "literature" };
+    }
+    if (u.intern_grade && u.intern_grade !== "unknown") {
+      return { grade: u.intern_grade, source: "sequence_prior" };
+    }
+    if (u.intern_lit_grade || u.intern_grade) {
+      return { grade: "unknown", source: "none" };
+    }
+    return null;
+  };
+
   const rows = enrichedRows.results.map((u) => {
     covered.add(u.gene_symbol);
     if (u.has_deep_dive) deepSet.add(u.gene_symbol);
@@ -62,6 +79,8 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
       db,
     };
     if (u.uniprot_acc) row.uniprot = u.uniprot_acc;
+    if (u.hgnc_id) row.hgnc_id = u.hgnc_id;
+    if (u.ensembl_gene) row.ensembl_gene = u.ensembl_gene;
     const t = packTriage(u.gene_symbol);
     if (t) row.tr = t;
     if (u.has_deep_dive) row.deep_dive = true;
@@ -82,6 +101,11 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
     // "Internalization (literature)" column + filter. Only present once a gene
     // has had a literature run; older viewers ignore this unknown field.
     if (u.intern_lit_grade) row.intern_lit_grade = u.intern_lit_grade;
+    const internSummary = resolveInternSummary(u);
+    if (internSummary) {
+      row.intern_summary = internSummary.grade;
+      row.intern_summary_source = internSummary.source;
+    }
     const intl = packInternLitFacets(u);
     if (intl) row.intl = intl;
     // Slim deep-dive filter projection — only the 21 fields the catalog
@@ -122,8 +146,12 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
             -- Canonical-topology SCALARS only (see main catalog query).
             json_extract(sa1.annotation_json, '$.deterministic_features.canonical_topology.tm_helix_count') AS ddf_topo_tm_helix_count,
             json_extract(sa1.annotation_json, '$.deterministic_features.canonical_topology.signal_peptide_length') AS ddf_topo_signal_peptide_length,
+            json_array_length(sa1.annotation_json, '$.deterministic_features.orthologs.mouse') AS ddf_mouse_ortholog_n,
+            json_array_length(sa1.annotation_json, '$.deterministic_features.orthologs.cynomolgus') AS ddf_cyno_ortholog_n,
             ${surfaceMethodsSql("sa1")} AS ddf_surface_methods,
             gi.uniprot_acc AS uniprot_acc,
+            gi.hgnc_id AS hgnc_id,
+            gi.ensembl_gene AS ensembl_gene,
             si.seq_canonical_grade AS intern_grade,
             si.has_literature AS intern_has_lit,
             si.lit_overall_grade AS intern_lit_grade,
@@ -158,9 +186,16 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
     deepSet.add(sym);
     const row = { symbol: sym, n_sources: 0, db: 0, deep_dive: true };
     if (r.uniprot_acc) row.uniprot = r.uniprot_acc;
+    if (r.hgnc_id) row.hgnc_id = r.hgnc_id;
+    if (r.ensembl_gene) row.ensembl_gene = r.ensembl_gene;
     if (r.intern_grade) row.intern = r.intern_grade;
     if (r.intern_has_lit) row.intern_lit = 1;
     if (r.intern_lit_grade) row.intern_lit_grade = r.intern_lit_grade;
+    const orphanInternSummary = resolveInternSummary(r);
+    if (orphanInternSummary) {
+      row.intern_summary = orphanInternSummary.grade;
+      row.intern_summary_source = orphanInternSummary.source;
+    }
     const orphanIntl = packInternLitFacets(r);
     if (orphanIntl) row.intl = orphanIntl;
     // Same v11 field as the main catalog rows; an orphan deep-dive gene can still

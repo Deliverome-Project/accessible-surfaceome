@@ -100,18 +100,25 @@ export const catalogEvidenceChipTooltips: Record<string, ReactNode> = {
   catalog_cyno_ecd: (
     <>
       Cynomolgus ortholog extracellular-domain %identity to the human
-      canonical, banded from the Ensembl Compara ECD alignment. High
-      (&ge;90%) means a human-targeting binder likely cross-reacts with the
-      cyno ortholog &mdash; enabling the same molecule for preclinical
-      toxicology without a surrogate.
+      canonical, banded from high-confidence 1:1 Ensembl Compara 115 ECD
+      alignments. High (&ge;90%) means a human-targeting binder likely
+      cross-reacts with the cyno ortholog &mdash; enabling the same molecule
+      for preclinical toxicology without a surrogate. &ldquo;No 1:1 ECD
+      alignment&rdquo; includes both genes lacking a strict 1:1 high-confidence
+      Compara pair (e.g. 1:many / many:many immune families) and 1:1 orthologs
+      with 0 predicted extracellular residues (DeepTMHMM GLOB).
     </>
   ),
 
   catalog_mouse_ecd: (
     <>
       Mouse ortholog extracellular-domain %identity to the human canonical,
-      banded from the Ensembl Compara ECD alignment. High (&ge;90%) supports
-      a single surrogate-free binder for mouse efficacy models.
+      banded from high-confidence 1:1 Ensembl Compara 115 ECD alignments. High
+      (&ge;90%) supports a single surrogate-free binder for mouse efficacy
+      models. &ldquo;No 1:1 ECD alignment&rdquo; includes both genes lacking a
+      strict 1:1 high-confidence Compara pair (common in myeloid/immune
+      receptor families) and 1:1 orthologs with 0 predicted extracellular
+      residues (DeepTMHMM GLOB).
     </>
   ),
 

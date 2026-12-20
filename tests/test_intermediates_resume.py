@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, cast
 
+from accessible_surfaceome._version_guard import PROMPT_CORPUS_VERSION
 from accessible_surfaceome.cloud.d1_client import D1Client
 from accessible_surfaceome.cloud.intermediates import (
     fetch_latest_intermediates_row,
@@ -24,7 +25,7 @@ from accessible_surfaceome.tools._shared.failure_modes import (
 )
 
 SCHEMA = "v0.4.0"
-CORPUS = "2.50.2"
+CORPUS = PROMPT_CORPUS_VERSION
 
 
 def _row(

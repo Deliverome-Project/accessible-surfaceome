@@ -313,3 +313,45 @@ class AccessibilityRisks(BaseModel):
     # the v2 orchestrator post-pass copies it from
     # ``deterministic_features.homo_oligomerization``.
     homo_oligomerization_prediction: HomoOligomerizationPredictionRisk | None = None
+
+    @model_validator(mode="after")
+    def _check_shed_secreted_consistency(self) -> "AccessibilityRisks":
+        _validate_shed_secreted_consistency(self.shed_form, self.secreted_form)
+        return self
+
+
+_PROTEOLYTIC_SECRETED_SOURCES = frozenset({"proteolytic", "both"})
+
+
+def _validate_shed_secreted_consistency(
+    shed_form: ShedForm,
+    secreted_form: SecretedForm,
+) -> None:
+    """Forbid ``shed_form.present=False`` when ``secreted_form`` explicitly
+    attributes a circulating soluble form to proteolysis (``source='proteolytic'``
+    or ``'both'``).
+
+    Audit finding (v1.4.0): 125 records — including 48 canonical/likely
+    plasma-membrane proteins such as TLR2, FOLR2, CLEC4G, CEACAM6, and ITGB6 —
+    set ``secreted_form.present=True, source='proteolytic'|'both'`` while
+    leaving ``shed_form.present=False`` (so ``filters.has_shed_form=False``),
+    silently failing decoy screens that filter on ``has_shed_form``. Enforcing
+    this on ``AccessibilityRisks`` triggers the risks builder's automatic
+    repair loop before a contradictory record can ever persist.
+    """
+    if (
+        secreted_form.present
+        and secreted_form.source in _PROTEOLYTIC_SECRETED_SOURCES
+        and not shed_form.present
+    ):
+        raise ValueError(
+            "accessibility_risks contradiction: secreted_form.present=True "
+            f"with secreted_form.source={secreted_form.source!r} requires "
+            "shed_form.present=True (otherwise filters.has_shed_form silently "
+            "reports False for a proteolytically released soluble form). "
+            "Either set shed_form.present=True with the supporting cites "
+            "(leaving sheddase_if_known=null if unnamed), or — if the soluble "
+            "form is NOT from proteolysis — set secreted_form.source to "
+            "'alternative_splicing' or 'unknown' (or secreted_form.present=False "
+            "if it is only a recombinant reagent)."
+        )

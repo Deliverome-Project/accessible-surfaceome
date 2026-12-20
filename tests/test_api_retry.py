@@ -230,3 +230,42 @@ def test_mixed_500_then_429_then_success() -> None:
 
     assert result is expected
     assert client.messages.create.call_count == 3
+
+
+def test_forwarded_kwargs_bind_real_anthropic_sdk_signature() -> None:
+    """Every kwarg injected by messages_create_with_backoff must bind cleanly
+    against the installed anthropic SDK's ``Messages.create`` signature
+    (prevents anthropic 2.x TypeError on top-level ``temperature=``)."""
+    import inspect
+    from anthropic.resources.messages import Messages
+
+    sig = inspect.signature(Messages.create)
+    sdk_accepts_temp = "temperature" in sig.parameters
+    for model, explicit_temp in (
+        ("claude-sonnet-4-6", None),
+        ("claude-sonnet-4-6", 0.5),
+        ("claude-sonnet-5", None),
+    ):
+        client = MagicMock()
+        client.messages.create.return_value = _fake_message_response()
+        if explicit_temp is None:
+            messages_create_with_backoff(
+                client, model=model, max_tokens=100, messages=[]
+            )
+        else:
+            messages_create_with_backoff(
+                client,
+                model=model,
+                max_tokens=100,
+                messages=[],
+                temperature=explicit_temp,
+            )
+        _, sent = client.messages.create.call_args
+        # Must bind cleanly against real Messages.create(self, **sent).
+        sig.bind(None, **sent)
+        if not sdk_accepts_temp or model == "claude-sonnet-5":
+            assert "temperature" not in sent
+            assert "temperature" not in (sent.get("extra_body") or {})
+        else:
+            expected_temp = 0.2 if explicit_temp is None else explicit_temp
+            assert sent["temperature"] == pytest.approx(expected_temp)

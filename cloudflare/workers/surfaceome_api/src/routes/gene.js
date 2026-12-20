@@ -1,7 +1,7 @@
 // Per-gene record, evidence ledger, Markdown export, orthologs, and tag-sites routes.
 import { CACHE_TTL_LONG, CACHE_TTL_SHORT, CORS_HEADERS, SYMBOL_OK, badRequest, cacheControl, checkSymbol, isMissingTable, json, notFound } from "../lib/http.js";
 import { attachDeepDiveClassification } from "../lib/catalog_projection.js";
-import { collectSourceIds, fetchPaperMetadata } from "../lib/papers.js";
+import { collectSourceIds, fetchPaperMetadata, hydrateSpanIdentifiers } from "../lib/papers.js";
 import { TRIAGE_VERDICT_TO_SIGNAL, fetchTriagePrior } from "./triage.js";
 import { enrichGeneTopology } from "./gene_topology.js";
 import { enrichParalogsAndOrthologs, enrichSchwekeHomomer, enrichSurfaceBindAndBindome } from "./gene_enrichment.js";
@@ -232,6 +232,7 @@ export async function handleGeneEvidence(env, symbol) {
       console.warn("enrichment_failed", "paper_metadata", e?.message);
     },
   });
+  hydrateSpanIdentifiers(evidence, papers);
   return json({ gene: sym, evidence, papers }, { ttl: CACHE_TTL_LONG, degraded });
 }
 

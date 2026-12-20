@@ -66,11 +66,11 @@ These resources share one more limit: manual curation cannot keep pace with a li
 
 Two agents, in sequence.
 
-**Triage** classifies each of 19,324 protein-coding genes as surface, contextually surface, or non-surface, with a structured reason for every call. It is pure inference with no tools, cheap enough to run across the whole genome. On SurfaceBench, a 147-protein benchmark enriched for disagreement between the five reference databases, it classifies surface status more accurately than any of them individually or in combination, and it recovered 960 candidate surface proteins that appear in none of them.
+**Triage** classifies each of 19,324 protein-coding genes as surface, contextually surface, or non-surface, with a structured reason for every call. It is pure inference with no tools, cheap enough to run across the whole genome. On SurfaceBench, a 147-protein benchmark enriched for disagreement between the five reference databases, it classifies surface status more accurately than any of them individually or in combination, and it recovered 1,108 candidate surface proteins that appear in none of them.
 
 **Deep dive** then reads the retrieved literature for the 5,332 candidates that survive triage or carry a database surface call. It runs in three stages: deterministic literature retrieval, concurrent block builders, and a synthesizer that assembles the record. Every claim is anchored to verbatim quotes.
 
-The result is 1,782 high-confidence surface proteins and 1,243 with weaker or context-dependent evidence. On held-out sets of clinical and viral-entry targets, the pipeline recovered 98–100% of established surface antigens.
+In data release **v1.4.0** (`10.5281/zenodo.24853723`), the result is 1,745 high-confidence (`canonical`) surface proteins and 1,290 with weaker or context-dependent evidence (`likely`). Earlier snapshots differ by release: the bioRxiv preprint reflects **v1.3.0** (`1,783` canonical / `1,252` likely across 5,332 genes; v1.4.0 moved 38 non-plasma-membrane genes from `canonical` to `likely` while keeping the `3,035` union unchanged), and initial Zenodo deposit **v1.0.0** covered 5,130 genes (`1,782` canonical / `1,243` likely). Full release notes live at `GET /v1/releases`. On held-out sets of clinical and viral-entry targets, the pipeline recovered 98–100% of established surface antigens.
 
 ```
 19,324 genes ──▶ triage agent ──▶ 5,332 candidates ──▶ deep-dive pipeline ──▶ records
@@ -81,11 +81,11 @@ The result is 1,782 high-confidence surface proteins and 1,243 with weaker or co
 
 ## What's in a record
 
-Each gene returns a `SurfaceomeRecord` carrying 24 LLM-derived annotation fields alongside 7 deterministic structural and topological features. The fields that carry the call:
+Each gene returns a `SurfaceomeRecord` carrying 24 LLM-derived annotation fields alongside 7 deterministic structural and topological features. The fields that carry the call (counts pinned to release **v1.4.0**, `n = 5,332`):
 
 | Field | What it says |
 |---|---|
-| `deep_dive_tier` | Where the gene lands overall: `canonical` (1,782), `likely` (1,243), `low` (973), `no` (1,078), `uncertain` (54) |
+| `deep_dive_tier` | Where the gene lands overall: `canonical` (1,745), `likely` (1,290), `low` (1,014), `no` (1,228), `uncertain` (55) |
 | `confidence` | `high` / `moderate` / `low`, with `confidence_reasoning` alongside it |
 | `executive_summary.surface_call_reason` | *Why* it is called surface — constitutive, cell-state induced, tissue-restricted, lysosomal exocytosis, and so on |
 | `surface_evidence.evidence_grade` | How direct the underlying evidence is, from direct multi-method down to weak or conflicting |

@@ -1,7 +1,7 @@
 // Triage prior lookup, per-gene triage/internalization routes, and TSV export.
 
 import { CACHE_TTL_LONG, CACHE_TTL_SHORT, badRequest, checkSymbol, isMissingTable, json, notFound, tsv, tsvCell } from "../lib/http.js";
-import { collectSourceIds, fetchPaperMetadata } from "../lib/papers.js";
+import { collectSourceIds, fetchPaperMetadata, hydrateSpanIdentifiers } from "../lib/papers.js";
 import { BENCH_MATRIX_MODELS, BENCH_MATRIX_VARIANTS, BENCH_RUN_ID, benchCellMajority } from "./benchmark.js";
 
 export const TRIAGE_VERDICT_TO_SIGNAL = {
@@ -252,8 +252,15 @@ export async function handleInternalization(env, symbol) {
     return json(null, { ttl: CACHE_TTL_SHORT });
   }
   const sources = Array.isArray(record?.literature?.sources) ? record.literature.sources : [];
-  const papers = await fetchPaperMetadata(env, collectSourceIds(sources));
-  return json({ ...record, papers }, { ttl: CACHE_TTL_LONG });
+  const degraded = [];
+  const papers = await fetchPaperMetadata(env, collectSourceIds(sources), {
+    onError: (e) => {
+      degraded.push("paper_metadata");
+      console.warn("enrichment_failed", "paper_metadata", e?.message);
+    },
+  });
+  hydrateSpanIdentifiers(sources, papers);
+  return json({ ...record, papers }, { ttl: CACHE_TTL_LONG, degraded });
 }
 
 // Per-(gene, model, variant) replicate detail — backs the benchmark

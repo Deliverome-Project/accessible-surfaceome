@@ -100,6 +100,28 @@ function makeDB() {
       },
       async all() {
         if (THROW_TABLE && sql.includes(THROW_TABLE)) throw new Error(THROW_MESSAGE);
+        if (sql.includes("FROM surface_internalization") && boundArgs[0] === "TESTG") {
+          return {
+            results: [
+              {
+                record_json: JSON.stringify({
+                  gene_symbol: "TESTG",
+                  model_priors: [],
+                  literature: {
+                    overall_grade: "high",
+                    sources: [
+                      {
+                        evidence_id: "int_evi_01",
+                        claim: "rapid uptake",
+                        spans: [{ source: { source_id: "PMC:PMC1" } }],
+                      },
+                    ],
+                  },
+                }),
+              },
+            ],
+          };
+        }
         return { results: [] };
       },
     };
@@ -354,3 +376,62 @@ def test_tag_sites_missing_table_is_silent() -> None:
     assert out["cacheControl"].startswith("public, ")
     assert out["cachePuts"] == 1
     assert out["kvPuts"] == 1
+
+
+def test_internalization_route_paper_metadata_error_marks_degraded() -> None:
+    """`/v1/internalization/:symbol` must never silently cache `papers: {}`
+    for 24 h when `paper_metadata` hits a transient D1 error (e.g. database_busy)."""
+    degraded_out = _run_scenario(
+        "/v1/internalization/TESTG",
+        throw_table="paper_metadata",
+        throw_message="D1_ERROR: database is locked",
+    )
+    assert degraded_out["status"] == 200
+    assert degraded_out["degraded"] == "paper_metadata"
+    assert degraded_out["cacheControl"] == "no-store"
+    assert degraded_out["cachePuts"] == 0
+    assert degraded_out["kvPuts"] == 0
+    body = json.loads(degraded_out["body"])
+    assert body["gene_symbol"] == "TESTG"
+    assert body["papers"] == {}
+
+    healthy_out = _run_scenario(
+        "/v1/internalization/TESTG", throw_table=None, throw_message=None
+    )
+    assert healthy_out["degraded"] is None
+    assert healthy_out["cacheControl"] == HEALTHY_CACHE_CONTROL
+    assert healthy_out["cachePuts"] == 1
+    assert healthy_out["kvPuts"] == 1
+
+
+def test_internalization_route_missing_paper_metadata_table_is_silent() -> None:
+    """Deploy-order missing-table tolerance on `paper_metadata` stays silent."""
+    out = _run_scenario(
+        "/v1/internalization/TESTG",
+        throw_table="paper_metadata",
+        throw_message="D1_ERROR: no such table: paper_metadata: SQLITE_ERROR",
+    )
+    assert out["status"] == 200
+    assert out["degraded"] is None
+    assert out["cacheControl"] == HEALTHY_CACHE_CONTROL
+    assert out["cachePuts"] == 1
+    assert out["kvPuts"] == 1
+
+
+def test_every_fetch_paper_metadata_callsite_passes_on_error() -> None:
+    """Structural guard: no Worker route may call `fetchPaperMetadata(...)`
+    without an `onError` handler, preventing silent 24 h caching of empty
+    `papers: {}` under transient D1 errors."""
+    import re
+
+    routes_dir = WORKER_SRC.parent / "routes"
+    call_sites = 0
+    for path in sorted(routes_dir.glob("*.js")):
+        src = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"fetchPaperMetadata\s*\(([^;]+?)\);", src, re.S):
+            call_sites += 1
+            assert "onError" in m.group(1), (
+                f"{path.name} calls fetchPaperMetadata without onError — "
+                "transient D1 errors would cache empty papers: {} for 24 h"
+            )
+    assert call_sites >= 2, f"expected >=2 fetchPaperMetadata call sites, found {call_sites}"

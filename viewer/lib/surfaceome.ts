@@ -73,6 +73,15 @@ export interface TriageCell {
  *  filtering (see deep-dive-fields.ts:ecdBand). */
 export type EcdBand = "high" | "moderate" | "low" | "none";
 
+/** 3-way provenance behind `mouse_ortholog_ecd` / `cyno_ortholog_ecd` (row_schema 13+):
+ *    • `one2one_ecd`         — strict 1:1 high-confidence Compara ortholog with aligned ECD % identity
+ *    • `one2one_no_ecd`      — strict 1:1 high-confidence Compara ortholog exists, but predicted ECD is 0 aa (e.g. GLOB)
+ *    • `no_highconf_one2one` — no strict 1:1 high-confidence Compara pair (1:many/many:many immune families, low-confidence pairs, or true absences) */
+export type OrthologStatus =
+  | "one2one_ecd"
+  | "one2one_no_ecd"
+  | "no_highconf_one2one";
+
 /** Catalog-baked percentile band on `n_papers_selected` (unique-paper
  *  count behind the evidence list). Cutoffs are recomputed from the
  *  live deep-dive cohort at catalog-build time:
@@ -157,6 +166,14 @@ export interface DeepDiveFilters {
   has_restricted_subdomain?: boolean;
   cyno_ortholog_ecd?: EcdBand;
   mouse_ortholog_ecd?: EcdBand;
+  /** Rounded 1-decimal mouse 1:1 ortholog ECD % identity (display/thresholding; row_schema 13+). */
+  mouse_ortholog_ecd_pct?: number;
+  /** Rounded 1-decimal cyno 1:1 ortholog ECD % identity (display/thresholding; row_schema 13+). */
+  cyno_ortholog_ecd_pct?: number;
+  /** Disambiguates `mouse_ortholog_ecd: "none"` between 1:1 GLOB (0-aa ECD) and absent/non-1:1 Compara pairs (row_schema 13+). */
+  mouse_ortholog_status?: OrthologStatus;
+  /** Disambiguates `cyno_ortholog_ecd: "none"` between 1:1 GLOB (0-aa ECD) and absent/non-1:1 Compara pairs (row_schema 13+). */
+  cyno_ortholog_status?: OrthologStatus;
   max_paralog_ecd?: EcdBand;
   tumor_associated?: boolean;
   induction_trigger?: InductionTrigger;
@@ -218,6 +235,8 @@ export interface DeepDiveFilters {
 export interface CatalogRow {
   symbol: string;
   uniprot: string;
+  hgnc_id?: string;
+  ensembl_gene?: string;
   name?: string;
   synonyms?: string[];
   n_sources: number;
@@ -277,6 +296,8 @@ export interface Catalog {
   generated_at?: string;
   universe_version?: string;
   bench_version?: string | null;
+  data_release?: string | null;
+  data_release_doi?: string | null;
   /** Model order for `CatalogRow.triage_by_model`. The viewer pins
    *  this to a known [Haiku, Sonnet, Opus] but reads from the
    *  response so a future Worker-side reorder doesn't silently swap
