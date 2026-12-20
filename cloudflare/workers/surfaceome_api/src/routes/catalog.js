@@ -123,6 +123,8 @@ export async function handleCatalog(env, request) {
             sa.ddf_topo_signal_peptide_length AS sa_ddf_topo_signal_peptide_length,
             sa.ddf_mouse_ortholog_n AS sa_ddf_mouse_ortholog_n,
             sa.ddf_cyno_ortholog_n AS sa_ddf_cyno_ortholog_n,
+            sa.ddf_mouse_ortholog_full_pct AS sa_ddf_mouse_ortholog_full_pct,
+            sa.ddf_cyno_ortholog_full_pct AS sa_ddf_cyno_ortholog_full_pct,
             sa.ddf_surface_methods AS sa_ddf_surface_methods,
             si.intern_grade AS intern_grade,
             si.intern_has_lit AS intern_has_lit,
@@ -199,6 +201,8 @@ export async function handleCatalog(env, request) {
                 json_extract(annotation_json, '$.deterministic_features.canonical_topology.signal_peptide_length') AS ddf_topo_signal_peptide_length,
                 json_array_length(annotation_json, '$.deterministic_features.orthologs.mouse') AS ddf_mouse_ortholog_n,
                 json_array_length(annotation_json, '$.deterministic_features.orthologs.cynomolgus') AS ddf_cyno_ortholog_n,
+                json_extract(annotation_json, '$.deterministic_features.orthologs.mouse[0].full_length_pct_identity_to_human_canonical') AS ddf_mouse_ortholog_full_pct,
+                json_extract(annotation_json, '$.deterministic_features.orthologs.cynomolgus[0].full_length_pct_identity_to_human_canonical') AS ddf_cyno_ortholog_full_pct,
                 ${surfaceMethodsSql("sa1")} AS ddf_surface_methods
            FROM surface_annotation sa1
           WHERE schema_version = (
@@ -443,7 +447,13 @@ export async function handleCatalog(env, request) {
       //        `ddf.cyno_ortholog_ecd_pct`, `ddf.mouse_ortholog_status`,
       //        `ddf.cyno_ortholog_status` in {one2one_ecd, one2one_no_ecd,
       //        no_highconf_one2one}). Older viewers ignore unknown fields.
-      row_schema: 13,
+      //   v14 = adds 1-decimal full-length 1:1 ortholog % identity
+      //        (`ddf.mouse_ortholog_full_pct`, `ddf.cyno_ortholog_full_pct`)
+      //        from `deterministic_features.orthologs.{mouse,cynomolgus}[0]`,
+      //        rescuing the 709 mouse / 657 cyno `one2one_no_ecd` (GLOB / GPI)
+      //        orthologs whose ECD alignment is null. Older viewers ignore
+      //        unknown fields.
+      row_schema: 14,
       n_papers_selected_cutoffs: psCutoffs,
       // Names for the bits in each row's `db` 5-bit field (LSB → MSB).
       // Self-describing for external reanalysts: decode with

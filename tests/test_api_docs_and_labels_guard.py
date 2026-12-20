@@ -108,8 +108,9 @@ def test_row_schema_13_fields_and_docs_in_sync() -> None:
     catalog_src = CATALOG_JS.read_text(encoding="utf-8")
     rows_src = CATALOG_ROWS_JS.read_text(encoding="utf-8")
     m = re.search(r"row_schema:\s*(\d+),", catalog_src)
-    assert m and int(m.group(1)) >= 13, "row_schema must be >= 13"
+    assert m and int(m.group(1)) >= 14, "row_schema must be >= 14"
     assert re.search(r"//\s+v13 =", catalog_src), "missing v13 changelog comment in catalog.js"
+    assert re.search(r"//\s+v14 =", catalog_src), "missing v14 changelog comment in catalog.js"
     # Both main and orphan row builders must emit stable IDs and intern_summary.
     assert rows_src.count("row.hgnc_id =") == 2
     assert rows_src.count("row.ensembl_gene =") == 2
@@ -128,9 +129,10 @@ def test_row_schema_13_fields_and_docs_in_sync() -> None:
             "intern_summary",
             "intern_summary_source",
             "mouse_ortholog_ecd_pct",
+            "mouse_ortholog_full_pct",
             "mouse_ortholog_status",
         ):
-            assert tok in text, f"{label} missing row_schema 13 documentation for {tok}"
+            assert tok in text, f"{label} missing row_schema 13/14 documentation for {tok}"
 
     llms_text = LLMS_TXT.read_text(encoding="utf-8")
     assert "/v1/orthologs/" in llms_text, "viewer/public/llms.txt must list /v1/orthologs/{SYMBOL}"

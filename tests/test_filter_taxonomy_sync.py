@@ -117,6 +117,8 @@ _INTERFACE_DISPLAY_ONLY = {
     "evidence_grade_summary",
     "mouse_ortholog_ecd_pct",
     "cyno_ortholog_ecd_pct",
+    "mouse_ortholog_full_pct",
+    "cyno_ortholog_full_pct",
     "mouse_ortholog_status",
     "cyno_ortholog_status",
 }
@@ -276,6 +278,8 @@ def test_ortholog_provenance_projected_in_both_viewer_and_worker() -> None:
     for key in (
         "mouse_ortholog_ecd_pct",
         "cyno_ortholog_ecd_pct",
+        "mouse_ortholog_full_pct",
+        "cyno_ortholog_full_pct",
         "mouse_ortholog_status",
         "cyno_ortholog_status",
     ):

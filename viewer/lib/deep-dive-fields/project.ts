@@ -189,20 +189,28 @@ export function pickDeepDiveFilters(
       out[b.key] = ecdBand(filters[b.source] as number | null, b.hi, b.mid);
     }
   }
-  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema 13+).
-  // Mirrors the Worker's projectDeepDiveFiltersFromParts.
+  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema 13+)
+  // and 1-decimal full-length 1:1 ortholog % identity (row_schema 14+, rescuing
+  // one2one_no_ecd GLOB/GPI orthologs). Mirrors the Worker's projectDeepDiveFiltersFromParts.
   const orth =
     (deterministicFeatures?.orthologs as
-      | { mouse?: unknown; cynomolgus?: unknown }
+      | {
+          mouse?: { full_length_pct_identity_to_human_canonical?: unknown }[];
+          cynomolgus?: { full_length_pct_identity_to_human_canonical?: unknown }[];
+        }
       | undefined) ?? undefined;
-  const mouseCount = Array.isArray(orth?.mouse) ? orth.mouse.length : null;
-  const cynoCount = Array.isArray(orth?.cynomolgus) ? orth.cynomolgus.length : null;
-  for (const [pctKey, statusKey, src, count] of [
-    ["mouse_ortholog_ecd_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", mouseCount],
-    ["cyno_ortholog_ecd_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", cynoCount],
+  const mouseList = Array.isArray(orth?.mouse) ? orth.mouse : null;
+  const cynoList = Array.isArray(orth?.cynomolgus) ? orth.cynomolgus : null;
+  for (const [pctKey, fullKey, statusKey, src, list] of [
+    ["mouse_ortholog_ecd_pct", "mouse_ortholog_full_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", mouseList],
+    ["cyno_ortholog_ecd_pct", "cyno_ortholog_full_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", cynoList],
   ] as const) {
-    const prov = orthologProvenance(filters[src], count);
+    const prov = orthologProvenance(filters[src], list ? list.length : null);
     if (prov.pct != null) out[pctKey] = prov.pct;
+    const rawFull = list?.[0]?.full_length_pct_identity_to_human_canonical;
+    if (typeof rawFull === "number" && Number.isFinite(rawFull)) {
+      out[fullKey] = Math.round(rawFull * 10) / 10;
+    }
     if (prov.status != null) out[statusKey] = prov.status;
   }
   // Sourced from biological_context, not filters — the record schema

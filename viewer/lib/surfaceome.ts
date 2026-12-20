@@ -170,6 +170,10 @@ export interface DeepDiveFilters {
   mouse_ortholog_ecd_pct?: number;
   /** Rounded 1-decimal cyno 1:1 ortholog ECD % identity (display/thresholding; row_schema 13+). */
   cyno_ortholog_ecd_pct?: number;
+  /** Rounded 1-decimal mouse 1:1 ortholog full-length % identity from Compara (covers GLOB/GPI `one2one_no_ecd` rows too; row_schema 14+). */
+  mouse_ortholog_full_pct?: number;
+  /** Rounded 1-decimal cyno 1:1 ortholog full-length % identity from Compara (covers GLOB/GPI `one2one_no_ecd` rows too; row_schema 14+). */
+  cyno_ortholog_full_pct?: number;
   /** Disambiguates `mouse_ortholog_ecd: "none"` between 1:1 GLOB (0-aa ECD) and absent/non-1:1 Compara pairs (row_schema 13+). */
   mouse_ortholog_status?: OrthologStatus;
   /** Disambiguates `cyno_ortholog_ecd: "none"` between 1:1 GLOB (0-aa ECD) and absent/non-1:1 Compara pairs (row_schema 13+). */
