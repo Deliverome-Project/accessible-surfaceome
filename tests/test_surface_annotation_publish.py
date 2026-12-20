@@ -288,3 +288,106 @@ def test_maybe_purge_returns_true_on_success(
     assert captured["auth"] == "Bearer tok"
     # Targeted file purge — never purge_everything (shared zone).
     assert captured["files"] == _purge_urls_for("EGFR")
+
+
+# --- D1 upsert ordering & transient retry guards ---------------------------
+
+
+def test_upsert_inserts_new_version_before_deleting_stale_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INSERT OR REPLACE must run BEFORE DELETE so a failed insert can never
+    delete a live gene row from surface_annotation."""
+    from accessible_surfaceome.cloud.d1_client import D1Config
+
+    ops: list[tuple[str, list]] = []
+
+    def fake_post(_cfg, sql: str, params: list, *, client):  # noqa: ARG001
+        ops.append((sql.strip().split()[0].upper(), list(params)))
+        return {"success": True, "result": [{"results": []}]}
+
+    monkeypatch.setattr(_sa, "_existing_versions_for", lambda *a, **kw: ["2.14.2"])
+    monkeypatch.setattr(_sa, "_post", fake_post)
+
+    cfg = D1Config(account_id="acc", database_id="db", api_token="tok")
+    row = ["CKAP4", "Q07065", "2.14.5"] + [None] * (len(_sa._COLS) - 3)
+    stale = _sa._upsert_d1_record(cfg, "CKAP4", row, client=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+    assert stale == ["2.14.2"]
+    assert [op for op, _ in ops] == ["INSERT", "DELETE"]
+    assert ops[1][1] == ["CKAP4", "2.14.2"]
+
+
+def test_upsert_failed_insert_never_deletes_existing_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If INSERT OR REPLACE fails (e.g. HTTP 429 or TLS BAD_RECORD_MAC),
+    no DELETE may execute — the existing schema_version row stays live."""
+    from accessible_surfaceome.cloud.d1_client import D1Config
+
+    ops: list[str] = []
+
+    def fake_post(_cfg, sql: str, _params: list, *, client):  # noqa: ARG001
+        verb = sql.strip().split()[0].upper()
+        ops.append(verb)
+        if verb == "INSERT":
+            raise RuntimeError("transient 429")
+        return {"success": True, "result": [{"results": []}]}
+
+    monkeypatch.setattr(_sa, "_existing_versions_for", lambda *a, **kw: ["2.14.2"])
+    monkeypatch.setattr(_sa, "_post", fake_post)
+
+    cfg = D1Config(account_id="acc", database_id="db", api_token="tok")
+    row = ["CKAP4", "Q07065", "2.14.5"] + [None] * (len(_sa._COLS) - 3)
+    with pytest.raises(RuntimeError, match="transient 429"):
+        _sa._upsert_d1_record(cfg, "CKAP4", row, client=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+    assert ops == ["INSERT"], f"DELETE ran despite failed INSERT: {ops}"
+
+
+def test_post_retries_transient_429_and_transport_errors_but_not_400(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from accessible_surfaceome.cloud.d1_client import D1Config
+
+    monkeypatch.setattr(_sa.time, "sleep", lambda _s: None)
+    cfg = D1Config(account_id="acc", database_id="db", api_token="tok")
+
+    def _resp(status: int, body: dict | None = None) -> httpx.Response:
+        req = httpx.Request("POST", "https://api.cloudflare.com/test")
+        return httpx.Response(status, request=req, json=body or {"success": True})
+
+    # Transient 429 + TransportError -> succeeds on attempt 3.
+    events: list[object] = [
+        _resp(429, {"success": False}),
+        httpx.ReadError("SSL BAD_RECORD_MAC"),
+        _resp(200, {"success": True, "result": []}),
+    ]
+    calls = 0
+
+    class _FlakyClient:
+        def post(self, *_a, **_kw):
+            nonlocal calls
+            ev = events[calls]
+            calls += 1
+            if isinstance(ev, Exception):
+                raise ev
+            return ev
+
+    out = _sa._post(cfg, "SELECT 1", [], client=_FlakyClient())  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    assert out["success"] is True
+    assert calls == 3
+
+    # Non-retryable 400 fails immediately on attempt 1.
+    bad_calls = 0
+
+    class _BadRequestClient:
+        def post(self, *_a, **_kw):
+            nonlocal bad_calls
+            bad_calls += 1
+            return _resp(400, {"success": False})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _sa._post(cfg, "BAD SQL", [], client=_BadRequestClient())  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    assert bad_calls == 1

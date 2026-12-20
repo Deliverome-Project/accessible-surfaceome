@@ -165,3 +165,97 @@ def test_the_baseline_has_no_orphan_probes() -> None:
     known = {name for name, _ in mod.PROBES}
     orphans = sorted(set(captured) - known)
     assert not orphans, f"baseline holds probes no longer in PROBES: {orphans}"
+
+
+def test_shape_guard_retries_degraded_and_503_responses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Degraded responses (X-Surfaceome-Degraded) and transient 503s must be
+    retried instead of masquerading as dropped fields or poisoning --capture."""
+    import importlib.util
+    import urllib.error
+    from email.message import Message
+
+    spec = importlib.util.spec_from_file_location(
+        "worker_shape_guard",
+        REPO_ROOT / "scripts/cloud/worker_shape_guard.py",
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+
+    class _FakeResp:
+        def __init__(self, body: bytes, headers: dict[str, str]):
+            self._body = body
+            self.headers = headers
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    # Sequence: 503 -> X-Surfaceome-Degraded -> healthy 200.
+    responses = [
+        urllib.error.HTTPError(
+            "https://api.example/x", 503, "Service Unavailable", Message(), None
+        ),
+        _FakeResp(b'{"sites":[]}', {"X-Surfaceome-Degraded": "tag_site_public"}),
+        _FakeResp(b'{"sites":[{"site_id":1}]}', {}),
+    ]
+    idx = 0
+
+    def fake_urlopen(_req, timeout=90):  # noqa: ARG001
+        nonlocal idx
+        item = responses[idx]
+        idx += 1
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(mod.urllib.request, "urlopen", fake_urlopen)
+    out = mod.fetch("https://api.example", "/v1/tag-sites/GABRA4", max_attempts=3)
+    assert out == {"sites": [{"site_id": 1}]}
+    assert idx == 3
+
+    # Persistent degradation raises DegradedResponseError (never treated as clean).
+    monkeypatch.setattr(
+        mod.urllib.request,
+        "urlopen",
+        lambda _req, timeout=90: _FakeResp(
+            b'{"sites":[]}', {"X-Surfaceome-Degraded": "tag_site_public"}
+        ),
+    )
+    with pytest.raises(mod.DegradedResponseError, match="tag_site_public"):
+        mod.fetch("https://api.example", "/v1/tag-sites/GABRA4", max_attempts=2)
+
+
+def test_row_schema_13_and_identifier_hydration_are_promised(
+    shape: dict[str, list[str]],
+) -> None:
+    """Pin the row_schema 13 catalog contract, data_release metadata, and
+    clip-level pmid/doi hydration so no future Worker deploy can drop them."""
+    index = set(shape["index"])
+    assert {"versions.data_release", "versions.data_release_doi"} <= index
+
+    catalog = set(shape["catalog_head"])
+    assert {
+        "data_release",
+        "data_release_doi",
+        "rows[].hgnc_id",
+        "rows[].ensembl_gene",
+        "rows[].intern_summary",
+        "rows[].intern_summary_source",
+        "rows[].ddf.mouse_ortholog_ecd_pct",
+        "rows[].ddf.mouse_ortholog_status",
+        "rows[].ddf.cyno_ortholog_ecd_pct",
+        "rows[].ddf.cyno_ortholog_status",
+    } <= catalog
+
+    assert "evidence[].spans[].source.pmid" in set(shape["gene_evidence"])
+    assert "literature.sources[].spans[].source.pmid" in set(shape["internalization"])

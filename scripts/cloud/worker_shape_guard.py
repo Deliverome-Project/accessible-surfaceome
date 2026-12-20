@@ -50,6 +50,7 @@ import argparse
 import json
 import logging
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -70,7 +71,8 @@ PROBES: tuple[tuple[str, str], ...] = (
     # A library member: carries library_designed_structure / _topology.
     ("gene_library_member", "/v1/genes/KCNN2"),
     # A non-member deep dive: proves the member-gated keys are gated, not gone.
-    ("gene_non_member", "/v1/genes/CD63"),
+    # (CD63 later joined the library; A2ML1 is neither a library nor Bindome member.)
+    ("gene_non_member", "/v1/genes/A2ML1"),
     # A Bindome-bearing gene: carries deterministic_features.bindome, which only
     # 1,391 of ~5,300 published proteins have. None of the other probes do, so
     # without this one the guard was blind to the very field whose loss it was
@@ -114,13 +116,69 @@ def key_paths(value: Any, prefix: str = "", *, out: set[str] | None = None) -> s
     return out
 
 
-def fetch(base: str, path: str, *, timeout: int = 90) -> Any:
+class DegradedResponseError(RuntimeError):
+    """Raised when a probe returns ``X-Surfaceome-Degraded`` (transient D1 hiccup)."""
+
+
+_FETCH_MAX_ATTEMPTS = 3
+_FETCH_BACKOFF_BASE_S = 2.0
+_RETRYABLE_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
+def fetch(
+    base: str,
+    path: str,
+    *,
+    timeout: int = 90,
+    max_attempts: int = _FETCH_MAX_ATTEMPTS,
+) -> Any:
+    """Fetch one JSON probe, retrying transient 5xx/429 and ``X-Surfaceome-Degraded``.
+
+    A degraded response reflects a transient D1 hiccup (e.g. cold catalog query
+    saturation right after a Worker deploy) rather than a schema regression.
+    Retrying prevents both false-positive ``--check`` failures and poisoning
+    ``live_shape_baseline.json`` on ``--capture``.
+    """
     req = urllib.request.Request(base.rstrip("/") + path, headers=UA)  # noqa: S310
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-        # The catalog is ~13 MB; the shape is in the first slice of it, but a
-        # truncated read would yield invalid JSON, so it is read whole and only
-        # the first array elements are walked.
-        return json.loads(r.read())
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
+                degraded = r.headers.get("X-Surfaceome-Degraded")
+                if degraded:
+                    if attempt < max_attempts:
+                        delay = _FETCH_BACKOFF_BASE_S * attempt
+                        log.warning(
+                            "  %s returned X-Surfaceome-Degraded: %s (attempt %d/%d); retrying in %.1fs",
+                            path,
+                            degraded,
+                            attempt,
+                            max_attempts,
+                            delay,
+                        )
+                        time.sleep(delay)
+                        continue
+                    raise DegradedResponseError(
+                        f"X-Surfaceome-Degraded: {degraded}"
+                    )
+                # The catalog is ~15 MB; the shape is in the first slice of it,
+                # but a truncated read would yield invalid JSON, so it is read
+                # whole and only the first array elements are walked.
+                return json.loads(r.read())
+        except urllib.error.HTTPError as exc:
+            if exc.code in _RETRYABLE_HTTP_STATUSES and attempt < max_attempts:
+                delay = _FETCH_BACKOFF_BASE_S * attempt
+                log.warning(
+                    "  %s returned HTTP %d (attempt %d/%d); retrying in %.1fs",
+                    path,
+                    exc.code,
+                    attempt,
+                    max_attempts,
+                    delay,
+                )
+                time.sleep(delay)
+                continue
+            raise
+    raise DegradedResponseError(f"exhausted {max_attempts} attempts for {path}")
 
 
 def capture(base: str) -> dict[str, Any]:
@@ -129,7 +187,7 @@ def capture(base: str) -> dict[str, Any]:
     for name, path in PROBES:
         try:
             shape[name] = sorted(key_paths(fetch(base, path)))
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except (urllib.error.URLError, OSError, ValueError, DegradedResponseError) as exc:
             errors[name] = f"{type(exc).__name__}: {exc}"
             log.error("  %-24s %s -> %s", name, path, errors[name])
             continue
@@ -158,14 +216,18 @@ def main() -> int:
         return 1
 
     if args.capture:
+        if captured["errors"]:
+            log.error(
+                "FAIL: refusing to write baseline while %d probe(s) errored/degraded: %s",
+                len(captured["errors"]),
+                sorted(captured["errors"]),
+            )
+            return 1
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
         args.baseline.write_text(json.dumps(captured, indent=2, sort_keys=True) + "\n")
         total = sum(len(v) for v in captured["shape"].values())
         log.info("\nwrote %s (%d probes, %d key paths)",
                  args.baseline.relative_to(REPO_ROOT), len(captured["shape"]), total)
-        if captured["errors"]:
-            log.warning("NOTE: %d probe(s) errored and are absent from the baseline",
-                        len(captured["errors"]))
         return 0
 
     if not args.baseline.is_file():
