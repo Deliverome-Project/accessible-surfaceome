@@ -1,0 +1,20 @@
+{
+  "n_proteins_tiled": 4075,
+  "n_epitopes_total": 57320,
+  "n_epitopes_homomer_buried": 2602,
+  "n_epitopes_membrane_occluded": 8003,
+  "n_epitopes_glycan_shielded": 6345,
+  "n_bg_calibration_epitopes": 325,
+  "sabdab_multi_epitope_validation": {
+    "n_multi_epitope_antigens": 115,
+    "n_total_distinct_exp_epitopes": 305,
+    "tiling_coverage_any": 0.997,
+    "recall_top3_vhh": 0.623,
+    "recall_top5_vhh": 0.744,
+    "median_within_prot_epitope_auroc_vhh": 0.7474,
+    "median_within_prot_epitope_auroc_mb": 0.5375,
+    "multiplicity_spearman_rho": 0.192,
+    "multiplicity_spearman_p": 0.0397
+  },
+  "elapsed_s": 2141.6
+}

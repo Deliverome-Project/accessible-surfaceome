@@ -1,0 +1,43 @@
+{
+  "n_completed_runs": 20,
+  "n_paired_targets": 10,
+  "within_protein_high_vs_low": {
+    "high_mean_top5_ipae": 18.919,
+    "low_mean_top5_ipae": 18.419,
+    "high_beats_low_top5_ipae": "4/10",
+    "wilcoxon_p_top5_ipae": 0.7344,
+    "high_mean_min_ipae": 17.469,
+    "low_mean_min_ipae": 15.622,
+    "high_beats_low_min_ipae": "4/10",
+    "high_mean_mem_valid_frac": 0.507,
+    "low_mean_mem_valid_frac": 0.415,
+    "wilcoxon_p_mem_valid": 0.4375,
+    "total_ipae10_hits_high": 6,
+    "total_ipae10_hits_low": 5,
+    "total_ipae12_hits_high": 7,
+    "total_ipae12_hits_low": 8
+  },
+  "by_tm_class": {
+    "1-TM": {
+      "n_runs": 10,
+      "mean_mem_valid_ec_frac": 0.827,
+      "mean_lipid_clash": 0.0,
+      "high_mean_mem_valid_ec_frac": 0.903,
+      "high_mean_top5_ipae": 13.749,
+      "targets_with_ipae10_hit": 5
+    },
+    "multi-TM": {
+      "n_runs": 10,
+      "mean_mem_valid_ec_frac": 0.095,
+      "mean_lipid_clash": 0.412,
+      "high_mean_mem_valid_ec_frac": 0.11,
+      "high_mean_top5_ipae": 24.09,
+      "targets_with_ipae10_hit": 0
+    }
+  },
+  "cross_engine_boltzgen_vs_rfab": {
+    "n_targets": 10,
+    "spearman_rho_bg_iptm_vs_rf2_ipae": -0.333,
+    "p_value": 0.3466
+  }
+}
