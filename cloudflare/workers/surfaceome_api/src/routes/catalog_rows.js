@@ -148,6 +148,8 @@ export async function buildCatalogRows(env, { enrichedRows, covered, deepSet, pa
             json_extract(sa1.annotation_json, '$.deterministic_features.canonical_topology.signal_peptide_length') AS ddf_topo_signal_peptide_length,
             json_array_length(sa1.annotation_json, '$.deterministic_features.orthologs.mouse') AS ddf_mouse_ortholog_n,
             json_array_length(sa1.annotation_json, '$.deterministic_features.orthologs.cynomolgus') AS ddf_cyno_ortholog_n,
+            json_extract(sa1.annotation_json, '$.deterministic_features.orthologs.mouse[0].full_length_pct_identity_to_human_canonical') AS ddf_mouse_ortholog_full_pct,
+            json_extract(sa1.annotation_json, '$.deterministic_features.orthologs.cynomolgus[0].full_length_pct_identity_to_human_canonical') AS ddf_cyno_ortholog_full_pct,
             ${surfaceMethodsSql("sa1")} AS ddf_surface_methods,
             gi.uniprot_acc AS uniprot_acc,
             gi.hgnc_id AS hgnc_id,

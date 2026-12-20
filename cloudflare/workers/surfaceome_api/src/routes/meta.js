@@ -128,7 +128,7 @@ export const V1_ENDPOINTS = [
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/{symbol}", summary: "One gene's ground-truth label + rationale" },
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/matrix", summary: "Full bench matrix: truth + 5 per-DB flags + verdicts[model][variant], each the 3-replicate majority" },
   { group: "SurfaceBench", method: "GET", path: "/v1/benchmark/export.tsv", summary: "Long-format TSV of the bench multi-model sweep, one majority row per cell" },
-  { group: "Genome-wide", method: "GET", path: "/v1/catalog", summary: "Per-gene 5-DB surface-vote matrix + stable IDs (uniprot, hgnc_id, ensembl_gene) + latest triage verdict + deep-dive flag + internalization tracks + ortholog ECD provenance (~19k genes; row_schema 13)" },
+  { group: "Genome-wide", method: "GET", path: "/v1/catalog", summary: "Per-gene 5-DB surface-vote matrix + stable IDs (uniprot, hgnc_id, ensembl_gene) + latest triage verdict + deep-dive flag + internalization tracks + ortholog ECD/full-length % identity and provenance (~19k genes; row_schema 14)" },
   { group: "Genome-wide", method: "GET", path: "/v1/catalog/{symbol}", summary: "One gene's 5-DB surface-vote row + stable IDs (slim; for the per-gene page's DB-presence strip)" },
   { group: "Genome-wide", method: "GET", path: "/v1/triage/{symbol}", summary: "Every triage run for one gene, with the agent's verdict_reasoning" },
   { group: "Genome-wide", method: "GET", path: "/v1/triage/{symbol}/{model}/{variant}", summary: "Per-cell replicate detail + computed majority" },

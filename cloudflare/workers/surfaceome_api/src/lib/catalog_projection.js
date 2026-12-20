@@ -251,14 +251,21 @@ export function projectDeepDiveFiltersFromParts(parts) {
       any = true;
     }
   }
-  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema v13).
-  for (const [pctKey, statusKey, src, countKey] of [
-    ["mouse_ortholog_ecd_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", "mouse_ortholog_n"],
-    ["cyno_ortholog_ecd_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", "cyno_ortholog_n"],
+  // Numeric 1-decimal ECD % identity + 3-way ortholog provenance (row_schema v13)
+  // and 1-decimal full-length 1:1 ortholog % identity (row_schema v14, covering
+  // one2one_no_ecd GLOB/GPI orthologs alongside one2one_ecd).
+  for (const [pctKey, fullKey, statusKey, src, countKey] of [
+    ["mouse_ortholog_ecd_pct", "mouse_ortholog_full_pct", "mouse_ortholog_status", "mouse_ortholog_ecd_pct_identity", "mouse_ortholog_n"],
+    ["cyno_ortholog_ecd_pct", "cyno_ortholog_full_pct", "cyno_ortholog_status", "cyno_ortholog_ecd_pct_identity", "cyno_ortholog_n"],
   ]) {
     const prov = orthologProvenance(f[src], parts[countKey]);
     if (prov.pct != null) {
       out[pctKey] = prov.pct;
+      any = true;
+    }
+    const rawFull = parts[fullKey];
+    if (typeof rawFull === "number" && Number.isFinite(rawFull)) {
+      out[fullKey] = Math.round(rawFull * 10) / 10;
       any = true;
     }
     if (prov.status != null) {
@@ -388,6 +395,14 @@ export function ddfPartsFromRow(row, prefix) {
     cyno_ortholog_n:
       typeof row[`${prefix}cyno_ortholog_n`] === "number"
         ? row[`${prefix}cyno_ortholog_n`]
+        : null,
+    mouse_ortholog_full_pct:
+      typeof row[`${prefix}mouse_ortholog_full_pct`] === "number"
+        ? row[`${prefix}mouse_ortholog_full_pct`]
+        : null,
+    cyno_ortholog_full_pct:
+      typeof row[`${prefix}cyno_ortholog_full_pct`] === "number"
+        ? row[`${prefix}cyno_ortholog_full_pct`]
         : null,
     surface_methods:
       typeof row[`${prefix}surface_methods`] === "string"

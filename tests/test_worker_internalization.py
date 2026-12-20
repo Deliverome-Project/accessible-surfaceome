@@ -99,6 +99,8 @@ const env = {
             "lit_overall_grade",
             "$.deterministic_features.orthologs.mouse",
             "$.deterministic_features.orthologs.cynomolgus",
+            "$.deterministic_features.orthologs.mouse[0].full_length_pct_identity_to_human_canonical",
+            "$.deterministic_features.orthologs.cynomolgus[0].full_length_pct_identity_to_human_canonical",
           ]) {
             assert(sql.includes(column), `catalog stopped reading ${column}`);
           }
@@ -112,6 +114,7 @@ const env = {
               cyno_ortholog_ecd_pct_identity: 95.84,
             }),
             sa_ddf_mouse_ortholog_n: 1, sa_ddf_cyno_ortholog_n: 1,
+            sa_ddf_mouse_ortholog_full_pct: 71.16, sa_ddf_cyno_ortholog_full_pct: 94.44,
           }, {
             gene_symbol: "CD274", uniprot_acc: "Q9NZQ7",
             hgnc_id: "HGNC:17635", ensembl_gene: "ENSG00000120217",
@@ -122,6 +125,7 @@ const env = {
               cyno_ortholog_ecd_pct_identity: null,
             }),
             sa_ddf_mouse_ortholog_n: 1, sa_ddf_cyno_ortholog_n: 0,
+            sa_ddf_mouse_ortholog_full_pct: 76.86, sa_ddf_cyno_ortholog_full_pct: null,
           }, {
             gene_symbol: "SEQFALLBACK", n_sources_surface: 1, has_deep_dive: 0,
             intern_grade: "moderate", intern_has_lit: 1, intern_lit_grade: "unknown",
@@ -185,7 +189,7 @@ const oneRow = await (await call("/v1/catalog/TMEM123")).json();
 assert.equal(oneRow.hgnc_id, "HGNC:24155");
 assert.equal(oneRow.ensembl_gene, "ENSG00000152556");
 const catalog = await (await call("/v1/catalog")).json();
-assert(catalog.row_schema >= 13);
+assert(catalog.row_schema >= 14);
 const bySym = Object.fromEntries(catalog.rows.map(r => [r.symbol, r]));
 const tmem = bySym.TMEM123;
 assert.equal(tmem.hgnc_id, "HGNC:24155");
@@ -197,20 +201,24 @@ assert.equal(tmem.intern_summary, "moderate");
 assert.equal(tmem.intern_summary_source, "literature");
 assert.equal(tmem.ddf.mouse_ortholog_ecd, "moderate");
 assert.equal(tmem.ddf.mouse_ortholog_ecd_pct, 74.3);
+assert.equal(tmem.ddf.mouse_ortholog_full_pct, 71.2);
 assert.equal(tmem.ddf.mouse_ortholog_status, "one2one_ecd");
 assert.equal(tmem.ddf.cyno_ortholog_ecd, "high");
 assert.equal(tmem.ddf.cyno_ortholog_ecd_pct, 95.8);
+assert.equal(tmem.ddf.cyno_ortholog_full_pct, 94.4);
 assert.equal(tmem.ddf.cyno_ortholog_status, "one2one_ecd");
-// Literature overrides sequence-prior "unknown" (CD274 pattern) + GLOB 1:1 vs no-1:1 ortholog status.
+// Literature overrides sequence-prior "unknown" (CD274 pattern) + GLOB 1:1 full-length % vs no-1:1 ortholog status.
 assert.equal(bySym.CD274.intern, "unknown");
 assert.equal(bySym.CD274.intern_lit_grade, "high");
 assert.equal(bySym.CD274.intern_summary, "high");
 assert.equal(bySym.CD274.intern_summary_source, "literature");
 assert.equal(bySym.CD274.ddf.mouse_ortholog_ecd, "none");
 assert.equal(bySym.CD274.ddf.mouse_ortholog_ecd_pct, undefined);
+assert.equal(bySym.CD274.ddf.mouse_ortholog_full_pct, 76.9);
 assert.equal(bySym.CD274.ddf.mouse_ortholog_status, "one2one_no_ecd");
 assert.equal(bySym.CD274.ddf.cyno_ortholog_ecd, "none");
 assert.equal(bySym.CD274.ddf.cyno_ortholog_ecd_pct, undefined);
+assert.equal(bySym.CD274.ddf.cyno_ortholog_full_pct, undefined);
 assert.equal(bySym.CD274.ddf.cyno_ortholog_status, "no_highconf_one2one");
 // Sequence prior fallback when literature is "unknown".
 assert.equal(bySym.SEQFALLBACK.intern_summary, "moderate");
