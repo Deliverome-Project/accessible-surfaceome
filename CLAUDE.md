@@ -936,7 +936,7 @@ a Pages binding.
   `npx --yes wrangler ...` so the pinned version always wins over
   any globally installed wrangler. CI does the same `npm ci`.
 - **Node version pin: `.nvmrc` is the source of truth**
-  (currently `26.12.1`). It's mirrored at `viewer/.nvmrc` because
+  (currently `26.15.1`). It's mirrored at `viewer/.nvmrc` because
   `cd viewer && nvm use` won't walk up the tree. Workflows read it via
   `node-version-file:` so CI never drifts from local dev. The
   `engines.node` field in `package.json` (root) and `viewer/package.json`
